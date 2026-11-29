@@ -108,6 +108,7 @@ class AcessosDeFrequencia
             'qr_valido' => $qrValido,
             'ip' => $request->ip(),
             'navegador' => mb_substr((string) $request->userAgent(), 0, 255),
+            'modelo' => $this->modelo($request),
             'aparelho' => $this->aparelho($request),
             'acessado_em' => now(),
         ]);
@@ -163,6 +164,49 @@ class AcessosDeFrequencia
         return ['acesso' => $original, 'compartilhado' => false];
     }
 
+    /** Modelo do aparelho: o que o navegador informou no envio ou, na falta, o que der para ler da identificação dele. */
+    public function modelo(Request $request): ?string
+    {
+        $informado = $request->input('aparelho_modelo');
+        if (is_string($informado)) {
+            $informado = trim(preg_replace('/[^\pL\pN ._\-\/()+]/u', '', $informado));
+            if ($informado !== '') {
+                return mb_substr($informado, 0, 100);
+            }
+        }
+
+        $ua = (string) $request->userAgent();
+
+        // o Chrome novo troca o modelo por "K" na identificação
+        if (preg_match('/Android [\d.]+; ([^;)]+?)(?: Build[^;)]*)?[;)]/', $ua, $m) && trim($m[1]) !== 'K') {
+            return mb_substr(trim($m[1]), 0, 100);
+        }
+
+        foreach (['iPhone' => 'iPhone', 'iPad' => 'iPad', 'Android' => 'Android', 'Windows' => 'Computador Windows', 'Macintosh' => 'Computador Mac', 'Linux' => 'Computador Linux'] as $trecho => $nome) {
+            if (str_contains($ua, $trecho)) {
+                return $nome;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Aparelhos (navegadores) que salvaram a presença de mais de uma conta nesta atividade.
+     *
+     * @return \Illuminate\Support\Collection<int, array{modelo: ?string, presencas: \Illuminate\Support\Collection}>
+     */
+    public function aparelhosComVariasContas(Atividade $atividade): \Illuminate\Support\Collection
+    {
+        return AcessoFrequencia::with('user')->where('atividade_id', $atividade->id)
+            ->whereNotNull('frequencia_id')->whereNotNull('aparelho')->whereNotNull('user_id')
+            ->orderBy('usado_em')->orderBy('id')->get()
+            ->groupBy('aparelho')
+            ->filter(fn ($doAparelho) => $doAparelho->unique('user_id')->count() > 1)
+            ->map(fn ($doAparelho) => ['modelo' => $doAparelho->pluck('modelo')->filter()->last(), 'presencas' => $doAparelho->values()])
+            ->values();
+    }
+
     /** O acesso permite salvar a presença? Só importa nas atividades com QR rotativo. */
     public function liberado(Atividade $atividade, ?AcessoFrequencia $acesso): bool
     {
@@ -209,7 +253,7 @@ class AcessosDeFrequencia
         $tentativas = array_slice($acesso->tentativas ?? [], -(self::MAXIMO_TENTATIVAS - 1));
         $tentativas[] = ['em' => now()->toIso8601String(), 'resultado' => $resultado, 'ip' => $request->ip()] + $dados;
 
-        $acesso->fill($dados + ['tentativas' => $tentativas])->save();
+        $acesso->fill($dados + ['tentativas' => $tentativas, 'modelo' => $this->modelo($request)])->save();
     }
 
     /** Fecha o par: a presença recebe a chave e o acesso aponta para a presença. */

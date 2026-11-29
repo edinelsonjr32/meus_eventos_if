@@ -273,3 +273,34 @@ it('mostra quantos receberam o link de alguém e depois registraram presença', 
     $this->actingAs($this->dono)->get(route('gestao.frequencia.manual', $this->atividade))
         ->assertSee('3 abertura(s) · 2 registraram presença')->assertSee('Bia registrou às')->assertSee('não registrou presença');
 });
+
+it('avisa quando o mesmo aparelho salva a presença de várias contas e guarda o modelo', function () {
+    $this->atividade->update(['qr_rotativo' => false]);
+    $outro = mkUser('user', 'bia@x.com');
+    $outro->forceFill(['name' => 'Bia Emprestada'])->save();
+    Participante::create(['user_id' => $outro->id, 'nome_completo' => 'Bia', 'cpf' => '529.982.247-25', 'email' => 'bia@x.com', 'tipo_vinculo' => 'externo']);
+    $this->withCookie('aparelho_presenca', str_repeat('a', 32));
+
+    $this->actingAs($this->aluno);
+    ($this->enviar)(['aparelho_modelo' => 'SM-A155M (Android 14)<script>'])->assertOk();
+    expect($this->servico->aparelhosComVariasContas($this->atividade))->toBeEmpty();
+
+    $this->flushSession();
+    $this->actingAs($outro);
+    ($this->enviar)(['aparelho_modelo' => 'SM-A155M (Android 14)'])->assertOk();
+
+    $lista = $this->servico->aparelhosComVariasContas($this->atividade);
+    expect($lista)->toHaveCount(1)->and($lista[0]['modelo'])->toBe('SM-A155M (Android 14)')->and($lista[0]['presencas'])->toHaveCount(2)
+        ->and(AcessoFrequencia::orderBy('id')->first()->modelo)->toBe('SM-A155M (Android 14)script');
+
+    $this->actingAs($this->dono)->get(route('gestao.frequencia.manual', $this->atividade))
+        ->assertSee('Mesmo aparelho em várias contas (1)')->assertSee('SM-A155M')->assertSee('Bia Emprestada')->assertSee('2 contas');
+});
+
+it('sem modelo informado usa a identificação do navegador', function () {
+    $modelo = fn (string $ua) => $this->servico->modelo(\Illuminate\Http\Request::create('/', 'GET', server: ['HTTP_USER_AGENT' => $ua]));
+
+    expect($modelo('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'))->toBe('iPhone')
+        ->and($modelo('Mozilla/5.0 (Linux; Android 13; Redmi Note 12 Build/TKQ1) AppleWebKit'))->toBe('Redmi Note 12')
+        ->and($modelo('Mozilla/5.0 (Linux; Android 10; K) AppleWebKit'))->toBe('Android');
+});

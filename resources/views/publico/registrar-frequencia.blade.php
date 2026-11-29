@@ -217,6 +217,7 @@
                 exigeGps: !!(cfg && cfg.exigeGps),
                 tipoVinculo: '{{ old('tipo_vinculo', $participanteLogado?->tipo_vinculo ?? 'aluno') }}',
                 lat: '', lng: '', precisao: 0,
+                modelo: '',
                 gpsEstado: 'idle',          // idle | pedindo | ok | negado | indisponivel | tempo | inseguro | sem_suporte
                 isLoading: false,
                 modal: { aberto: false, tipo: '', titulo: '', mensagem: '', cor: 'erro', icone: 'fa-circle-exclamation', itens: [], extra: {} },
@@ -224,6 +225,7 @@
                 webview: /FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|; wv\)|GSA\//i.test(ua),
 
                 init() {
+                    this.lerModelo();
                     if (!this.exigeGps) return;
 
                     if (!window.isSecureContext) { this.gpsEstado = 'inseguro'; return; }
@@ -247,6 +249,14 @@
 
                     // A cada carregamento da página, pede (ou confirma) a localização
                     this.solicitar();
+                },
+
+                // Modelo do aparelho: só alguns navegadores informam (Chrome/Edge no Android); nos outros fica em branco
+                lerModelo() {
+                    if (!navigator.userAgentData || !navigator.userAgentData.getHighEntropyValues) return;
+                    navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion']).then((d) => {
+                        if (d.model) this.modelo = `${d.model} (${navigator.userAgentData.platform || ''} ${d.platformVersion || ''})`.trim();
+                    }).catch(() => {});
                 },
 
                 // Pede a posição. Se o navegador já bloqueou, ele responde "negado" na hora: mostramos o passo a passo.
@@ -338,6 +348,7 @@
                         body.set('user_lat', this.lat);
                         body.set('user_lng', this.lng);
                         body.set('user_precisao', this.precisao || 0);
+                        body.set('aparelho_modelo', this.modelo);
 
                         const res = await fetch(form.action, {
                             method: 'POST', body: body, credentials: 'same-origin',

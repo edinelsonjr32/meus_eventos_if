@@ -107,7 +107,7 @@
                                 <tr><td>Nome, e-mail e senha (guardada de forma criptografada)</td><td>Criar conta</td><td>Acesso ao sistema</td></tr>
                                 <tr><td>CPF, vínculo (aluno, servidor, externo), matrícula e turma</td><td>Cadastro, inscrição, presença, submissão</td><td>Identificar o participante, evitar duplicidade e emitir certificados</td></tr>
                                 <tr><td>Inscrições e presenças em eventos</td><td>Inscrever-se e registrar presença</td><td>Controle de frequência e certificados</td></tr>
-                                <tr><td>Localização do aparelho (GPS), endereço IP, navegador e identificador do aparelho</td><td>Abrir o link e registrar presença por QR Code</td><td>Conferir que você está no local do evento e investigar registros fraudulentos (por exemplo, localização falsa). <strong>Guardados por até {{ config('privacidade.dias_acessos_presenca') }} dias</strong>.</td></tr>
+                                <tr><td>Localização do aparelho (GPS), endereço IP, navegador, modelo e identificador do aparelho</td><td>Abrir o link e registrar presença por QR Code</td><td>Conferir que você está no local do evento e investigar registros fraudulentos (por exemplo, localização falsa). <strong>Guardados por até {{ config('privacidade.dias_acessos_presenca') }} dias</strong>.</td></tr>
                                 <tr><td>Nome, CPF, e-mail, instituição e categoria dos autores; título, resumo, palavras-chave e arquivo PDF</td><td>Submeter trabalho</td><td>Receber, avaliar e, se aprovado, apresentar e publicar o trabalho</td></tr>
                                 <tr><td>Notas e pareceres de avaliação</td><td>Avaliação</td><td>Decidir sobre os trabalhos. Os pareceres chegam ao autor sem identificar o avaliador.</td></tr>
                                 <tr><td>Registros técnicos (endereço IP, navegador, erros)</td><td>Ao usar o sistema</td><td>Segurança e funcionamento. Ficam em registros do servidor por prazo limitado.</td></tr>
@@ -186,7 +186,7 @@
                         <li><strong>Conta e cadastro de participante:</strong> enquanto houver vínculo com eventos ou até o pedido de eliminação.</li>
                         <li><strong>Certificados e Trabalhos Publicados:</strong> permanecem como documento acadêmico de interesse público, salvo anonimização a pedido.</li>
                         <li><strong>Rascunhos de trabalho não enviados:</strong> apagados após {{ config('privacidade.dias_rascunho') }} dias sem alteração.</li>
-                        <li><strong>Localização, IP e aparelho dos registros de presença:</strong> apagados após {{ config('privacidade.dias_acessos_presenca') }} dias.</li>
+                        <li><strong>Localização, IP, modelo e aparelho dos registros de presença:</strong> apagados após {{ config('privacidade.dias_acessos_presenca') }} dias.</li>
                         <li><strong>Backups:</strong> mantidos por cerca de {{ config('privacidade.dias_backup') }} dias; depois de uma anonimização, os dados antigos somem dos backups nesse prazo.</li>
                         <li><strong>Registros técnicos (logs):</strong> mantidos por prazo curto, apenas para segurança e correção de falhas.</li>
                     </ul>

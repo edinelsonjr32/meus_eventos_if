@@ -96,7 +96,7 @@ class TitularService
             'avaliacoes_de_apresentacao_como_avaliador' => DB::table('apresentacao_avaliacoes')->whereIn('avaliador_id', $alvo['usuarios']->pluck('id'))
                 ->get(['trabalho_id', 'status', 'nota_final', 'concluida_em'])->map(fn ($r) => (array) $r)->all(),
             'acessos_a_presenca' => $this->acessosDePresenca($alvo)->orderBy('acessado_em')
-                ->get(['atividade_id', 'chave', 'acessado_em', 'usado_em', 'ip', 'navegador', 'latitude', 'longitude', 'precisao', 'distancia', 'tentativas'])->toArray(),
+                ->get(['atividade_id', 'chave', 'acessado_em', 'usado_em', 'ip', 'navegador', 'modelo', 'latitude', 'longitude', 'precisao', 'distancia', 'tentativas'])->toArray(),
             'papeis_em_eventos' => DB::table('evento_user')->whereIn('user_id', $alvo['usuarios']->pluck('id'))->get(['evento_id', 'role'])->map(fn ($r) => (array) $r)->all(),
         ];
 
@@ -230,7 +230,7 @@ class TitularService
     }
 
     private const SEM_DADOS_TECNICOS = [
-        'ip' => null, 'navegador' => null, 'aparelho' => null, 'latitude' => null, 'longitude' => null,
+        'ip' => null, 'navegador' => null, 'modelo' => null, 'aparelho' => null, 'latitude' => null, 'longitude' => null,
         'precisao' => null, 'distancia' => null, 'tentativas' => null,
     ];
 

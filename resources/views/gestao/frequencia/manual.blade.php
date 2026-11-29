@@ -57,6 +57,24 @@
             </form>
         </div>
 
+        @if($aparelhosRepetidos->isNotEmpty())
+            <div class="glass-card bg-white mb-4 border-start border-danger border-4">
+                <h6 class="fw-bold"><i class="fa-solid fa-mobile-screen text-danger me-1"></i> Mesmo aparelho em várias contas ({{ $aparelhosRepetidos->count() }})</h6>
+                <p class="small text-muted">Um só celular ou navegador salvou a presença de mais de uma pessoa. Nada foi bloqueado: pode ser alguém emprestando o aparelho a um colega presente, então confira.</p>
+                @foreach($aparelhosRepetidos as $a)
+                    <div class="border rounded-3 p-2 mb-2 small">
+                        <div class="d-flex flex-wrap justify-content-between gap-2">
+                            <strong class="texto-quebra">{{ $a['modelo'] ?: 'Modelo não informado' }}</strong>
+                            <span class="fw-bold text-nowrap">{{ $a['presencas']->unique('user_id')->count() }} contas</span>
+                        </div>
+                        @foreach($a['presencas'] as $p)
+                            <div class="ps-3 py-1 border-top mt-1 texto-quebra">{{ $p->usado_em?->format('d/m H:i') }} · {{ $p->user?->name }}</div>
+                        @endforeach
+                    </div>
+                @endforeach
+            </div>
+        @endif
+
         @if($compartilhamentos->isNotEmpty())
             <div class="glass-card bg-white mb-4 border-start border-warning border-4">
                 <h6 class="fw-bold"><i class="fa-solid fa-share-nodes text-warning me-1"></i> Links compartilhados ({{ $compartilhamentos->count() }})</h6>
@@ -66,7 +84,7 @@
                         <div class="d-flex flex-wrap justify-content-between gap-2">
                             <span class="texto-quebra">Link de <strong>{{ $c['de'] ?: 'pessoa não identificada' }}</strong>
                                 @if($c['registrouQuemGerou'])<span class="badge text-bg-light border ms-1">registrou presença</span>@endif</span>
-                            <span class="fw-bold text-nowrap">{{ $c['aberturas']->count() }} abertura(s) · {{ $c['registraram'] }} registraram presença</span>
+                            <span class="fw-bold text-nowrap">{{ $c['aberturas']->count() }} abertura(s) · {{ $c['registraram'] }} {{ $c['registraram'] === 1 ? 'registrou' : 'registraram' }} presença</span>
                         </div>
                         @foreach($c['aberturas'] as $x)
                             <div class="ps-3 py-1 border-top mt-1 texto-quebra">
