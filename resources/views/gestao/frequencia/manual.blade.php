@@ -60,7 +60,7 @@
         @if($aparelhosRepetidos->isNotEmpty())
             <div class="glass-card bg-white mb-4 border-start border-danger border-4">
                 <h6 class="fw-bold"><i class="fa-solid fa-mobile-screen text-danger me-1"></i> Mesmo aparelho em várias contas ({{ $aparelhosRepetidos->count() }})</h6>
-                <p class="small text-muted">Um só celular ou navegador salvou a presença de mais de uma pessoa. Nada foi bloqueado: pode ser alguém emprestando o aparelho a um colega presente, então confira.</p>
+                <p class="small text-muted">Um só celular ou navegador salvou a presença de mais de uma pessoa. A primeira conta é marcada como provável dona do aparelho. Nada foi bloqueado: pode ser alguém emprestando o aparelho a um colega presente, então confira.</p>
                 @foreach($aparelhosRepetidos as $a)
                     <div class="border rounded-3 p-2 mb-2 small">
                         <div class="d-flex flex-wrap justify-content-between gap-2">
@@ -68,7 +68,10 @@
                             <span class="fw-bold text-nowrap">{{ $a['presencas']->unique('user_id')->count() }} contas</span>
                         </div>
                         @foreach($a['presencas'] as $p)
-                            <div class="ps-3 py-1 border-top mt-1 texto-quebra">{{ $p->usado_em?->format('d/m H:i') }} · {{ $p->user?->name }}</div>
+                            <div class="ps-3 py-1 border-top mt-1 texto-quebra">{{ $p->usado_em?->format('d/m H:i') }} · {{ $p->user?->name }}
+                                @if($loop->first)<span class="badge text-bg-primary ms-1">1º registro · provável dono</span>
+                                @else<span class="badge text-bg-danger ms-1">usou o aparelho depois</span>@endif
+                            </div>
                         @endforeach
                     </div>
                 @endforeach
@@ -82,15 +85,15 @@
                 @foreach($compartilhamentos as $c)
                     <div class="border rounded-3 p-2 mb-2 small">
                         <div class="d-flex flex-wrap justify-content-between gap-2">
-                            <span class="texto-quebra">Link de <strong>{{ $c['de'] ?: 'pessoa não identificada' }}</strong>
+                            <span class="texto-quebra"><span class="badge text-bg-primary me-1">Dono do link</span><strong>{{ $c['de'] ?: 'pessoa não identificada' }}</strong>
                                 @if($c['registrouQuemGerou'])<span class="badge text-bg-light border ms-1">registrou presença</span>@endif</span>
                             <span class="fw-bold text-nowrap">{{ $c['aberturas']->count() }} abertura(s) · {{ $c['registraram'] }} {{ $c['registraram'] === 1 ? 'registrou' : 'registraram' }} presença</span>
                         </div>
                         @foreach($c['aberturas'] as $x)
                             <div class="ps-3 py-1 border-top mt-1 texto-quebra">
-                                {{ $x['quando']->format('d/m H:i') }} · aberto por <strong>{{ $x['por'] ?: 'aparelho não identificado' }}</strong>
+                                {{ $x['quando']->format('d/m H:i') }} · <span class="badge text-bg-warning">recebeu o link</span> <strong>{{ $x['por'] ?: 'aparelho não identificado' }}</strong>
                                 @forelse($x['presencas'] as $p)
-                                    <span class="badge text-bg-warning ms-1">{{ $p->user?->name }} registrou às {{ $p->usado_em?->format('H:i') }}{{ $p->usado_em?->lt($x['quando']) ? ' (antes de abrir o link)' : '' }}</span>
+                                    <span class="badge text-bg-light border ms-1">{{ $p->user?->name }} registrou às {{ $p->usado_em?->format('H:i') }}{{ $p->usado_em?->lt($x['quando']) ? ' (antes de abrir o link)' : '' }}</span>
                                 @empty
                                     <span class="text-muted ms-1">não registrou presença</span>
                                 @endforelse

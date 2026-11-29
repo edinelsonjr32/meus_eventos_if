@@ -184,7 +184,7 @@ it('o link pessoal aberto em outro aparelho não vale e o compartilhamento é re
     expect($copia->compartilhado_de_id)->toBe($original->id)->and($copia->user_id)->toBe($colega->id)->and(Frequencia::count())->toBe(0);
 
     $this->actingAs($this->dono)->get(route('gestao.frequencia.manual', $this->atividade))
-        ->assertSee('Links compartilhados (1)')->assertSeeInOrder(['Link de', $this->aluno->name, 'aberto por', $colega->name]);
+        ->assertSee('Links compartilhados (1)')->assertSeeInOrder(['Dono do link', $this->aluno->name, 'recebeu o link', $colega->name]);
 });
 
 it('a chave copiada para outro aparelho não salva, mesmo na mesma conta', function () {
@@ -294,7 +294,8 @@ it('avisa quando o mesmo aparelho salva a presença de várias contas e guarda o
         ->and(AcessoFrequencia::orderBy('id')->first()->modelo)->toBe('SM-A155M (Android 14)script');
 
     $this->actingAs($this->dono)->get(route('gestao.frequencia.manual', $this->atividade))
-        ->assertSee('Mesmo aparelho em várias contas (1)')->assertSee('SM-A155M')->assertSee('Bia Emprestada')->assertSee('2 contas');
+        ->assertSee('Mesmo aparelho em várias contas (1)')->assertSee('SM-A155M')->assertSee('2 contas')
+        ->assertSeeInOrder([$this->aluno->name, 'provável dono', 'Bia Emprestada', 'usou o aparelho depois']);
 });
 
 it('sem modelo informado usa a identificação do navegador', function () {
