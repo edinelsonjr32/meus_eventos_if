@@ -239,3 +239,37 @@ it('visitante vai ao login e volta para a tela do número; a tela do QR mostra o
     $this->actingAs($this->dono)->get(route('gestao.frequencia.qr', $this->atividade))->assertSee($this->servico->numero($this->atividade));
     expect($this->getJson(route('gestao.frequencia.qr.atual', $this->atividade))->json('numero'))->toBe($this->servico->numero($this->atividade));
 });
+
+it('mostra quantos receberam o link de alguém e depois registraram presença', function () {
+    $this->actingAs($this->aluno);
+    ($this->ler)();
+    $original = AcessoFrequencia::sole();
+    ($this->enviar)(['chave_acesso' => $original->chave])->assertOk();
+    $linkPessoal = route('frequencia.form', ['QR-ROT', 'k' => $original->chave]);
+
+    // três recebem o link; dois depois registram (pelo número da tela), no próprio aparelho
+    foreach ([['Bia', 'd', '529.982.247-25', true], ['Caio', 'e', '390.533.447-05', true], ['Duda', 'f', '153.509.460-56', false]] as [$nome, $letra, $cpf, $registra]) {
+        $u = mkUser('user', strtolower($nome) . '@x.com');
+        $u->forceFill(['name' => $nome])->save();
+        Participante::create(['user_id' => $u->id, 'nome_completo' => $nome, 'cpf' => $cpf, 'email' => $u->email, 'tipo_vinculo' => 'externo']);
+        $this->flushSession();
+        $this->withCookie('aparelho_presenca', str_repeat($letra, 32))->actingAs($u);
+        $this->get($linkPessoal)->assertSee('Este link é pessoal');
+
+        if ($registra) {
+            $this->travel(1)->minutes();
+            $this->post(route('presenca.numero.usar'), ['numero' => $this->servico->numero($this->atividade)]);
+            ($this->enviar)(['chave_acesso' => AcessoFrequencia::latest('id')->first()->chave])->assertOk();
+        }
+    }
+
+    $lista = $this->servico->compartilhamentos($this->atividade);
+    expect($lista)->toHaveCount(1)
+        ->and($lista[0]['de'])->toBe($this->aluno->name)
+        ->and($lista[0]['registrouQuemGerou'])->toBeTrue()
+        ->and($lista[0]['aberturas'])->toHaveCount(3)
+        ->and($lista[0]['registraram'])->toBe(2);
+
+    $this->actingAs($this->dono)->get(route('gestao.frequencia.manual', $this->atividade))
+        ->assertSee('3 abertura(s) · 2 registraram presença')->assertSee('Bia registrou às')->assertSee('não registrou presença');
+});

@@ -220,25 +220,60 @@ class AcessosDeFrequencia
     }
 
     /**
-     * Links pessoais desta atividade abertos em outro aparelho, com os nomes que der para identificar.
+     * Links pessoais desta atividade abertos em outro aparelho, agrupados por quem os gerou, com a presença
+     * que cada pessoa que recebeu acabou registrando (o link em si nunca registra no aparelho dela).
      *
-     * @return \Illuminate\Support\Collection<int, array{quando: \Illuminate\Support\Carbon, de: ?string, por: ?string, registrou: bool}>
+     * @return \Illuminate\Support\Collection<int, array{de: ?string, registrouQuemGerou: bool, registraram: int, aberturas: \Illuminate\Support\Collection}>
      */
     public function compartilhamentos(Atividade $atividade): \Illuminate\Support\Collection
     {
-        $copias = AcessoFrequencia::with(['user', 'compartilhadoDe.user'])->where('atividade_id', $atividade->id)
-            ->whereNotNull('compartilhado_de_id')->latest('acessado_em')->latest('id')->limit(100)->get();
+        $acessos = AcessoFrequencia::with('user')->where('atividade_id', $atividade->id)->orderBy('acessado_em')->orderBy('id')->get();
+        $porId = $acessos->keyBy('id');
+        $copias = $acessos->whereNotNull('compartilhado_de_id');
+        if ($copias->isEmpty()) {
+            return collect();
+        }
 
-        // Quem abriu sem estar logado é reconhecido se o mesmo aparelho entrou em alguma conta em outro momento
-        $donos = AcessoFrequencia::with('user')->whereIn('aparelho', $copias->pluck('aparelho')->filter())
+        // Aberto sem login: reconhecido se o mesmo aparelho entrou em alguma conta, nesta ou em outra atividade
+        $donos = AcessoFrequencia::with('user')->whereIn('aparelho', $acessos->pluck('aparelho')->filter()->unique())
             ->whereNotNull('user_id')->get()->groupBy('aparelho');
+        $contas = fn (AcessoFrequencia $a) => $a->user
+            ? collect([$a->user])
+            : ($donos->get($a->aparelho)?->pluck('user')->filter()->unique('id')->values() ?? collect());
 
-        return $copias->map(fn (AcessoFrequencia $c) => [
-            'quando' => $c->acessado_em,
-            'de' => $c->compartilhadoDe?->user?->name,
-            'por' => $c->user?->name ?? $donos->get($c->aparelho)?->pluck('user.name')->filter()->unique()->implode(', '),
-            'registrou' => (bool) $c->compartilhadoDe?->frequencia_id,
-        ]);
+        $registrados = $acessos->whereNotNull('frequencia_id');
+
+        return $copias->filter(fn ($c) => $porId->has($c->compartilhado_de_id))
+            ->groupBy(function ($c) use ($porId, $contas) {
+                $original = $porId[$c->compartilhado_de_id];
+
+                return ($conta = $contas($original)->first()) ? "u{$conta->id}" : "a{$original->id}";
+            })
+            ->map(function ($doMesmo) use ($porId, $contas, $registrados) {
+                $originais = $doMesmo->map(fn ($c) => $porId[$c->compartilhado_de_id]);
+                $autor = $contas($originais->first())->first();
+
+                $aberturas = $doMesmo->map(function ($c) use ($contas, $registrados, $autor) {
+                    $ids = $contas($c)->pluck('id')->reject(fn ($id) => $id === $autor?->id);
+                    // presença salva neste mesmo aparelho, ou por essa conta em qualquer aparelho
+                    $presencas = $registrados->filter(fn ($r) => ($c->aparelho !== null && $r->aparelho === $c->aparelho) || $ids->contains($r->user_id))
+                        ->reject(fn ($r) => $autor && $r->user_id === $autor->id);
+
+                    return [
+                        'quando' => $c->acessado_em,
+                        'por' => $contas($c)->merge($presencas->pluck('user')->filter())->pluck('name')->unique()->implode(', ') ?: null,
+                        'presencas' => $presencas->values(),
+                    ];
+                })->values();
+
+                return [
+                    'de' => $autor?->name,
+                    'registrouQuemGerou' => $registrados->contains(fn ($r) => ($autor && $r->user_id === $autor->id) || $originais->contains('id', $r->id)),
+                    'registraram' => $aberturas->flatMap(fn ($x) => $x['presencas']->pluck('frequencia_id'))->unique()->count(),
+                    'aberturas' => $aberturas,
+                ];
+            })
+            ->sortByDesc('registraram')->values();
     }
 
     private function daSessao(Request $request, Atividade $atividade): ?AcessoFrequencia

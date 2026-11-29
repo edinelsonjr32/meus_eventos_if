@@ -60,12 +60,24 @@
         @if($compartilhamentos->isNotEmpty())
             <div class="glass-card bg-white mb-4 border-start border-warning border-4">
                 <h6 class="fw-bold"><i class="fa-solid fa-share-nodes text-warning me-1"></i> Links compartilhados ({{ $compartilhamentos->count() }})</h6>
-                <p class="small text-muted">O link pessoal de quem leu o QR Code foi aberto em outro aparelho ou navegador, onde não vale. Pode ser a própria pessoa trocando de navegador: confira antes de tirar conclusões.</p>
+                <p class="small text-muted">O link pessoal de quem leu o QR Code foi aberto em outro aparelho ou navegador, onde não vale. A presença mostrada abaixo foi salva depois ou antes por outro caminho (QR da tela ou número). Pode ser a própria pessoa trocando de navegador: confira antes de tirar conclusões.</p>
                 @foreach($compartilhamentos as $c)
-                    <div class="d-flex flex-wrap justify-content-between gap-2 py-1 border-bottom small">
-                        <span class="texto-quebra">Link de <strong>{{ $c['de'] ?: 'pessoa não identificada' }}</strong> aberto por <strong>{{ $c['por'] ?: 'aparelho não identificado' }}</strong>
-                            @if($c['registrou'])<span class="badge text-bg-light border ms-1">quem gerou registrou presença</span>@endif</span>
-                        <span class="text-muted text-nowrap">{{ $c['quando']->format('d/m H:i') }}</span>
+                    <div class="border rounded-3 p-2 mb-2 small">
+                        <div class="d-flex flex-wrap justify-content-between gap-2">
+                            <span class="texto-quebra">Link de <strong>{{ $c['de'] ?: 'pessoa não identificada' }}</strong>
+                                @if($c['registrouQuemGerou'])<span class="badge text-bg-light border ms-1">registrou presença</span>@endif</span>
+                            <span class="fw-bold text-nowrap">{{ $c['aberturas']->count() }} abertura(s) · {{ $c['registraram'] }} registraram presença</span>
+                        </div>
+                        @foreach($c['aberturas'] as $x)
+                            <div class="ps-3 py-1 border-top mt-1 texto-quebra">
+                                {{ $x['quando']->format('d/m H:i') }} · aberto por <strong>{{ $x['por'] ?: 'aparelho não identificado' }}</strong>
+                                @forelse($x['presencas'] as $p)
+                                    <span class="badge text-bg-warning ms-1">{{ $p->user?->name }} registrou às {{ $p->usado_em?->format('H:i') }}{{ $p->usado_em?->lt($x['quando']) ? ' (antes de abrir o link)' : '' }}</span>
+                                @empty
+                                    <span class="text-muted ms-1">não registrou presença</span>
+                                @endforelse
+                            </div>
+                        @endforeach
                     </div>
                 @endforeach
             </div>
