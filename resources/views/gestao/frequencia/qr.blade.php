@@ -1,9 +1,12 @@
 <x-app-layout>
     <style>
         .qr-tela { background: #fff; border-radius: 20px; padding: 2rem 1rem; text-align: center; border: 1px solid #e2e8f0; }
-        .qr-tela svg { width: 100%; max-width: min({{ $atividade->qr_rotativo ? 46 : 62 }}vh, 560px); height: auto; display: block; margin: 1rem auto; }
+        .qr-tela svg { width: 100%; max-width: min({{ $atividade->qr_rotativo ? 55 : 62 }}vh, 560px); height: auto; display: block; margin: 1rem auto; }
         .qr-tela:fullscreen { display: flex; flex-direction: column; justify-content: center; border-radius: 0; overflow: auto; }
         .qr-tela:fullscreen .nao-na-tela-cheia { display: none; }
+        .codigo-fundo { position: fixed; inset: 0; z-index: 2000; background: #0f172a; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+        .codigo-caixa { background: #fff; border-radius: 20px; padding: 1.5rem; width: 100%; max-width: 560px; max-height: 95vh; overflow-y: auto; text-align: center; }
+        .codigo-numero { font-size: clamp(3rem, 14vw, 6rem); font-weight: 800; letter-spacing: .15em; line-height: 1.1; }
         .qr-apagado { opacity: .08; filter: blur(6px); }
         [x-cloak] { display: none !important; }
     </style>
@@ -32,16 +35,34 @@
 
                 @if($atividade->qr_rotativo)
                     <div class="text-success fw-bold mt-2" x-show="aberta && !semConexao"><i class="fa-solid fa-rotate me-1"></i> Novo código em <span x-text="restante"></span> s</div>
-                    <div class="mt-2" x-show="aberta && !semConexao">
-                        <div class="small text-muted">Ou (com aprovação do responsável) abra <strong>{{ preg_replace('#^https?://(www\.)?#', '', route('presenca.numero')) }}</strong> no seu navegador e digite</div>
-                        <div class="fw-bold" style="font-size:2.6rem;letter-spacing:.2em" x-text="numero">{{ $numero }}</div>
+                    <div class="small text-muted mt-1">O QR Code muda sozinho: fotos e links antigos não valem.</div>
+                    <div class="mt-3" x-show="aberta && !semConexao">
+                        <button type="button" class="btn btn-outline-dark fw-bold" @click="mostrarCodigo = true"><i class="fa-solid fa-hashtag me-1"></i> Gerar código</button>
                     </div>
-                    <div class="small text-muted mt-1">QR Code e número mudam sozinhos: fotos e links antigos não valem.</div>
                 @else
                     <div class="small text-muted mt-2 nao-na-tela-cheia text-break">{{ $link }}</div>
                 @endif
 
                 <div class="fs-5 mt-2"><strong x-text="total">{{ $total }}</strong> presença(s) registrada(s)</div>
+
+                @if($atividade->qr_rotativo)
+                    {{-- O número só aparece aqui, cobrindo o QR: uma foto nunca pega os dois. Fica dentro de #qrTela para valer em tela cheia. --}}
+                    <div class="codigo-fundo" x-show="mostrarCodigo" x-cloak @click.self="mostrarCodigo = false" @keydown.escape.window="mostrarCodigo = false" role="dialog" aria-modal="true" aria-labelledby="codigo-titulo">
+                        <div class="codigo-caixa">
+                            <h5 class="fw-bold" id="codigo-titulo">Código da presença</h5>
+                            <p class="small text-muted mb-2">Abra <strong>{{ preg_replace('#^https?://(www\.)?#', '', route('presenca.numero')) }}</strong> no seu navegador e digite:</p>
+                            <template x-if="mostrarCodigo && aberta && !semConexao">
+                                <div>
+                                    <div class="codigo-numero" x-text="numero"></div>
+                                    <div class="text-success fw-bold small">Muda em <span x-text="restante"></span> s</div>
+                                </div>
+                            </template>
+                            <div class="alert alert-warning small mb-0" x-show="!aberta || semConexao">Código indisponível no momento.</div>
+                            <p class="small text-muted mt-2">Pelo código, a presença só vale depois de aprovada por um responsável.</p>
+                            <button type="button" class="btn btn-dark fw-bold w-100" @click="mostrarCodigo = false"><i class="fa-solid fa-eye-slash me-1"></i> Ocultar código</button>
+                        </div>
+                    </div>
+                @endif
             </div>
         </div>
     </div></div>
@@ -49,7 +70,7 @@
     <script>
         function telaQr(cfg) {
             return {
-                ...cfg, restante: '', problema: '', semConexao: false, falhas: 0,
+                ...cfg, restante: '', mostrarCodigo: false, problema: '', semConexao: false, falhas: 0,
                 init() {
                     this.consultar();
                     setInterval(() => this.consultar(), 3000);

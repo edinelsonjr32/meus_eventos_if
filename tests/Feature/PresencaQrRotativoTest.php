@@ -236,7 +236,8 @@ it('visitante vai ao login e volta para a tela do número; a tela do QR mostra o
     expect(session('url.intended'))->toBe(route('presenca.numero'));
     $this->get(route('frequencia.form', 'QR-ROT'))->assertSee('Digitar o número da tela');
 
-    $this->actingAs($this->dono)->get(route('gestao.frequencia.qr', $this->atividade))->assertSee($this->servico->numero($this->atividade));
+    $this->actingAs($this->dono)->get(route('gestao.frequencia.qr', $this->atividade))->assertSee('Gerar código')->assertSee('Ocultar código')
+        ->assertSee($this->servico->numero($this->atividade));
     expect($this->getJson(route('gestao.frequencia.qr.atual', $this->atividade))->json('numero'))->toBe($this->servico->numero($this->atividade));
 });
 
