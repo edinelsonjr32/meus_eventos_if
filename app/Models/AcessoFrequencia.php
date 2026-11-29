@@ -17,6 +17,10 @@ class AcessoFrequencia extends Model
         'tentativas' => 'array',
         'acessado_em' => 'datetime',
         'usado_em' => 'datetime',
+        'por_numero' => 'boolean',
+        'pendente_em' => 'datetime',
+        'pendente_ate' => 'datetime',
+        'decidido_em' => 'datetime',
     ];
 
     public function atividade(): BelongsTo
@@ -28,6 +32,11 @@ class AcessoFrequencia extends Model
     public function compartilhadoDe(): BelongsTo
     {
         return $this->belongsTo(self::class, 'compartilhado_de_id');
+    }
+
+    public function participante(): BelongsTo
+    {
+        return $this->belongsTo(Participante::class);
     }
 
     public function user(): BelongsTo

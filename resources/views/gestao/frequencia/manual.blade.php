@@ -11,6 +11,18 @@
         @if(session('warning')) <div class="alert alert-warning">{{ session('warning') }}</div> @endif
         @if($errors->any()) <div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach($errors->all() as $e) <li>{{ $e }}</li> @endforeach</ul></div> @endif
 
+        {{-- Pendências relidas a cada 10 s, sem recarregar a página --}}
+        <div id="pendentes">@include('gestao.frequencia._pendentes')</div>
+        <script>
+            setInterval(async () => {
+                if (document.hidden) return;
+                try {
+                    const r = await fetch('{{ route('gestao.frequencia.pendentes', $atividade) }}', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                    if (r.ok && !r.redirected) document.getElementById('pendentes').innerHTML = await r.text();
+                } catch (e) {}
+            }, 10000);
+        </script>
+
         <div class="glass-card bg-white mb-4">
             <h6 class="fw-bold text-success"><span class="badge bg-success me-2">1</span> Procure o participante</h6>
             <form method="GET" action="{{ route('gestao.frequencia.manual', $atividade) }}" class="d-flex flex-wrap gap-2">
@@ -28,7 +40,13 @@
                                 <small class="text-muted">CPF ***.{{ substr($cpf, 3, 3) }}.{{ substr($cpf, 6, 3) }}-**@if($p->matricula) · matrícula {{ $p->matricula }}@endif @if($p->turma) · {{ $p->turma->nome_completo }}@endif</small>
                             </div>
                             @if(in_array($p->id, $presentes))
-                                <span class="badge text-bg-success"><i class="fa-solid fa-check me-1"></i> Já presente</span>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge text-bg-success"><i class="fa-solid fa-check me-1"></i> Já presente</span>
+                                    <form method="POST" action="{{ route('gestao.frequencia.remover', [$atividade, $idsPresencas[$p->id]]) }}" onsubmit="return confirm('Remover a presença desta pessoa nesta atividade?')">
+                                        @csrf @method('DELETE')
+                                        <button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash me-1"></i> Remover</button>
+                                    </form>
+                                </div>
                             @else
                                 <form method="POST" action="{{ route('gestao.frequencia.registrar', [$atividade, $p]) }}">
                                     @csrf
@@ -107,7 +125,14 @@
         <div class="glass-card bg-white">
             <h6 class="fw-bold">Últimas presenças</h6>
             @forelse($ultimas as $f)
-                <div class="d-flex justify-content-between gap-2 py-1 border-bottom small"><span class="texto-quebra">{{ $f->participante?->nome_completo ?? '—' }}</span><span class="text-muted text-nowrap">{{ $f->data_registro?->format('d/m H:i') }}</span></div>
+                <div class="d-flex justify-content-between align-items-center gap-2 py-1 border-bottom small">
+                    <span class="texto-quebra flex-grow-1">{{ $f->participante?->nome_completo ?? '—' }}</span>
+                    <span class="text-muted text-nowrap">{{ $f->data_registro?->format('d/m H:i') }}</span>
+                    <form method="POST" action="{{ route('gestao.frequencia.remover', [$atividade, $f]) }}" onsubmit="return confirm('Remover a presença desta pessoa nesta atividade?')">
+                        @csrf @method('DELETE')
+                        <button class="btn btn-sm btn-outline-danger border-0" title="Remover presença" aria-label="Remover presença"><i class="fa-solid fa-trash"></i></button>
+                    </form>
+                </div>
             @empty
                 <p class="text-muted small mb-0">Nenhuma presença registrada ainda.</p>
             @endforelse

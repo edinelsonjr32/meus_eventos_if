@@ -4,6 +4,7 @@
             <div class="mb-2"><i class="fa-solid fa-hashtag fs-1 text-success"></i></div>
             <h4 class="fw-bold">Registrar presença</h4>
             <p class="text-secondary small">Digite os 6 números que aparecem abaixo do QR Code na tela da atividade.</p>
+            <div class="alert alert-warning small text-start"><i class="fa-solid fa-hourglass-half me-1"></i> Pelo número, a presença fica <strong>pendente</strong>: procure o responsável pela frequência em até <strong>{{ \App\Services\PresencasPendentes::PRAZO_MINUTOS }} minutos</strong> para ele aprovar. Lendo o QR Code da tela não precisa.</div>
 
             <form method="POST" action="{{ route('presenca.numero.usar') }}">
                 @csrf

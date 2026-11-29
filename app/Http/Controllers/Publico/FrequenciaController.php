@@ -12,6 +12,7 @@ use App\Models\Inscricao;
 use App\Models\Turma;
 use App\Services\AcessosDeFrequencia;
 use App\Services\ParticipanteDaConta;
+use App\Services\PresencasPendentes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -47,17 +48,40 @@ class FrequenciaController extends Controller
             : null;
         $linkCompartilhado = (bool) ($pessoal['compartilhado'] ?? false);
 
+        // Pedido feito pelo número da tela: mostra a situação até um responsável decidir
+        $pendentes = app(PresencasPendentes::class);
+        $pedido = !$frequenciaExistente && $participanteLogado ? $pendentes->ultima($atividade, $participanteLogado) : null;
+        $situacaoPedido = $pedido ? $pendentes->situacao($pedido) : null;
+        $aguardando = $situacaoPedido === 'pendente' && !$request->query('c') && !$request->query('k');
+
         // Todo acesso ao link fica registrado; a chave dele acompanha a presença quando for salva
-        $acesso = $frequenciaExistente || $linkCompartilhado ? null : ($pessoal['acesso'] ?? $acessos->registrar($request, $atividade));
+        $acesso = $frequenciaExistente || $linkCompartilhado || $aguardando ? null : ($pessoal['acesso'] ?? $acessos->registrar($request, $atividade));
+        // com o pedido aberto, só uma leitura do próprio QR (não o número) reabre o formulário
+        $aguardando = $situacaoPedido === 'pendente' && !($atividade->qr_rotativo && $acesso && $acesso->qr_valido && !$acesso->por_numero);
 
         // Leu o código da tela: troca o endereço pelo link pessoal, para que repassá-lo seja identificado
         if ($acesso && $atividade->qr_rotativo && $acessos->codigoValido($atividade, $request->query('c')) && $acessos->liberado($atividade, $acesso)) {
             return redirect()->route('frequencia.form', [$atividade->token_frequencia, 'k' => $acesso->chave]);
         }
 
-        $precisaLerQr = !$frequenciaExistente && !$acessos->liberado($atividade, $acesso);
+        $precisaLerQr = !$frequenciaExistente && !$aguardando && !$acessos->liberado($atividade, $acesso);
 
-        return view('publico.registrar-frequencia', compact('atividade', 'turmas', 'participanteLogado', 'frequenciaExistente', 'acesso', 'precisaLerQr', 'linkCompartilhado'));
+        return view('publico.registrar-frequencia', compact('atividade', 'turmas', 'participanteLogado', 'frequenciaExistente', 'acesso', 'precisaLerQr', 'linkCompartilhado', 'aguardando', 'pedido', 'situacaoPedido'));
+    }
+
+    /** Consultada pela tela do aluno enquanto o pedido espera aprovação. */
+    public function situacao(Request $request, PresencasPendentes $pendentes, $token)
+    {
+        $atividade = Atividade::where('token_frequencia', $token)->firstOrFail();
+        $participante = app(ParticipanteDaConta::class)->daConta($request->user());
+        $presente = $participante && Frequencia::where('atividade_id', $atividade->id)->where('participante_id', $participante->id)->exists();
+        $pedido = $participante ? $pendentes->ultima($atividade, $participante) : null;
+        $estado = $presente ? 'aprovada' : ($pedido ? $pendentes->situacao($pedido) : 'nenhuma');
+
+        return response()->json([
+            'estado' => $estado === 'aprovada' && !$presente ? 'nenhuma' : $estado,   // aprovada e depois removida
+            'restante' => $estado === 'pendente' ? max(0, (int) now()->diffInSeconds($pedido->pendente_ate)) : 0,
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     /** Entrada pelo número exibido na tela, no navegador em que a pessoa já está logada. */
@@ -168,6 +192,12 @@ class FrequenciaController extends Controller
             return $this->falha($request, 'Leia novamente o QR Code que está na tela da atividade: o seu acesso expirou ou não veio do código atual.', 403, 'qr_expirado');
         }
 
+        // Pelo número da tela a presença fica pendente; um pedido aberto não se repete
+        $porNumero = (bool) $acesso?->por_numero;
+        if ($porNumero && $existente && app(PresencasPendentes::class)->aberta($atividade, $existente)) {
+            return $this->falha($request, 'Você já tem um pedido aguardando aprovação. Procure o responsável pela frequência.', 409, 'pendente');
+        }
+
         $request->validate($contas->regras($contas->daConta($request->user()) !== null, $request->tipo_vinculo, $contas->daConta($request->user()), $request->all()));
 
         $distancia = null;
@@ -212,6 +242,16 @@ class FrequenciaController extends Controller
                     'data_inscricao' => now() // Só é usado se for criar um novo
                 ]
             );
+
+            if ($porNumero) {
+                $acessos->anotarTentativa($request, $acesso, 'pendente', $distancia);
+                app(PresencasPendentes::class)->solicitar($acesso, $participante);
+                DB::commit();
+
+                $destino = route('frequencia.form', $atividade->token_frequencia);
+
+                return $request->expectsJson() ? response()->json(['redirect' => $destino]) : redirect($destino);
+            }
 
             // 6. Registra a Frequência na Atividade
             // firstOrCreate evita duplicar a presença se a pessoa escanear 2 vezes

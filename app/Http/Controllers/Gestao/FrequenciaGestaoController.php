@@ -10,6 +10,8 @@ use App\Models\Inscricao;
 use App\Models\Participante;
 use App\Rules\Cpf;
 use App\Services\AcessosDeFrequencia;
+use App\Services\PresencasPendentes;
+use App\Models\AcessoFrequencia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -57,6 +59,7 @@ class FrequenciaGestaoController extends Controller
             'numero' => $atividade->qr_rotativo && $aberta ? $acessos->numero($atividade) : null,
             'restante' => $acessos->segundosRestantes(),
             'total' => $atividade->frequencias()->count(),
+            'pendentes' => app(PresencasPendentes::class)->daAtividade($atividade)['abertas']->count(),
         ])->header('Cache-Control', 'no-store, private');
     }
 
@@ -88,14 +91,60 @@ class FrequenciaGestaoController extends Controller
 
         return view('gestao.frequencia.manual', [
             'aparelhosRepetidos' => app(AcessosDeFrequencia::class)->aparelhosComVariasContas($atividade),
+            'pendentes' => app(PresencasPendentes::class)->daAtividade($atividade),
+            'idsPresencas' => $resultados ? $atividade->frequencias()->whereIn('participante_id', $resultados->pluck('id'))->pluck('id', 'participante_id') : collect(),
             'compartilhamentos' => app(AcessosDeFrequencia::class)->compartilhamentos($atividade),
             'atividade' => $atividade,
             'busca' => $busca,
             'resultados' => $resultados,
             'presentes' => $resultados ? $atividade->frequencias()->whereIn('participante_id', $resultados->pluck('id'))->pluck('participante_id')->all() : [],
-            'ultimas' => $atividade->frequencias()->with('participante')->latest('data_registro')->latest('id')->limit(20)->get(),
+            'ultimas' => $atividade->frequencias()->with('participante')->latest('data_registro')->latest('id')->limit(50)->get(),
             'total' => $atividade->frequencias()->count(),
         ]);
+    }
+
+    /** Trecho da lista de pendências, relido pela tela a cada poucos segundos. */
+    public function pendentes(Atividade $atividade, PresencasPendentes $pendentes)
+    {
+        $this->autorizar($atividade);
+
+        return response()->view('gestao.frequencia._pendentes', ['atividade' => $atividade, 'pendentes' => $pendentes->daAtividade($atividade)])
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function aprovar(Request $request, Atividade $atividade, AcessoFrequencia $acesso, PresencasPendentes $pendentes)
+    {
+        $this->autorizar($atividade);
+        abort_unless($acesso->atividade_id === $atividade->id, 404);
+
+        $ok = $pendentes->aprovar($acesso, $request->user());
+
+        return redirect()->route('gestao.frequencia.manual', $atividade)->with(
+            $ok ? 'success' : 'warning',
+            $ok ? "Presença de {$acesso->participante?->nome_completo} aprovada." : 'Este pedido não pode mais ser aprovado (venceu ou já foi decidido). Se a pessoa está no local, use a presença manual.'
+        );
+    }
+
+    public function recusar(Request $request, Atividade $atividade, AcessoFrequencia $acesso, PresencasPendentes $pendentes)
+    {
+        $this->autorizar($atividade);
+        abort_unless($acesso->atividade_id === $atividade->id, 404);
+
+        $ok = $pendentes->recusar($acesso, $request->user());
+
+        return redirect()->route('gestao.frequencia.manual', $atividade)->with($ok ? 'success' : 'warning', $ok ? 'Pedido recusado.' : 'Este pedido já foi decidido.');
+    }
+
+    public function remover(Request $request, Atividade $atividade, Frequencia $frequencia)
+    {
+        $this->autorizar($atividade);
+        abort_unless($frequencia->atividade_id === $atividade->id, 404);
+
+        $nome = $frequencia->participante?->nome_completo ?? 'participante';
+        Log::info('Presença removida', ['atividade' => $atividade->id, 'participante' => $frequencia->participante_id, 'por' => $request->user()->id]);
+        $frequencia->delete();
+
+        return redirect()->route('gestao.frequencia.manual', $atividade)->with('success', "Presença de {$nome} removida.");
     }
 
     /** Presença de quem já tem cadastro: um clique, sem alterar nada do cadastro. */

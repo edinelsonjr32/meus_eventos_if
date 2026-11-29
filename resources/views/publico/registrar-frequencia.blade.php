@@ -71,12 +71,45 @@
 
             <div class="text-center mb-4">
                 <h5 class="fw-bold text-dark">{{ $atividade->titulo }}</h5>
-                @if($atividade->frequenciaAberta() || ($frequenciaExistente ?? null))
+                @if(($atividade->frequenciaAberta() || ($frequenciaExistente ?? null)) && !($aguardando ?? false))
                 <p class="text-secondary small">{{ auth()->check() ? 'Confirme seus dados para registrar a presença.' : 'Entre ou crie sua conta para registrar a presença.' }}</p>
                 @endif
             </div>
 
-            @if(!$atividade->frequenciaAberta() && !($frequenciaExistente ?? null))
+            @if(($situacaoPedido ?? null) === 'expirada')
+                <div class="alert alert-danger small"><strong>Sua solicitação venceu.</strong> Você não procurou o responsável em {{ \App\Services\PresencasPendentes::PRAZO_MINUTOS }} minutos, por isso a presença não foi registrada.</div>
+            @elseif(($situacaoPedido ?? null) === 'recusada')
+                <div class="alert alert-danger small"><strong>Sua solicitação foi recusada</strong> pelo responsável pela frequência. A presença não foi registrada.</div>
+            @endif
+
+            @if($aguardando ?? false)
+                <div class="text-center" id="aguardando" data-url="{{ route('frequencia.situacao', $atividade->token_frequencia) }}" data-restante="{{ max(0, (int) now()->diffInSeconds($pedido->pendente_ate)) }}">
+                    <div class="mb-3"><i class="fa-solid fa-hourglass-half fs-1 text-warning"></i></div>
+                    <h5 class="fw-bold">Presença pendente</h5>
+                    <p class="mb-2">Ela <strong>ainda não está registrada</strong>. Procure agora o responsável pela frequência e peça para aprovar.</p>
+                    <div class="display-6 fw-bold text-warning-emphasis" id="contagem" aria-live="off">--:--</div>
+                    <p class="small text-muted mt-2 mb-0">Prazo até {{ $pedido->pendente_ate->format('H:i') }}. Quem não procurar o responsável nesse tempo é considerado ausente.<br>Solicitante: <strong>{{ $participanteLogado->nome_completo }}</strong></p>
+                </div>
+                <script>
+                    (function () {
+                        var caixa = document.getElementById('aguardando');
+                        var fim = Date.now() + Number(caixa.dataset.restante) * 1000;
+                        function mostrar() {
+                            var s = Math.max(0, Math.round((fim - Date.now()) / 1000));
+                            document.getElementById('contagem').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+                        }
+                        function consultar() {
+                            fetch(caixa.dataset.url, { credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json' } })
+                                .then(function (r) { return r.ok ? r.json() : null; })
+                                .then(function (d) { if (d && d.estado !== 'pendente') window.location.reload(); })
+                                .catch(function () {});
+                        }
+                        mostrar();
+                        setInterval(mostrar, 1000);
+                        setInterval(consultar, 5000);
+                    })();
+                </script>
+            @elseif(!$atividade->frequenciaAberta() && !($frequenciaExistente ?? null))
                 <div class="text-center py-2">
                     <div class="mb-3"><i class="fa-solid fa-lock fs-1 text-secondary"></i></div>
                     <h6 class="fw-bold text-secondary">Frequência encerrada</h6>
@@ -113,6 +146,9 @@
             @else
             <form id="formPresenca" action="{{ route('frequencia.store', $atividade->token_frequencia) }}" method="POST">
                 @csrf
+                @if($acesso?->por_numero)
+                    <div class="alert alert-warning small"><i class="fa-solid fa-hourglass-half me-1"></i> Você usou o número da tela: depois de confirmar, a presença fica <strong>pendente</strong> até o responsável aprovar (prazo de {{ \App\Services\PresencasPendentes::PRAZO_MINUTOS }} minutos).</div>
+                @endif
                 <input type="hidden" name="chave_acesso" value="{{ $acesso?->chave }}">
                 <input type="hidden" name="user_lat" x-model="lat">
                 <input type="hidden" name="user_lng" x-model="lng">
@@ -315,6 +351,7 @@
                         validacao: { cor: 'aviso', icone: 'fa-clipboard-list', titulo: 'Confira seus dados' },
                         ja_registrada: { cor: 'ok', icone: 'fa-circle-check', titulo: 'Presença já registrada' },
                         encerrada: { cor: 'aviso', icone: 'fa-lock', titulo: 'Frequência encerrada' },
+                        pendente: { cor: 'aviso', icone: 'fa-hourglass-half', titulo: 'Pedido aguardando aprovação' },
                         qr_expirado: { cor: 'aviso', icone: 'fa-qrcode', titulo: 'Leia o QR Code novamente' },
                         sessao: { cor: 'info', icone: 'fa-user-clock', titulo: 'Sua sessão expirou' },
                         rede: { cor: 'aviso', icone: 'fa-wifi', titulo: 'Sem conexão' },
@@ -380,6 +417,7 @@
                         if (data.codigo === 'sem_localizacao' || (res.status === 422 && /localiza/i.test(msg) && !data.errors)) { this.avisoGps(this.gpsEstado === 'ok' ? 'indisponivel' : this.gpsEstado); return; }
                         if (data.codigo === 'ja_registrada') { this.abrirModal('ja_registrada', { mensagem: msg }); return; }
                         if (data.codigo === 'encerrada') { this.abrirModal('encerrada', { mensagem: msg }); return; }
+                        if (data.codigo === 'pendente') { this.abrirModal('pendente', { mensagem: msg }); return; }
                         if (data.codigo === 'qr_expirado') { this.abrirModal('qr_expirado', { mensagem: msg }); return; }
                         if (data.errors) { this.abrirModal('validacao', { mensagem: 'Alguns campos precisam de atenção antes de registrar a presença:', itens: [...new Set(Object.values(data.errors).flat())] }); return; }
                         this.abrirModal('erro', { mensagem: msg });

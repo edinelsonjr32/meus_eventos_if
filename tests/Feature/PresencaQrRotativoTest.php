@@ -209,7 +209,7 @@ it('digitar o número da tela libera a presença no navegador já logado', funct
     $this->withCookie('aparelho_presenca', $acesso->aparelho);
     $this->get($resposta->headers->get('Location'))->assertSee('id="formPresenca"', false);
     ($this->enviar)(['chave_acesso' => $acesso->chave])->assertOk();
-    expect(Frequencia::sole()->chave_acesso)->toBe($acesso->chave);
+    expect(Frequencia::count())->toBe(0)->and($acesso->fresh()->pendente_em)->not->toBeNull();   // fica pendente
 });
 
 it('número vencido, errado ou de atividade encerrada não libera nada', function () {
@@ -258,7 +258,7 @@ it('mostra quantos receberam o link de alguém e depois registraram presença', 
 
         if ($registra) {
             $this->travel(1)->minutes();
-            $this->post(route('presenca.numero.usar'), ['numero' => $this->servico->numero($this->atividade)]);
+            ($this->ler)();
             ($this->enviar)(['chave_acesso' => AcessoFrequencia::latest('id')->first()->chave])->assertOk();
         }
     }

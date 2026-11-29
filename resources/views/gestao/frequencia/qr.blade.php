@@ -17,7 +17,8 @@
             </div>
         </div>
 
-        <div x-data="telaQr({ url: '{{ route('gestao.frequencia.qr.atual', $atividade) }}', rotativo: {{ $atividade->qr_rotativo ? 'true' : 'false' }}, aberta: {{ $atividade->frequenciaAberta() ? 'true' : 'false' }}, total: {{ $total }}, numero: '{{ $atividade->qr_rotativo ? $numero : '' }}' })">
+        <div x-data="telaQr({ url: '{{ route('gestao.frequencia.qr.atual', $atividade) }}', rotativo: {{ $atividade->qr_rotativo ? 'true' : 'false' }}, aberta: {{ $atividade->frequenciaAberta() ? 'true' : 'false' }}, total: {{ $total }}, numero: '{{ $atividade->qr_rotativo ? $numero : '' }}', pendentes: 0 })">
+            <div class="alert alert-warning" x-show="pendentes > 0" x-cloak><i class="fa-solid fa-hourglass-half me-1"></i> <strong x-text="pendentes"></strong> presença(s) aguardando aprovação. <a href="{{ route('gestao.frequencia.manual', $atividade) }}" target="_blank" class="alert-link">Aprovar</a></div>
             <div class="alert alert-warning" x-show="!aberta" @if($atividade->frequenciaAberta()) x-cloak @endif><i class="fa-solid fa-lock me-1"></i> A frequência desta atividade está <strong>encerrada</strong>: o QR Code não registra presença. Fale com a organização para reabrir.</div>
             <div class="alert alert-danger" x-show="problema" x-cloak><i class="fa-solid fa-triangle-exclamation me-1"></i> <span x-text="problema"></span></div>
 
@@ -32,7 +33,7 @@
                 @if($atividade->qr_rotativo)
                     <div class="text-success fw-bold mt-2" x-show="aberta && !semConexao"><i class="fa-solid fa-rotate me-1"></i> Novo código em <span x-text="restante"></span> s</div>
                     <div class="mt-2" x-show="aberta && !semConexao">
-                        <div class="small text-muted">Ou abra <strong>{{ preg_replace('#^https?://(www\.)?#', '', route('presenca.numero')) }}</strong> no seu navegador e digite</div>
+                        <div class="small text-muted">Ou (com aprovação do responsável) abra <strong>{{ preg_replace('#^https?://(www\.)?#', '', route('presenca.numero')) }}</strong> no seu navegador e digite</div>
                         <div class="fw-bold" style="font-size:2.6rem;letter-spacing:.2em" x-text="numero">{{ $numero }}</div>
                     </div>
                     <div class="small text-muted mt-1">QR Code e número mudam sozinhos: fotos e links antigos não valem.</div>
@@ -64,7 +65,7 @@
                         const d = await r.json();
                         // a configuração da atividade mudou enquanto a tela estava aberta
                         if (d.rotativo !== this.rotativo) { window.location.reload(); return; }
-                        this.aberta = d.aberta; this.total = d.total; this.restante = d.restante; this.numero = d.numero;
+                        this.aberta = d.aberta; this.total = d.total; this.restante = d.restante; this.numero = d.numero; this.pendentes = d.pendentes;
                         this.falhas = 0; this.semConexao = false; this.problema = '';
                         if (d.svg && d.svg !== this.ultimo) { this.ultimo = d.svg; this.$refs.qr.innerHTML = d.svg; }
                     } catch (e) {

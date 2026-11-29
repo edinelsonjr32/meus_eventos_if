@@ -59,6 +59,7 @@ class AcessosDeFrequencia
     public function liberarPorNumero(Request $request, Atividade $atividade): AcessoFrequencia
     {
         $acesso = $this->criar($request, $atividade, true);
+        $acesso->fill(['por_numero' => true])->save();
         $request->session()->put($this->chaveDeSessao($atividade), $acesso->chave);
 
         return $acesso;
@@ -83,7 +84,8 @@ class AcessosDeFrequencia
         $leuCodigoValido = $atividade->qr_rotativo && $this->codigoValido($atividade, $request->query('c'));
         $acesso = $this->daSessao($request, $atividade);
 
-        if (!$acesso || ($leuCodigoValido && !$this->liberado($atividade, $acesso))) {
+        // quem tinha digitado o número e agora leu o QR passa a valer como leitura do QR
+        if (!$acesso || ($leuCodigoValido && (!$this->liberado($atividade, $acesso) || $acesso->por_numero))) {
             $acesso = $this->criar($request, $atividade, $leuCodigoValido);
         } else {
             $acesso->fill([
