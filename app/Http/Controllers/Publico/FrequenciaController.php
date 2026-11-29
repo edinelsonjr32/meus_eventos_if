@@ -10,6 +10,7 @@ use App\Models\Participante;
 use App\Models\Frequencia;
 use App\Models\Inscricao;
 use App\Models\Turma;
+use App\Services\AcessosDeFrequencia;
 use App\Services\ParticipanteDaConta;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,7 +23,7 @@ class FrequenciaController extends Controller
     /**
      * Exibe o formulário de registro.
      */
-    public function index($token)
+    public function index(Request $request, AcessosDeFrequencia $acessos, $token)
     {
         $atividade = Atividade::where('token_frequencia', $token)->firstOrFail();
 
@@ -40,7 +41,11 @@ class FrequenciaController extends Controller
             ? Frequencia::where('atividade_id', $atividade->id)->where('participante_id', $participanteLogado->id)->first()
             : null;
 
-        return view('publico.registrar-frequencia', compact('atividade', 'turmas', 'participanteLogado', 'frequenciaExistente'));
+        // Todo acesso ao link fica registrado; a chave dele acompanha a presença quando for salva
+        $acesso = $frequenciaExistente ? null : $acessos->registrar($request, $atividade);
+        $precisaLerQr = !$frequenciaExistente && !$acessos->liberado($atividade, $acesso);
+
+        return view('publico.registrar-frequencia', compact('atividade', 'turmas', 'participanteLogado', 'frequenciaExistente', 'acesso', 'precisaLerQr'));
     }
 
     /** Confirmação: diz qual atividade teve a presença registrada, quando e em nome de quem (também serve de comprovante ao recarregar). */
@@ -124,11 +129,22 @@ class FrequenciaController extends Controller
         if (!$atividade->frequenciaAberta()) {
             return $this->falha($request, 'A frequência desta atividade foi encerrada. Procure a organização do evento.', 403, 'encerrada');
         }
+        // Acesso que originou este envio; com QR rotativo ele é obrigatório e precisa ter lido o código da tela
+        $acessos = app(AcessosDeFrequencia::class);
+        $acesso = $acessos->doEnvio($request, $atividade);
+        if (!$acessos->liberado($atividade, $acesso)) {
+            return $this->falha($request, 'Leia novamente o QR Code que está na tela da atividade: o seu acesso expirou ou não veio do código atual.', 403, 'qr_expirado');
+        }
+
         $request->validate($contas->regras($contas->daConta($request->user()) !== null, $request->tipo_vinculo, $contas->daConta($request->user()), $request->all()));
+
+        $distancia = null;
 
         // 2.1 Validação de localização (somente se o evento tiver coordenadas configuradas)
         if (filled($evento->latitude) && filled($evento->longitude)) {
             if (!is_numeric($request->user_lat) || !is_numeric($request->user_lng)) {
+                $acessos->anotarTentativa($request, $acesso, 'sem_localizacao');
+
                 return $this->falha($request, 'Não foi possível obter sua localização. Permita o acesso ao GPS e tente novamente.', 422, 'sem_localizacao');
             }
 
@@ -140,6 +156,8 @@ class FrequenciaController extends Controller
             $precisao = is_numeric($request->user_precisao) ? max(0, min((float) $request->user_precisao, self::MARGEM_MAXIMA)) : 0;
 
             if ($distancia - $precisao > $raio) {
+                $acessos->anotarTentativa($request, $acesso, 'fora_do_raio', $distancia);
+
                 return $this->falha($request, "Você está a {$distancia} m do local do evento (máximo permitido: {$raio} m).", 403, 'fora_do_raio', ['distancia' => (int) $distancia, 'raio' => $raio, 'local' => $evento->local, 'precisao' => (int) round((float) $request->user_precisao)]);
             }
         }
@@ -165,7 +183,7 @@ class FrequenciaController extends Controller
 
             // 6. Registra a Frequência na Atividade
             // firstOrCreate evita duplicar a presença se a pessoa escanear 2 vezes
-            Frequencia::firstOrCreate(
+            $frequencia = Frequencia::firstOrCreate(
                 [
                     'atividade_id' => $atividade->id,
                     'participante_id' => $participante->id
@@ -176,6 +194,13 @@ class FrequenciaController extends Controller
                     'tipo_participacao' => 'ouvinte'
                 ]
             );
+
+            // Sem acesso registrado (página aberta antes, por exemplo), cria um agora para a presença nunca ficar sem par
+            if ($frequencia->wasRecentlyCreated) {
+                $acesso ??= $acessos->criar($request, $atividade);
+                $acessos->anotarTentativa($request, $acesso, 'registrada', $distancia);
+                $acessos->parear($acesso, $frequencia);
+            }
 
             DB::commit();
 

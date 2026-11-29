@@ -53,7 +53,7 @@ it('a política de privacidade é pública e usa os dados do responsável', func
 
     $this->get(route('privacidade'))->assertOk()
         ->assertSee('Política de Privacidade')->assertSee('IFPA Óbidos (teste)')->assertSee('lgpd@ifpa.test')->assertSee('90 dias')
-        ->assertSee('Não é armazenada', false)->assertSee('CPF e e-mail nunca são publicados')->assertSee('Seus direitos');
+        ->assertSee('Guardados por até 90 dias')->assertSee('CPF e e-mail nunca são publicados')->assertSee('Seus direitos');
 });
 
 it('os links para a política aparecem no login, no sistema, no formulário e nos Trabalhos Publicados', function () {

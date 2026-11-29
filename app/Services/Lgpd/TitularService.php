@@ -95,6 +95,8 @@ class TitularService
                 ->get(['trabalho_id', 'rodada', 'status', 'nota_final', 'recomendacao', 'concluida_em'])->map(fn ($r) => (array) $r)->all(),
             'avaliacoes_de_apresentacao_como_avaliador' => DB::table('apresentacao_avaliacoes')->whereIn('avaliador_id', $alvo['usuarios']->pluck('id'))
                 ->get(['trabalho_id', 'status', 'nota_final', 'concluida_em'])->map(fn ($r) => (array) $r)->all(),
+            'acessos_a_presenca' => $this->acessosDePresenca($alvo)->orderBy('acessado_em')
+                ->get(['atividade_id', 'chave', 'acessado_em', 'usado_em', 'ip', 'navegador', 'latitude', 'longitude', 'precisao', 'distancia', 'tentativas'])->toArray(),
             'papeis_em_eventos' => DB::table('evento_user')->whereIn('user_id', $alvo['usuarios']->pluck('id'))->get(['evento_id', 'role'])->map(fn ($r) => (array) $r)->all(),
         ];
 
@@ -127,6 +129,8 @@ class TitularService
             }
 
             $this->retirarDaProgramacao($alvo);
+            // localização, IP e aparelho saem antes de a conta ser desligada do cadastro
+            $this->acessosDePresenca($alvo)->update(self::SEM_DADOS_TECNICOS);
             // certificados de ministrante/ajudante deixam de valer junto com os dados
             \App\Models\AtividadeEquipe::whereIn('participante_id', $alvo['participantes']->pluck('id'))->delete();
 
@@ -223,6 +227,31 @@ class TitularService
         if (Schema::hasTable('sessions')) {
             DB::table('sessions')->where('user_id', $u->id)->delete();   // encerra sessões abertas
         }
+    }
+
+    private const SEM_DADOS_TECNICOS = [
+        'ip' => null, 'navegador' => null, 'aparelho' => null, 'latitude' => null, 'longitude' => null,
+        'precisao' => null, 'distancia' => null, 'tentativas' => null,
+    ];
+
+    private function acessosDePresenca(array $alvo)
+    {
+        $contas = $alvo['usuarios']->pluck('id')->merge($alvo['participantes']->pluck('user_id'))->filter()->unique()->values();
+        $presencas = DB::table('frequencias')->whereIn('participante_id', $alvo['participantes']->pluck('id'))->pluck('id');
+
+        return \App\Models\AcessoFrequencia::query()->where(fn ($q) => $q->whereIn('user_id', $contas)->orWhereIn('frequencia_id', $presencas));
+    }
+
+    /** Apaga os dados técnicos dos acessos à presença antigos; a chave que liga o acesso à presença permanece. */
+    public function limparAcessosDePresenca(int $dias): int
+    {
+        $total = \App\Models\AcessoFrequencia::where('acessado_em', '<', now()->subDays($dias))
+            ->where(fn ($q) => $q->whereNotNull('ip')->orWhereNotNull('aparelho')->orWhereNotNull('latitude'))
+            ->update(self::SEM_DADOS_TECNICOS);
+
+        $this->registrar('limpeza_acessos_presenca', null, null, ['acessos_limpos' => $total, 'dias' => $dias]);
+
+        return $total;
     }
 
     /** Apaga rascunhos de trabalhos abandonados há mais de N dias (e seus arquivos). Retorna quantos. */

@@ -57,6 +57,14 @@
                         <div class="form-text small">Opcional. Depois desse horário o QR Code não registra mais presença. Você também pode encerrar ou reabrir à mão na lista de presença.</div>
                     </div>
                     <div class="col-12">
+                        <input type="hidden" name="qr_rotativo" value="0">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" name="qr_rotativo" value="1" id="qrr" @checked(old('qr_rotativo', $atividade->qr_rotativo ? 1 : 0))>
+                            <label class="form-check-label small fw-bold text-secondary" for="qrr">QR Code rotativo (muda a cada {{ \App\Services\AcessosDeFrequencia::JANELA }} segundos)</label>
+                        </div>
+                        <div class="form-text small">Exige projetor, TV ou celular mostrando o código durante a atividade. O QR Code impresso deixa de valer. <a href="{{ route('gestao.frequencia.qr', $atividade) }}">Abrir a tela do QR Code</a></div>
+                    </div>
+                    <div class="col-12">
                         <input type="hidden" name="sessao_trabalhos" value="0">
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" role="switch" name="sessao_trabalhos" value="1" id="st" @checked(old('sessao_trabalhos', $atividade->sessao_trabalhos ? 1 : 0))>

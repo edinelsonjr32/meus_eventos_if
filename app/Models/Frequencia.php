@@ -13,7 +13,8 @@ class Frequencia extends Model
         'data_registro',
         'certificado_emitido',
         'hash_validacao',
-        'tipo_participacao'
+        'tipo_participacao',
+        'chave_acesso',
     ];
 
     protected $casts = [

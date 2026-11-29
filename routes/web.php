@@ -294,6 +294,7 @@ Route::middleware(['auth', 'verified'])->prefix('gestao/frequencia')->name('gest
     $f = \App\Http\Controllers\Gestao\FrequenciaGestaoController::class;
     Route::get('/', [$f, 'index'])->name('index');
     Route::get('/{atividade}/qr', [$f, 'qr'])->name('qr');
+    Route::get('/{atividade}/qr/atual', [$f, 'qrAtual'])->name('qr.atual');
     Route::get('/{atividade}/manual', [$f, 'manual'])->name('manual');
     Route::post('/{atividade}/manual', [$f, 'novo'])->name('novo');
     Route::post('/{atividade}/manual/{participante}', [$f, 'registrar'])->name('registrar');

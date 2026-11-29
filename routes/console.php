@@ -30,3 +30,5 @@ if (config('queue.via_cron') && config('queue.default') !== 'sync') {
 
 // Retenção (LGPD): rascunhos de trabalhos abandonados são apagados semanalmente
 Schedule::command('lgpd:limpar-rascunhos')->weeklyOn(0, '03:30');
+// Localização, IP e aparelho dos acessos à presença
+Schedule::command('lgpd:limpar-acessos')->weeklyOn(0, '03:45');

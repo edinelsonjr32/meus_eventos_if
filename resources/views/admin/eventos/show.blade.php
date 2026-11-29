@@ -166,6 +166,14 @@
 
                     <div class="mb-3">
                         <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" name="qr_rotativo" value="1" id="qr-n" @checked(old('qr_rotativo'))>
+                            <label class="form-check-label small fw-bold text-secondary" for="qr-n">QR CODE ROTATIVO</label>
+                        </div>
+                        <div class="form-text small">O código muda sozinho na tela (exige projetor ou celular na sala). O impresso não vale.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" role="switch" name="sessao_trabalhos" value="1" id="st-n" @checked(old('sessao_trabalhos'))>
                             <label class="form-check-label small fw-bold text-secondary" for="st-n">SESSÃO DE APRESENTAÇÃO DE TRABALHOS</label>
                         </div>
@@ -316,6 +324,12 @@
                                     <div class="modal-body text-center p-4">
                                         <h6 class="text-secondary mb-3">{{ $atividade->titulo }}</h6>
 
+                                        @if($atividade->qr_rotativo)
+                                            <p class="small text-muted">Esta atividade usa <strong>QR Code rotativo</strong>: o código muda sozinho e só pode ser exibido na tela abaixo.</p>
+                                            <div class="d-grid">
+                                                <a href="{{ route('gestao.frequencia.qr', $atividade) }}" class="btn btn-success fw-bold"><i class="fa-solid fa-qrcode me-2"></i> Exibir QR Code em tempo real</a>
+                                            </div>
+                                        @else
                                         <div class="bg-white p-3 border rounded-3 d-inline-block mb-3 shadow-sm">
                                             <img src="data:image/svg+xml;base64,{{ base64_encode((string) \SimpleSoftwareIO\QrCode\Facades\QrCode::format('svg')->size(250)->margin(0)->generate($linkPresenca)) }}"
                                                  alt="QR Code" class="img-fluid" width="250">
@@ -335,6 +349,7 @@
                                                 <i class="fa-solid fa-external-link-alt me-2"></i> Abrir Tela de Presença
                                             </a>
                                         </div>
+                                        @endif
                                     </div>
                                 </div>
                             </div>

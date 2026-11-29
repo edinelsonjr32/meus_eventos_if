@@ -40,10 +40,15 @@
         @if($a->responsavel)<div class="responsavel">Responsável: <strong>{{ $a->responsavel }}</strong></div>@endif
         <div class="horario">{{ $a->data_inicio?->format('d/m/Y \à\s H:i') }} · {{ $a->carga_horaria }}h @if($a->local) · Local: {{ $a->local }} @endif</div>
 
-        <div class="moldura"><img class="qr" src="{{ $p['qr'] }}" alt="QR Code de frequência"></div>
+        @if($a->qr_rotativo)
+            <div class="instrucao">O QR Code desta atividade é exibido na tela, durante a atividade.</div>
+            <div class="sub">Ele muda a cada poucos segundos: leia o código mostrado pela organização.</div>
+        @else
+            <div class="moldura"><img class="qr" src="{{ $p['qr'] }}" alt="QR Code de frequência"></div>
 
-        <div class="instrucao">Aponte a câmera do celular para registrar sua presença</div>
-        <div class="sub">É necessário entrar com sua conta. Ative a localização do aparelho, se solicitado.</div>
+            <div class="instrucao">Aponte a câmera do celular para registrar sua presença</div>
+            <div class="sub">É necessário entrar com sua conta. Ative a localização do aparelho, se solicitado.</div>
+        @endif
     </div>
 @endforeach
 </body>

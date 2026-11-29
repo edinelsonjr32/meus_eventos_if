@@ -1,0 +1,148 @@
+<?php
+
+use App\Models\AcessoFrequencia;
+use App\Models\Atividade;
+use App\Models\Frequencia;
+use App\Models\Participante;
+use App\Services\AcessosDeFrequencia;
+
+beforeEach(function () {
+    $this->travelTo(now()->startOfMinute());
+    $this->dono = mkUser('admin');
+    $this->evento = mkEvento($this->dono);
+    $this->atividade = Atividade::create(['evento_id' => $this->evento->id, 'titulo' => 'Oficina', 'tipo' => 'oficina', 'data_inicio' => now(), 'data_fim' => now()->addHours(2), 'carga_horaria' => 2, 'token_frequencia' => 'QR-ROT', 'qr_rotativo' => true]);
+    $this->aluno = mkUser('user', 'aluno@x.com');
+    Participante::create(['user_id' => $this->aluno->id, 'nome_completo' => 'Aluno', 'cpf' => '111.444.777-35', 'email' => 'aluno@x.com', 'tipo_vinculo' => 'externo']);
+    $this->servico = app(AcessosDeFrequencia::class);
+    $this->url = route('frequencia.store', 'QR-ROT');
+    $this->enviar = fn (array $d = []) => $this->post($this->url, $d + ['tipo_vinculo' => 'externo'], ['Accept' => 'application/json']);
+});
+
+it('o código muda a cada janela e o anterior vale só uma janela', function () {
+    $codigo = $this->servico->codigo($this->atividade);
+    expect($this->servico->codigoValido($this->atividade, $codigo))->toBeTrue();
+
+    $this->travel(30)->seconds();
+    expect($this->servico->codigo($this->atividade))->not->toBe($codigo)
+        ->and($this->servico->codigoValido($this->atividade, $codigo))->toBeTrue();
+
+    $this->travel(30)->seconds();
+    expect($this->servico->codigoValido($this->atividade, $codigo))->toBeFalse();
+});
+
+it('ler o código atual registra o acesso e salvar grava a mesma chave nos dois lados', function () {
+    $this->actingAs($this->aluno)->get($this->servico->link($this->atividade))->assertOk()->assertSee('name="chave_acesso"', false);
+    $acesso = AcessoFrequencia::sole();
+    expect($acesso->qr_valido)->toBeTrue()->and($acesso->user_id)->toBe($this->aluno->id)->and($acesso->ip)->not->toBeNull()->and($acesso->usado_em)->toBeNull();
+
+    $this->travel(5)->minutes();   // o código da tela já mudou, mas o acesso continua válido
+    ($this->enviar)(['chave_acesso' => $acesso->chave])->assertOk();
+
+    $presenca = Frequencia::sole();
+    expect($presenca->chave_acesso)->toBe($acesso->chave)
+        ->and($acesso->fresh()->frequencia_id)->toBe($presenca->id)
+        ->and($acesso->fresh()->usado_em)->not->toBeNull()
+        ->and($acesso->fresh()->tentativas[0]['resultado'])->toBe('registrada');
+});
+
+it('link sem código, código vencido ou envio direto não registram presença', function () {
+    $velho = $this->servico->link($this->atividade);
+    $this->travel(2)->minutes();
+
+    $this->actingAs($this->aluno)->get($velho)->assertOk()->assertSee('Leia o QR Code da tela')->assertDontSee('id="formPresenca"', false);
+    $this->get(route('frequencia.form', 'QR-ROT'))->assertSee('Leia o QR Code da tela');
+    expect(AcessoFrequencia::sole()->qr_valido)->toBeFalse();   // a tentativa fica registrada uma vez
+
+    ($this->enviar)()->assertForbidden()->assertJsonPath('codigo', 'qr_expirado');
+    expect(Frequencia::count())->toBe(0);
+});
+
+it('o acesso expira e a chave de outra pessoa não serve', function () {
+    $this->actingAs($this->aluno)->get($this->servico->link($this->atividade));
+    $chave = AcessoFrequencia::sole()->chave;
+
+    $colega = mkUser('user', 'colega@x.com');
+    Participante::create(['user_id' => $colega->id, 'nome_completo' => 'Colega', 'cpf' => '529.982.247-25', 'email' => 'colega@x.com', 'tipo_vinculo' => 'externo']);
+    $this->flushSession();
+    $this->actingAs($colega);
+    ($this->enviar)(['chave_acesso' => $chave])->assertForbidden();
+
+    $this->actingAs($this->aluno);
+    $this->travel(AcessosDeFrequencia::VALIDADE_MINUTOS + 1)->minutes();
+    ($this->enviar)(['chave_acesso' => $chave])->assertForbidden();
+    expect(Frequencia::count())->toBe(0);
+});
+
+it('quem lê o código sem estar logado mantém a liberação depois de entrar', function () {
+    $this->get($this->servico->link($this->atividade))->assertOk()->assertSee('Já tenho conta');
+    $this->travel(2)->minutes();
+
+    $this->actingAs($this->aluno)->get(route('frequencia.form', 'QR-ROT'))->assertSee('id="formPresenca"', false);
+    $acesso = AcessoFrequencia::sole();
+    expect($acesso->user_id)->toBe($this->aluno->id);
+    ($this->enviar)(['chave_acesso' => $acesso->chave])->assertOk();
+});
+
+it('tentativa fora do local fica anotada no acesso com a posição informada', function () {
+    $this->evento->update(['latitude' => '-1.9183', 'longitude' => '-55.5186', 'raio_permitido' => 300]);
+    $this->actingAs($this->aluno)->get($this->servico->link($this->atividade));
+    $chave = AcessoFrequencia::sole()->chave;
+
+    ($this->enviar)(['chave_acesso' => $chave, 'user_lat' => '-1.9', 'user_lng' => '-55.5186', 'user_precisao' => 10])->assertForbidden();
+    ($this->enviar)(['chave_acesso' => $chave, 'user_lat' => '-1.9183', 'user_lng' => '-55.5186', 'user_precisao' => 10])->assertOk();
+
+    $acesso = AcessoFrequencia::sole();
+    expect(array_column($acesso->tentativas, 'resultado'))->toBe(['fora_do_raio', 'registrada'])
+        ->and($acesso->tentativas[0]['distancia'])->toBeGreaterThan(1000)
+        ->and((float) $acesso->latitude)->toBe(-1.9183);
+});
+
+it('sem QR rotativo nada muda para o aluno e a presença continua pareada', function () {
+    $this->atividade->update(['qr_rotativo' => false]);
+
+    $this->actingAs($this->aluno)->get(route('frequencia.form', 'QR-ROT'))->assertSee('id="formPresenca"', false);
+    $this->get(route('frequencia.form', 'QR-ROT'));   // recarregar não duplica
+    ($this->enviar)()->assertOk();
+
+    expect(AcessoFrequencia::count())->toBe(1)->and(Frequencia::sole()->chave_acesso)->toBe(AcessoFrequencia::sole()->chave);
+});
+
+it('a tela consulta o código atual e o total; só quem gere a frequência', function () {
+    $this->actingAs($this->aluno)->get(route('gestao.frequencia.qr.atual', $this->atividade))->assertForbidden();
+
+    $gestor = mkUser('user', 'gestor@x.com');
+    $gestor->forceFill(['email_verified_at' => now()])->save();
+    mkPapel($gestor, $this->evento, 'gestor_frequencia');
+    $this->actingAs($gestor)->get(route('gestao.frequencia.qr', $this->atividade))->assertOk()->assertSee('Novo código em');
+
+    $um = $this->getJson(route('gestao.frequencia.qr.atual', $this->atividade))->assertOk()->assertJson(['rotativo' => true, 'aberta' => true, 'total' => 0])->json('svg');
+    $this->travel(30)->seconds();
+    expect($this->getJson(route('gestao.frequencia.qr.atual', $this->atividade))->json('svg'))->not->toBe($um);
+
+    $this->atividade->update(['frequencia_encerrada_em' => now()]);
+    expect($this->getJson(route('gestao.frequencia.qr.atual', $this->atividade))->json('svg'))->toBeNull();
+});
+
+it('o administrador liga o QR rotativo na atividade e o QR fixo some do evento', function () {
+    $this->atividade->update(['qr_rotativo' => false]);
+    $this->actingAs($this->dono)->get(route('admin.eventos.show', $this->evento))->assertSee('Abrir Tela de Presença');
+
+    $this->actingAs($this->dono)->put(route('admin.atividades.update', $this->atividade), [
+        'titulo' => 'Oficina', 'tipo' => 'oficina', 'data_inicio' => now()->format('Y-m-d\TH:i'), 'carga_horaria' => 2, 'qr_rotativo' => 1,
+    ])->assertSessionHasNoErrors();
+
+    expect($this->atividade->fresh()->qr_rotativo)->toBeTrue();
+    $this->get(route('admin.eventos.show', $this->evento))->assertSee('Exibir QR Code em tempo real')->assertDontSee('Abrir Tela de Presença');
+});
+
+it('dados técnicos antigos são apagados e a chave continua', function () {
+    $this->atividade->update(['qr_rotativo' => false]);
+    $this->actingAs($this->aluno);
+    ($this->enviar)()->assertOk();
+
+    $this->travel(100)->days();
+    $this->artisan('lgpd:limpar-acessos')->assertSuccessful();
+
+    $acesso = AcessoFrequencia::sole();
+    expect($acesso->ip)->toBeNull()->and($acesso->tentativas)->toBeNull()->and($acesso->chave)->toBe(Frequencia::sole()->chave_acesso);
+});

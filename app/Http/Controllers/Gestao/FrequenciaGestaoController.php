@@ -9,6 +9,7 @@ use App\Models\Frequencia;
 use App\Models\Inscricao;
 use App\Models\Participante;
 use App\Rules\Cpf;
+use App\Services\AcessosDeFrequencia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -29,18 +30,37 @@ class FrequenciaGestaoController extends Controller
         return view('gestao.frequencia.index', compact('eventos'));
     }
 
-    public function qr(Atividade $atividade)
+    public function qr(Atividade $atividade, AcessosDeFrequencia $acessos)
     {
         $this->autorizar($atividade);
 
-        $link = route('frequencia.form', $atividade->token_frequencia);
-
         return view('gestao.frequencia.qr', [
             'atividade' => $atividade,
-            'link' => $link,
-            'qr' => (string) \SimpleSoftwareIO\QrCode\Facades\QrCode::format('svg')->size(600)->margin(1)->generate($link),
+            'link' => route('frequencia.form', $atividade->token_frequencia),
+            'qr' => $this->svg($acessos->link($atividade)),
             'total' => $atividade->frequencias()->count(),
         ]);
+    }
+
+    /** Consultado pela tela a cada poucos segundos: código do momento e total de presenças, sem recarregar a página. */
+    public function qrAtual(Atividade $atividade, AcessosDeFrequencia $acessos)
+    {
+        $this->autorizar($atividade);
+
+        $aberta = $atividade->frequenciaAberta();
+
+        return response()->json([
+            'aberta' => $aberta,
+            'rotativo' => $atividade->qr_rotativo,
+            'svg' => $atividade->qr_rotativo && $aberta ? $this->svg($acessos->link($atividade)) : null,
+            'restante' => $acessos->segundosRestantes(),
+            'total' => $atividade->frequencias()->count(),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    private function svg(string $link): string
+    {
+        return (string) \SimpleSoftwareIO\QrCode\Facades\QrCode::format('svg')->size(600)->margin(1)->generate($link);
     }
 
     public function manual(Request $request, Atividade $atividade)

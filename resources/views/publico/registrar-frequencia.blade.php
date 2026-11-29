@@ -82,6 +82,12 @@
                     <h6 class="fw-bold text-secondary">Frequência encerrada</h6>
                     <p class="small text-muted mb-0">O registro de presença desta atividade já foi encerrado{{ $atividade->estadoDaFrequencia() === 'encerrada_auto' ? ' (' . $atividade->frequencia_fecha_em->format('d/m/Y \à\s H:i') . ')' : '' }}. Se você participou, procure a organização do evento para que a presença seja lançada.</p>
                 </div>
+            @elseif($precisaLerQr ?? false)
+                <div class="text-center py-2">
+                    <div class="mb-3"><i class="fa-solid fa-qrcode fs-1 text-success"></i></div>
+                    <h6 class="fw-bold">Leia o QR Code da tela</h6>
+                    <p class="small text-muted mb-0">Nesta atividade o código muda a cada poucos segundos. Aponte a câmera para o QR Code que a organização está mostrando agora. Links antigos, fotos e códigos impressos não valem.</p>
+                </div>
             @else
             @guest
                 <div class="text-center">
@@ -100,6 +106,7 @@
             @else
             <form id="formPresenca" action="{{ route('frequencia.store', $atividade->token_frequencia) }}" method="POST">
                 @csrf
+                <input type="hidden" name="chave_acesso" value="{{ $acesso?->chave }}">
                 <input type="hidden" name="user_lat" x-model="lat">
                 <input type="hidden" name="user_lng" x-model="lng">
 
@@ -291,6 +298,7 @@
                         validacao: { cor: 'aviso', icone: 'fa-clipboard-list', titulo: 'Confira seus dados' },
                         ja_registrada: { cor: 'ok', icone: 'fa-circle-check', titulo: 'Presença já registrada' },
                         encerrada: { cor: 'aviso', icone: 'fa-lock', titulo: 'Frequência encerrada' },
+                        qr_expirado: { cor: 'aviso', icone: 'fa-qrcode', titulo: 'Leia o QR Code novamente' },
                         sessao: { cor: 'info', icone: 'fa-user-clock', titulo: 'Sua sessão expirou' },
                         rede: { cor: 'aviso', icone: 'fa-wifi', titulo: 'Sem conexão' },
                         erro: { cor: 'erro', icone: 'fa-triangle-exclamation', titulo: 'Não foi possível registrar' },
@@ -354,6 +362,7 @@
                         if (data.codigo === 'sem_localizacao' || (res.status === 422 && /localiza/i.test(msg) && !data.errors)) { this.avisoGps(this.gpsEstado === 'ok' ? 'indisponivel' : this.gpsEstado); return; }
                         if (data.codigo === 'ja_registrada') { this.abrirModal('ja_registrada', { mensagem: msg }); return; }
                         if (data.codigo === 'encerrada') { this.abrirModal('encerrada', { mensagem: msg }); return; }
+                        if (data.codigo === 'qr_expirado') { this.abrirModal('qr_expirado', { mensagem: msg }); return; }
                         if (data.errors) { this.abrirModal('validacao', { mensagem: 'Alguns campos precisam de atenção antes de registrar a presença:', itens: [...new Set(Object.values(data.errors).flat())] }); return; }
                         this.abrirModal('erro', { mensagem: msg });
                     } catch (e) {

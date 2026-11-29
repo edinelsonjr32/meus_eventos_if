@@ -9,7 +9,7 @@
         {{-- Pedindo / obtida --}}
         <div x-show="gpsEstado === 'pedindo'" x-cloak class="gps-painel gps-info" role="status">
             <i class="fa-solid fa-satellite-dish fa-bounce"></i>
-            <div><strong>Permita o acesso à localização</strong><span>Quando o navegador perguntar, toque em <b>Permitir</b>. Usamos a localização só para conferir que você está no local do evento; ela não é guardada.</span></div>
+            <div><strong>Permita o acesso à localização</strong><span>Quando o navegador perguntar, toque em <b>Permitir</b>. Usamos a localização para conferir que você está no local do evento.</span></div>
         </div>
 
         <div x-show="gpsEstado === 'ok'" x-cloak class="gps-painel gps-ok" role="status">
@@ -91,7 +91,7 @@
     </button>
 
     @if($exigeGps)
-        <div class="text-center mt-2"><small class="text-muted" style="font-size: .75rem;"><i class="fa-solid fa-lock me-1"></i> Validação por localização. Seu GPS não é armazenado.</small></div>
+        <div class="text-center mt-2"><small class="text-muted" style="font-size: .75rem;"><i class="fa-solid fa-lock me-1"></i> Validação por localização. Ela é guardada por tempo limitado para evitar fraudes. <a href="{{ route('privacidade') }}" target="_blank" rel="noopener">Saiba mais</a></small></div>
     @endif
 
     <style>
