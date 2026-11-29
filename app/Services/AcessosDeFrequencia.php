@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
  *
  * O código do QR muda a cada JANELA segundos e é calculado no servidor (nada é gravado para gerá-lo).
  * Quem abre o link ganha uma "chave" de acesso; ao salvar a presença, a mesma chave fica na presença (par a par).
+ * A chave é presa ao aparelho (cookie): se o link pessoal for aberto em outro, o compartilhamento é registrado.
  */
 class AcessosDeFrequencia
 {
@@ -74,12 +75,6 @@ class AcessosDeFrequencia
 
     public function criar(Request $request, Atividade $atividade, bool $qrValido = false): AcessoFrequencia
     {
-        $aparelho = (string) $request->cookie('aparelho_presenca');
-        if (!preg_match('/^[A-Za-z0-9]{32}$/', $aparelho)) {
-            $aparelho = Str::random(32);
-            Cookie::queue('aparelho_presenca', $aparelho, 60 * 24 * 365);
-        }
-
         return AcessoFrequencia::create([
             'atividade_id' => $atividade->id,
             'user_id' => $request->user()?->id,
@@ -87,9 +82,59 @@ class AcessosDeFrequencia
             'qr_valido' => $qrValido,
             'ip' => $request->ip(),
             'navegador' => mb_substr((string) $request->userAgent(), 0, 255),
-            'aparelho' => $aparelho,
+            'aparelho' => $this->aparelho($request),
             'acessado_em' => now(),
         ]);
+    }
+
+    /** Identificador deste navegador (cookie de longa duração, criado na primeira visita). */
+    public function aparelho(Request $request): string
+    {
+        $aparelho = (string) ($request->attributes->get('aparelho_presenca') ?: $request->cookie('aparelho_presenca'));
+        if (!preg_match('/^[A-Za-z0-9]{32}$/', $aparelho)) {
+            $aparelho = Str::random(32);
+            Cookie::queue('aparelho_presenca', $aparelho, 60 * 24 * 365);
+        }
+        $request->attributes->set('aparelho_presenca', $aparelho);
+
+        return $aparelho;
+    }
+
+    private function mesmoAparelho(Request $request, AcessoFrequencia $acesso): bool
+    {
+        return hash_equals((string) $acesso->aparelho, $this->aparelho($request));
+    }
+
+    /**
+     * Abertura de um link pessoal (?k=chave). No aparelho que o gerou, segue valendo; em qualquer outro,
+     * o compartilhamento fica registrado e nada é liberado.
+     *
+     * @return array{acesso: AcessoFrequencia, compartilhado: bool}|null  null quando a chave não serve a esta visita
+     */
+    public function abrirLinkPessoal(Request $request, Atividade $atividade, string $chave): ?array
+    {
+        $original = AcessoFrequencia::where('chave', $chave)->where('atividade_id', $atividade->id)->whereNull('compartilhado_de_id')->first();
+        if (!$original || $original->aparelho === null) {
+            return null;
+        }
+
+        if (!$this->mesmoAparelho($request, $original)) {
+            $copia = AcessoFrequencia::where('compartilhado_de_id', $original->id)->where('aparelho', $this->aparelho($request))->first()
+                ?? tap($this->criar($request, $atividade), fn ($a) => $a->forceFill(['compartilhado_de_id' => $original->id])->save());
+            $copia->fill(['user_id' => $copia->user_id ?? $request->user()?->id])->save();
+
+            return ['acesso' => $copia, 'compartilhado' => true];
+        }
+
+        // mesmo aparelho, mas outra conta (ou presença já salva): trata como visita comum
+        if ($original->usado_em !== null || ($original->user_id && $original->user_id !== $request->user()?->id)) {
+            return null;
+        }
+
+        $original->fill(['user_id' => $original->user_id ?? $request->user()?->id])->save();
+        $request->session()->put($this->chaveDeSessao($atividade), $original->chave);
+
+        return ['acesso' => $original, 'compartilhado' => false];
     }
 
     /** O acesso permite salvar a presença? Só importa nas atividades com QR rotativo. */
@@ -111,8 +156,11 @@ class AcessosDeFrequencia
             return null;
         }
 
-        return AcessoFrequencia::where('chave', $chave)->where('atividade_id', $atividade->id)
-            ->where('user_id', $request->user()->id)->whereNull('usado_em')->first();
+        $acesso = AcessoFrequencia::where('chave', $chave)->where('atividade_id', $atividade->id)
+            ->where('user_id', $request->user()->id)->whereNull('usado_em')->whereNull('compartilhado_de_id')->first();
+
+        // a chave só vale no aparelho que a gerou
+        return $acesso && $this->mesmoAparelho($request, $acesso) ? $acesso : null;
     }
 
     /** Guarda o que o aparelho informou em cada tentativa de salvar (aceita ou recusada). */
@@ -143,6 +191,28 @@ class AcessosDeFrequencia
     {
         $frequencia->forceFill(['chave_acesso' => $acesso->chave])->save();
         $acesso->fill(['frequencia_id' => $frequencia->id, 'usado_em' => now()])->save();
+    }
+
+    /**
+     * Links pessoais desta atividade abertos em outro aparelho, com os nomes que der para identificar.
+     *
+     * @return \Illuminate\Support\Collection<int, array{quando: \Illuminate\Support\Carbon, de: ?string, por: ?string, registrou: bool}>
+     */
+    public function compartilhamentos(Atividade $atividade): \Illuminate\Support\Collection
+    {
+        $copias = AcessoFrequencia::with(['user', 'compartilhadoDe.user'])->where('atividade_id', $atividade->id)
+            ->whereNotNull('compartilhado_de_id')->latest('acessado_em')->latest('id')->limit(100)->get();
+
+        // Quem abriu sem estar logado é reconhecido se o mesmo aparelho entrou em alguma conta em outro momento
+        $donos = AcessoFrequencia::with('user')->whereIn('aparelho', $copias->pluck('aparelho')->filter())
+            ->whereNotNull('user_id')->get()->groupBy('aparelho');
+
+        return $copias->map(fn (AcessoFrequencia $c) => [
+            'quando' => $c->acessado_em,
+            'de' => $c->compartilhadoDe?->user?->name,
+            'por' => $c->user?->name ?? $donos->get($c->aparelho)?->pluck('user.name')->filter()->unique()->implode(', '),
+            'registrou' => (bool) $c->compartilhadoDe?->frequencia_id,
+        ]);
     }
 
     private function daSessao(Request $request, Atividade $atividade): ?AcessoFrequencia

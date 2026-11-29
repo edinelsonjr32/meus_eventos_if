@@ -41,11 +41,23 @@ class FrequenciaController extends Controller
             ? Frequencia::where('atividade_id', $atividade->id)->where('participante_id', $participanteLogado->id)->first()
             : null;
 
+        // Link pessoal (gerado ao ler o QR rotativo): só vale no aparelho que leu
+        $pessoal = $atividade->qr_rotativo && is_string($request->query('k'))
+            ? $acessos->abrirLinkPessoal($request, $atividade, $request->query('k'))
+            : null;
+        $linkCompartilhado = (bool) ($pessoal['compartilhado'] ?? false);
+
         // Todo acesso ao link fica registrado; a chave dele acompanha a presença quando for salva
-        $acesso = $frequenciaExistente ? null : $acessos->registrar($request, $atividade);
+        $acesso = $frequenciaExistente || $linkCompartilhado ? null : ($pessoal['acesso'] ?? $acessos->registrar($request, $atividade));
+
+        // Leu o código da tela: troca o endereço pelo link pessoal, para que repassá-lo seja identificado
+        if ($acesso && $atividade->qr_rotativo && $acessos->codigoValido($atividade, $request->query('c')) && $acessos->liberado($atividade, $acesso)) {
+            return redirect()->route('frequencia.form', [$atividade->token_frequencia, 'k' => $acesso->chave]);
+        }
+
         $precisaLerQr = !$frequenciaExistente && !$acessos->liberado($atividade, $acesso);
 
-        return view('publico.registrar-frequencia', compact('atividade', 'turmas', 'participanteLogado', 'frequenciaExistente', 'acesso', 'precisaLerQr'));
+        return view('publico.registrar-frequencia', compact('atividade', 'turmas', 'participanteLogado', 'frequenciaExistente', 'acesso', 'precisaLerQr', 'linkCompartilhado'));
     }
 
     /** Confirmação: diz qual atividade teve a presença registrada, quando e em nome de quem (também serve de comprovante ao recarregar). */

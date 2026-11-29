@@ -85,6 +85,7 @@ class FrequenciaGestaoController extends Controller
         }
 
         return view('gestao.frequencia.manual', [
+            'compartilhamentos' => app(AcessosDeFrequencia::class)->compartilhamentos($atividade),
             'atividade' => $atividade,
             'busca' => $busca,
             'resultados' => $resultados,

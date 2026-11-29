@@ -24,6 +24,12 @@ class AcessoFrequencia extends Model
         return $this->belongsTo(Atividade::class);
     }
 
+    /** Acesso original, quando este é a abertura do link pessoal de outra pessoa. */
+    public function compartilhadoDe(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'compartilhado_de_id');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

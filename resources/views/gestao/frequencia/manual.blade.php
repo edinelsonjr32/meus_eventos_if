@@ -57,6 +57,20 @@
             </form>
         </div>
 
+        @if($compartilhamentos->isNotEmpty())
+            <div class="glass-card bg-white mb-4 border-start border-warning border-4">
+                <h6 class="fw-bold"><i class="fa-solid fa-share-nodes text-warning me-1"></i> Links compartilhados ({{ $compartilhamentos->count() }})</h6>
+                <p class="small text-muted">O link pessoal de quem leu o QR Code foi aberto em outro aparelho ou navegador, onde não vale. Pode ser a própria pessoa trocando de navegador: confira antes de tirar conclusões.</p>
+                @foreach($compartilhamentos as $c)
+                    <div class="d-flex flex-wrap justify-content-between gap-2 py-1 border-bottom small">
+                        <span class="texto-quebra">Link de <strong>{{ $c['de'] ?: 'pessoa não identificada' }}</strong> aberto por <strong>{{ $c['por'] ?: 'aparelho não identificado' }}</strong>
+                            @if($c['registrou'])<span class="badge text-bg-light border ms-1">quem gerou registrou presença</span>@endif</span>
+                        <span class="text-muted text-nowrap">{{ $c['quando']->format('d/m H:i') }}</span>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+
         <div class="glass-card bg-white">
             <h6 class="fw-bold">Últimas presenças</h6>
             @forelse($ultimas as $f)

@@ -83,6 +83,9 @@
                     <p class="small text-muted mb-0">O registro de presença desta atividade já foi encerrado{{ $atividade->estadoDaFrequencia() === 'encerrada_auto' ? ' (' . $atividade->frequencia_fecha_em->format('d/m/Y \à\s H:i') . ')' : '' }}. Se você participou, procure a organização do evento para que a presença seja lançada.</p>
                 </div>
             @elseif($precisaLerQr ?? false)
+                @if($linkCompartilhado ?? false)
+                    <div class="alert alert-warning small"><i class="fa-solid fa-triangle-exclamation me-1"></i> <strong>Este link é pessoal.</strong> Ele foi gerado em outro aparelho ou navegador, e a tentativa de uso ficou registrada.</div>
+                @endif
                 <div class="text-center py-2">
                     <div class="mb-3"><i class="fa-solid fa-qrcode fs-1 text-success"></i></div>
                     <h6 class="fw-bold">Leia o QR Code da tela</h6>

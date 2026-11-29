@@ -15,6 +15,15 @@ beforeEach(function () {
     Participante::create(['user_id' => $this->aluno->id, 'nome_completo' => 'Aluno', 'cpf' => '111.444.777-35', 'email' => 'aluno@x.com', 'tipo_vinculo' => 'externo']);
     $this->servico = app(AcessosDeFrequencia::class);
     $this->url = route('frequencia.store', 'QR-ROT');
+    // lê o QR da tela: segue para o link pessoal, levando o cookie do aparelho
+    $this->ler = function () {
+        $resposta = $this->get($this->servico->link($this->atividade));
+        $acesso = AcessoFrequencia::latest('id')->first();
+        $this->withCookie('aparelho_presenca', $acesso->aparelho);
+        $resposta->assertRedirect(route('frequencia.form', ['QR-ROT', 'k' => $acesso->chave]));
+
+        return $this->get($resposta->headers->get('Location'));
+    };
     $this->enviar = fn (array $d = []) => $this->post($this->url, $d + ['tipo_vinculo' => 'externo'], ['Accept' => 'application/json']);
 });
 
@@ -31,7 +40,8 @@ it('o código muda a cada janela e o anterior vale só uma janela', function () 
 });
 
 it('ler o código atual registra o acesso e salvar grava a mesma chave nos dois lados', function () {
-    $this->actingAs($this->aluno)->get($this->servico->link($this->atividade))->assertOk()->assertSee('name="chave_acesso"', false);
+    $this->actingAs($this->aluno);
+    ($this->ler)()->assertOk()->assertSee('name="chave_acesso"', false);
     $acesso = AcessoFrequencia::sole();
     expect($acesso->qr_valido)->toBeTrue()->and($acesso->user_id)->toBe($this->aluno->id)->and($acesso->ip)->not->toBeNull()->and($acesso->usado_em)->toBeNull();
 
@@ -58,7 +68,8 @@ it('link sem código, código vencido ou envio direto não registram presença',
 });
 
 it('o acesso expira e a chave de outra pessoa não serve', function () {
-    $this->actingAs($this->aluno)->get($this->servico->link($this->atividade));
+    $this->actingAs($this->aluno);
+    ($this->ler)();
     $chave = AcessoFrequencia::sole()->chave;
 
     $colega = mkUser('user', 'colega@x.com');
@@ -74,7 +85,7 @@ it('o acesso expira e a chave de outra pessoa não serve', function () {
 });
 
 it('quem lê o código sem estar logado mantém a liberação depois de entrar', function () {
-    $this->get($this->servico->link($this->atividade))->assertOk()->assertSee('Já tenho conta');
+    ($this->ler)()->assertOk()->assertSee('Já tenho conta');
     $this->travel(2)->minutes();
 
     $this->actingAs($this->aluno)->get(route('frequencia.form', 'QR-ROT'))->assertSee('id="formPresenca"', false);
@@ -85,7 +96,8 @@ it('quem lê o código sem estar logado mantém a liberação depois de entrar',
 
 it('tentativa fora do local fica anotada no acesso com a posição informada', function () {
     $this->evento->update(['latitude' => '-1.9183', 'longitude' => '-55.5186', 'raio_permitido' => 300]);
-    $this->actingAs($this->aluno)->get($this->servico->link($this->atividade));
+    $this->actingAs($this->aluno);
+    ($this->ler)();
     $chave = AcessoFrequencia::sole()->chave;
 
     ($this->enviar)(['chave_acesso' => $chave, 'user_lat' => '-1.9', 'user_lng' => '-55.5186', 'user_precisao' => 10])->assertForbidden();
@@ -101,6 +113,7 @@ it('sem QR rotativo nada muda para o aluno e a presença continua pareada', func
     $this->atividade->update(['qr_rotativo' => false]);
 
     $this->actingAs($this->aluno)->get(route('frequencia.form', 'QR-ROT'))->assertSee('id="formPresenca"', false);
+    $this->withCookie('aparelho_presenca', AcessoFrequencia::sole()->aparelho);
     $this->get(route('frequencia.form', 'QR-ROT'));   // recarregar não duplica
     ($this->enviar)()->assertOk();
 
@@ -145,4 +158,41 @@ it('dados técnicos antigos são apagados e a chave continua', function () {
 
     $acesso = AcessoFrequencia::sole();
     expect($acesso->ip)->toBeNull()->and($acesso->tentativas)->toBeNull()->and($acesso->chave)->toBe(Frequencia::sole()->chave_acesso);
+});
+
+it('o link pessoal aberto em outro aparelho não vale e o compartilhamento é registrado', function () {
+    $this->actingAs($this->aluno);
+    ($this->ler)();
+    $original = AcessoFrequencia::sole();
+    $linkPessoal = route('frequencia.form', ['QR-ROT', 'k' => $original->chave]);
+
+    // reabrir no próprio aparelho continua valendo
+    $this->get($linkPessoal)->assertSee('id="formPresenca"', false);
+    expect(AcessoFrequencia::count())->toBe(1);
+
+    // colega recebe o link em outro aparelho
+    $colega = mkUser('user', 'colega@x.com');
+    Participante::create(['user_id' => $colega->id, 'nome_completo' => 'Colega', 'cpf' => '529.982.247-25', 'email' => 'colega@x.com', 'tipo_vinculo' => 'externo']);
+    $this->flushSession();
+    $this->withCookie('aparelho_presenca', str_repeat('b', 32))->actingAs($colega);
+
+    $this->get($linkPessoal)->assertOk()->assertSee('Este link é pessoal')->assertDontSee('id="formPresenca"', false);
+    $this->get($linkPessoal);   // recarregar não duplica o registro
+    ($this->enviar)(['chave_acesso' => $original->chave])->assertForbidden();
+
+    $copia = AcessoFrequencia::whereNotNull('compartilhado_de_id')->sole();
+    expect($copia->compartilhado_de_id)->toBe($original->id)->and($copia->user_id)->toBe($colega->id)->and(Frequencia::count())->toBe(0);
+
+    $this->actingAs($this->dono)->get(route('gestao.frequencia.manual', $this->atividade))
+        ->assertSee('Links compartilhados (1)')->assertSeeInOrder(['Link de', $this->aluno->name, 'aberto por', $colega->name]);
+});
+
+it('a chave copiada para outro aparelho não salva, mesmo na mesma conta', function () {
+    $this->actingAs($this->aluno);
+    ($this->ler)();
+    $chave = AcessoFrequencia::sole()->chave;
+
+    $this->withCookie('aparelho_presenca', str_repeat('c', 32));
+    ($this->enviar)(['chave_acesso' => $chave])->assertForbidden();
+    expect(Frequencia::count())->toBe(0);
 });
