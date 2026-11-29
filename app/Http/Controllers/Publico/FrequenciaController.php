@@ -60,6 +60,26 @@ class FrequenciaController extends Controller
         return view('publico.registrar-frequencia', compact('atividade', 'turmas', 'participanteLogado', 'frequenciaExistente', 'acesso', 'precisaLerQr', 'linkCompartilhado'));
     }
 
+    /** Entrada pelo número exibido na tela, no navegador em que a pessoa já está logada. */
+    public function numero()
+    {
+        return view('publico.presenca-numero');
+    }
+
+    public function usarNumero(Request $request, AcessosDeFrequencia $acessos)
+    {
+        $numero = preg_replace('/\D/', '', (string) $request->input('numero'));
+        $atividade = strlen($numero) === 6 ? $acessos->atividadePorNumero($numero) : null;
+
+        if (!$atividade) {
+            return back()->withErrors(['numero' => 'Número não reconhecido. Ele muda a cada poucos segundos: digite o que está na tela agora.']);
+        }
+
+        $acesso = $acessos->liberarPorNumero($request, $atividade);
+
+        return redirect()->route('frequencia.form', [$atividade->token_frequencia, 'k' => $acesso->chave]);
+    }
+
     /** Confirmação: diz qual atividade teve a presença registrada, quando e em nome de quem (também serve de comprovante ao recarregar). */
     public function confirmada(Request $request, $token)
     {

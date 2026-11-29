@@ -1,7 +1,7 @@
 <x-app-layout>
     <style>
         .qr-tela { background: #fff; border-radius: 20px; padding: 2rem 1rem; text-align: center; border: 1px solid #e2e8f0; }
-        .qr-tela svg { width: 100%; max-width: min(62vh, 560px); height: auto; display: block; margin: 1rem auto; }
+        .qr-tela svg { width: 100%; max-width: min({{ $atividade->qr_rotativo ? 46 : 62 }}vh, 560px); height: auto; display: block; margin: 1rem auto; }
         .qr-tela:fullscreen { display: flex; flex-direction: column; justify-content: center; border-radius: 0; overflow: auto; }
         .qr-tela:fullscreen .nao-na-tela-cheia { display: none; }
         .qr-apagado { opacity: .08; filter: blur(6px); }
@@ -17,7 +17,7 @@
             </div>
         </div>
 
-        <div x-data="telaQr({ url: '{{ route('gestao.frequencia.qr.atual', $atividade) }}', rotativo: {{ $atividade->qr_rotativo ? 'true' : 'false' }}, aberta: {{ $atividade->frequenciaAberta() ? 'true' : 'false' }}, total: {{ $total }} })">
+        <div x-data="telaQr({ url: '{{ route('gestao.frequencia.qr.atual', $atividade) }}', rotativo: {{ $atividade->qr_rotativo ? 'true' : 'false' }}, aberta: {{ $atividade->frequenciaAberta() ? 'true' : 'false' }}, total: {{ $total }}, numero: '{{ $atividade->qr_rotativo ? $numero : '' }}' })">
             <div class="alert alert-warning" x-show="!aberta" @if($atividade->frequenciaAberta()) x-cloak @endif><i class="fa-solid fa-lock me-1"></i> A frequência desta atividade está <strong>encerrada</strong>: o QR Code não registra presença. Fale com a organização para reabrir.</div>
             <div class="alert alert-danger" x-show="problema" x-cloak><i class="fa-solid fa-triangle-exclamation me-1"></i> <span x-text="problema"></span></div>
 
@@ -31,7 +31,11 @@
 
                 @if($atividade->qr_rotativo)
                     <div class="text-success fw-bold mt-2" x-show="aberta && !semConexao"><i class="fa-solid fa-rotate me-1"></i> Novo código em <span x-text="restante"></span> s</div>
-                    <div class="small text-muted mt-1">Este código muda sozinho: fotos e links antigos não valem.</div>
+                    <div class="mt-2" x-show="aberta && !semConexao">
+                        <div class="small text-muted">Ou abra <strong>{{ preg_replace('#^https?://(www\.)?#', '', route('presenca.numero')) }}</strong> no seu navegador e digite</div>
+                        <div class="fw-bold" style="font-size:2.6rem;letter-spacing:.2em" x-text="numero">{{ $numero }}</div>
+                    </div>
+                    <div class="small text-muted mt-1">QR Code e número mudam sozinhos: fotos e links antigos não valem.</div>
                 @else
                     <div class="small text-muted mt-2 nao-na-tela-cheia text-break">{{ $link }}</div>
                 @endif
@@ -60,7 +64,7 @@
                         const d = await r.json();
                         // a configuração da atividade mudou enquanto a tela estava aberta
                         if (d.rotativo !== this.rotativo) { window.location.reload(); return; }
-                        this.aberta = d.aberta; this.total = d.total; this.restante = d.restante;
+                        this.aberta = d.aberta; this.total = d.total; this.restante = d.restante; this.numero = d.numero;
                         this.falhas = 0; this.semConexao = false; this.problema = '';
                         if (d.svg && d.svg !== this.ultimo) { this.ultimo = d.svg; this.$refs.qr.innerHTML = d.svg; }
                     } catch (e) {

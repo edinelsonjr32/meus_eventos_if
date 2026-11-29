@@ -66,6 +66,12 @@ Route::get('/frequencia/sucesso', function () {
     return view('publico.sucesso');
 })->name('frequencia.sucesso');
 
+// Registrar presença digitando o número da tela (QR rotativo), no navegador em que já está logado
+Route::middleware('auth')->group(function () {
+    Route::get('/presenca', [FrequenciaController::class, 'numero'])->name('presenca.numero');
+    Route::post('/presenca', [FrequenciaController::class, 'usarNumero'])->middleware('throttle:10,1')->name('presenca.numero.usar');
+});
+
 Route::get('/frequencia/{token}', [FrequenciaController::class, 'index'])->name('frequencia.form');
 Route::get('/frequencia/{token}/confirmada', [FrequenciaController::class, 'confirmada'])->middleware('auth')->name('frequencia.confirmada');
 Route::get('/frequencia/{token}/csrf', [FrequenciaController::class, 'csrf'])->name('frequencia.csrf');

@@ -28,7 +28,8 @@ class DestinoPosAutenticacao
     /** Presença por QR Code e formulários abertos a visitantes (proposta, voluntariado, submissão de trabalho). */
     private static function caminhoPermitido(string $caminho): bool
     {
-        return preg_match('#^/frequencia/[^/]+$#', $caminho) === 1
+        return $caminho === '/presenca'
+            || preg_match('#^/frequencia/[^/]+$#', $caminho) === 1
             || preg_match('#^/(propostas|voluntariado)/chamada/[^/]+$#', $caminho) === 1
             || preg_match('#^/e/[^/]+/trabalhos/submeter$#', $caminho) === 1;
     }

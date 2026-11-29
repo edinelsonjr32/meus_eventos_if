@@ -414,6 +414,10 @@
                 <i class="fa-solid fa-calendar-check nav-ico"></i> Minha Agenda
             </a>
 
+            <a href="{{ route('presenca.numero') }}" class="nav-link {{ request()->routeIs('presenca.*') ? 'active' : '' }}">
+                <i class="fa-solid fa-hashtag nav-ico"></i> Registrar Presença
+            </a>
+
             <a href="{{ route('trabalhos.index') }}" class="nav-link {{ request()->routeIs('trabalhos.*') ? 'active' : '' }}">
                 <i class="fa-solid fa-file-lines nav-ico"></i> Meus Trabalhos
             </a>

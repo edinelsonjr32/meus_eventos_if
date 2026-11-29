@@ -90,12 +90,16 @@
                     <div class="mb-3"><i class="fa-solid fa-qrcode fs-1 text-success"></i></div>
                     <h6 class="fw-bold">Leia o QR Code da tela</h6>
                     <p class="small text-muted mb-0">Nesta atividade o código muda a cada poucos segundos. Aponte a câmera para o QR Code que a organização está mostrando agora. Links antigos, fotos e códigos impressos não valem.</p>
+                    <a href="{{ route('presenca.numero') }}" class="btn btn-outline-success fw-bold mt-3"><i class="fa-solid fa-hashtag me-1"></i> Digitar o número da tela</a>
                 </div>
             @else
             @guest
                 <div class="text-center">
                     <div class="mb-3"><i class="fa-solid fa-user-lock fs-1 text-success"></i></div>
                     <p class="small text-muted">A presença fica ligada à sua conta, garantindo o certificado no seu nome. Depois de entrar você volta aqui para registrar.</p>
+                    @if($atividade->qr_rotativo)
+                        <div class="alert alert-info small text-start"><strong>Já está conectado em outro navegador (Chrome, Safari)?</strong> Não precisa entrar aqui: abra nele <strong class="text-break">{{ preg_replace('#^https?://(www\.)?#', '', route('presenca.numero')) }}</strong> e digite o número que está na tela.</div>
+                    @endif
                     <a href="{{ route('frequencia.acesso', [$atividade->token_frequencia, 'entrar']) }}" class="btn btn-success-custom w-100 mb-2 text-center text-decoration-none d-block"><i class="fa-solid fa-right-to-bracket me-1"></i> Já tenho conta — Entrar</a>
                     <a href="{{ route('frequencia.acesso', [$atividade->token_frequencia, 'cadastrar']) }}" class="btn btn-outline-success w-100 fw-bold py-2"><i class="fa-solid fa-user-plus me-1"></i> Criar minha conta</a>
                 </div>

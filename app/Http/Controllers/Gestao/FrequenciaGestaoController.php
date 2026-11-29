@@ -37,6 +37,7 @@ class FrequenciaGestaoController extends Controller
         return view('gestao.frequencia.qr', [
             'atividade' => $atividade,
             'link' => route('frequencia.form', $atividade->token_frequencia),
+            'numero' => $acessos->numero($atividade),
             'qr' => $this->svg($acessos->link($atividade)),
             'total' => $atividade->frequencias()->count(),
         ]);
@@ -53,6 +54,7 @@ class FrequenciaGestaoController extends Controller
             'aberta' => $aberta,
             'rotativo' => $atividade->qr_rotativo,
             'svg' => $atividade->qr_rotativo && $aberta ? $this->svg($acessos->link($atividade)) : null,
+            'numero' => $atividade->qr_rotativo && $aberta ? $acessos->numero($atividade) : null,
             'restante' => $acessos->segundosRestantes(),
             'total' => $atividade->frequencias()->count(),
         ])->header('Cache-Control', 'no-store, private');

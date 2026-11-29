@@ -38,6 +38,32 @@ class AcessosDeFrequencia
         return filled($codigo) && (hash_equals($this->codigo($atividade), $codigo) || hash_equals($this->codigo($atividade, 1), $codigo));
     }
 
+    /** Os 6 números exibidos junto do QR, para quem prefere digitar no próprio navegador (onde já está logado). */
+    public function numero(Atividade $atividade, int $atraso = 0): string
+    {
+        $janela = intdiv(now()->timestamp, self::JANELA) - $atraso;
+        $hash = hash_hmac('sha256', "num|{$atividade->id}|{$atividade->token_frequencia}|{$janela}", (string) config('app.key'));
+
+        return sprintf('%06d', hexdec(substr($hash, 0, 12)) % 1000000);
+    }
+
+    /** Atividade com frequência aberta cujo número do momento é o digitado. */
+    public function atividadePorNumero(string $numero): ?Atividade
+    {
+        return Atividade::where('qr_rotativo', true)->whereNull('frequencia_encerrada_em')->get()
+            ->first(fn (Atividade $a) => $a->frequenciaAberta()
+                && (hash_equals($this->numero($a), $numero) || hash_equals($this->numero($a, 1), $numero)));
+    }
+
+    /** Quem digitou o número certo recebe um acesso liberado neste navegador, como se tivesse lido o QR. */
+    public function liberarPorNumero(Request $request, Atividade $atividade): AcessoFrequencia
+    {
+        $acesso = $this->criar($request, $atividade, true);
+        $request->session()->put($this->chaveDeSessao($atividade), $acesso->chave);
+
+        return $acesso;
+    }
+
     /** Endereço que vai dentro do QR Code neste instante. */
     public function link(Atividade $atividade): string
     {

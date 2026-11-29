@@ -196,3 +196,46 @@ it('a chave copiada para outro aparelho não salva, mesmo na mesma conta', funct
     ($this->enviar)(['chave_acesso' => $chave])->assertForbidden();
     expect(Frequencia::count())->toBe(0);
 });
+
+it('digitar o número da tela libera a presença no navegador já logado', function () {
+    $numero = $this->servico->numero($this->atividade);
+    expect($numero)->toMatch('/^\d{6}$/');
+
+    $this->actingAs($this->aluno)->get(route('presenca.numero'))->assertOk()->assertSee('Digite os 6 números');
+    $resposta = $this->post(route('presenca.numero.usar'), ['numero' => substr($numero, 0, 3) . ' ' . substr($numero, 3)]);
+    $acesso = AcessoFrequencia::sole();
+    $resposta->assertRedirect(route('frequencia.form', ['QR-ROT', 'k' => $acesso->chave]));
+
+    $this->withCookie('aparelho_presenca', $acesso->aparelho);
+    $this->get($resposta->headers->get('Location'))->assertSee('id="formPresenca"', false);
+    ($this->enviar)(['chave_acesso' => $acesso->chave])->assertOk();
+    expect(Frequencia::sole()->chave_acesso)->toBe($acesso->chave);
+});
+
+it('número vencido, errado ou de atividade encerrada não libera nada', function () {
+    $this->actingAs($this->aluno);
+    $velho = $this->servico->numero($this->atividade);
+    $this->travel(2)->minutes();
+    $this->post(route('presenca.numero.usar'), ['numero' => $velho])->assertSessionHasErrors('numero');
+
+    $this->atividade->update(['frequencia_encerrada_em' => now()]);
+    $this->post(route('presenca.numero.usar'), ['numero' => $this->servico->numero($this->atividade)])->assertSessionHasErrors('numero');
+    expect(AcessoFrequencia::count())->toBe(0);
+});
+
+it('limita as tentativas de adivinhar o número', function () {
+    $this->actingAs($this->aluno);
+    foreach (range(1, 10) as $i) {
+        $this->post(route('presenca.numero.usar'), ['numero' => '12']);
+    }
+    $this->post(route('presenca.numero.usar'), ['numero' => '12'])->assertStatus(429);
+});
+
+it('visitante vai ao login e volta para a tela do número; a tela do QR mostra o número', function () {
+    $this->get(route('presenca.numero'))->assertRedirect(route('login'));
+    expect(session('url.intended'))->toBe(route('presenca.numero'));
+    $this->get(route('frequencia.form', 'QR-ROT'))->assertSee('Digitar o número da tela');
+
+    $this->actingAs($this->dono)->get(route('gestao.frequencia.qr', $this->atividade))->assertSee($this->servico->numero($this->atividade));
+    expect($this->getJson(route('gestao.frequencia.qr.atual', $this->atividade))->json('numero'))->toBe($this->servico->numero($this->atividade));
+});
