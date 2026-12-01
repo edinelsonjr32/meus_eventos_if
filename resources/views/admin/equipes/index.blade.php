@@ -91,7 +91,7 @@
                                     @foreach($membros as $m)
                                         <tr>
                                             <td class="ps-3 py-3">
-                                                <div class="fw-bold">{{ $m->participante->nome_completo }}</div>
+                                                <div class="fw-bold d-flex align-items-center gap-2 mb-1"><x-avatar :user="$m->participante->user" :nome="$m->participante->nome_completo" /> {{ $m->participante->nome_completo }}</div>
                                                 <div class="text-muted"><i class="fa-regular fa-envelope me-1"></i>{{ $m->participante->email }}</div>
                                                 <div class="text-muted"><i class="fa-regular fa-id-card me-1"></i>{{ $m->participante->cpf }}</div>
                                             </td>

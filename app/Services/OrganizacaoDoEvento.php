@@ -8,7 +8,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Quem faz o evento acontecer, para a página pública: organizadores e colaboradores (cadastro de Equipe)
- * e voluntários (aprovados ou lançados na Equipe). Só nomes; cada pessoa aparece em um grupo, o de maior função.
+ * e voluntários (aprovados ou lançados na Equipe). Nome, função e a foto de perfil de quem enviou; cada pessoa aparece em um grupo, o de maior função.
  */
 class OrganizacaoDoEvento
 {
@@ -19,10 +19,10 @@ class OrganizacaoDoEvento
         'Voluntariado' => ['Voluntário'],
     ];
 
-    /** @return Collection<string, Collection<int, object{nome: string, funcao: ?string, iniciais: string}>> só grupos com alguém */
+    /** @return Collection<string, Collection<int, object{nome: string, funcao: ?string, iniciais: string, foto: ?string}>> só grupos com alguém */
     public function grupos(Evento $evento): Collection
     {
-        $equipe = $evento->equipe()->with('participante')->get()->filter(fn ($m) => $m->participante);
+        $equipe = $evento->equipe()->with('participante.user')->get()->filter(fn ($m) => $m->participante);
         $voluntarios = Voluntario::with(['usuario.participante'])->where('evento_id', $evento->id)->where('status', 'aprovado')->get();
 
         $vistos = [];
@@ -31,13 +31,14 @@ class OrganizacaoDoEvento
             $pessoas = $equipe->filter(fn ($m) => in_array($m->funcao, $funcoes, true))
                 // dentro do grupo, a ordem das funções acima (coordenação primeiro)
                 ->sortBy(fn ($m) => array_search($m->funcao, $funcoes, true))
-                ->map(fn ($m) => ['id' => 'p' . $m->participante_id, 'nome' => $m->participante->nome_completo, 'funcao' => $grupo === 'Voluntariado' ? null : $m->funcao]);
+                ->map(fn ($m) => ['id' => 'p' . $m->participante_id, 'nome' => $m->participante->nome_completo, 'funcao' => $grupo === 'Voluntariado' ? null : $m->funcao, 'foto' => $m->participante->user?->fotoUrl()]);
 
             if ($grupo === 'Voluntariado') {
                 $pessoas = $pessoas->concat($voluntarios->filter(fn ($v) => $v->usuario)->map(fn ($v) => [
                     'id' => $v->usuario->participante ? 'p' . $v->usuario->participante->id : 'u' . $v->user_id,
                     'nome' => $v->usuario->participante?->nome_completo ?: $v->usuario->name,
                     'funcao' => null,
+                    'foto' => $v->usuario->fotoUrl(),
                 ]))->sortBy(fn ($p) => mb_strtolower($p['nome']));
             }
 
@@ -50,6 +51,7 @@ class OrganizacaoDoEvento
                     'nome' => MinistrantesDoEvento::capitalizar($p['nome']),
                     'funcao' => $p['funcao'],
                     'iniciais' => $this->iniciais($p['nome']),
+                    'foto' => $p['foto'],
                 ]);
             }
         }

@@ -47,7 +47,7 @@
 
             <div class="glass-card p-6 bg-white" id="foto">
                 <h4 class="text-lg font-bold text-gray-800 mb-1">Foto de perfil</h4>
-                <p class="text-sm text-gray-500 mb-3">Opcional. <strong>Se você for ministrante de uma atividade, ela aparece na página pública do evento.</strong> A imagem é recortada em um quadrado.</p>
+                <p class="text-sm text-gray-500 mb-3">Opcional. <strong>Se você for ministrante, organizador, colaborador ou voluntário de um evento, ela aparece na página pública.</strong> A imagem é recortada em um quadrado.</p>
                 <form method="post" action="{{ route('profile.foto') }}" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-start">
                     @csrf
                     <div class="flex-grow-1" style="min-width:220px">

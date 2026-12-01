@@ -110,7 +110,7 @@
                 <div class="glass-card mb-3" id="vol-{{ $vol->id }}" x-data="{ aberto: {{ session('abrir') == $vol->id ? 'true' : 'false' }} }">
                     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                         <div class="min-w-0">
-                            <div class="fw-bold texto-quebra">{{ $vol->usuario->name }} <x-badge tipo="voluntario" :valor="$vol->status" /></div>
+                            <div class="fw-bold texto-quebra d-flex flex-wrap align-items-center gap-2"><x-avatar :user="$vol->usuario" /> {{ $vol->usuario->name }} <x-badge tipo="voluntario" :valor="$vol->status" /></div>
                             <div class="small text-secondary">{{ $vol->usuario->email }}@if($vol->telefone) · {{ $vol->telefone }}@endif @if($vol->participante) · CPF {{ $vol->participante->cpf }}@endif · {{ $vol->chamada->titulo }}</div>
                         </div>
                         <button type="button" class="btn btn-sm btn-light border" @click="aberto = !aberto"><i class="fa-solid" :class="aberto ? 'fa-chevron-up' : 'fa-chevron-down'"></i> Detalhes</button>

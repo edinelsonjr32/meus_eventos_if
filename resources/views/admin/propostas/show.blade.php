@@ -24,7 +24,7 @@
                 <h6 class="fw-bold text-success mb-3">Resumo da proposta</h6>
                 <div class="conteudo-rico mb-3">{!! \App\Support\HtmlSeguro::paraExibir($proposta->resumo) !!}</div>
                 <dl class="row small mb-0">
-                    <dt class="col-sm-4 text-secondary">Proponente</dt><dd class="col-sm-8">{{ $proposta->proponente->name }} · {{ $proposta->proponente->email }}@if($proposta->participante) · CPF {{ $proposta->participante->cpf }}@endif</dd>
+                    <dt class="col-sm-4 text-secondary">Proponente</dt><dd class="col-sm-8"><x-avatar :user="$proposta->proponente" class="me-1" /> {{ $proposta->proponente->name }} · {{ $proposta->proponente->email }}@if($proposta->participante) · CPF {{ $proposta->participante->cpf }}@endif</dd>
                     <dt class="col-sm-4 text-secondary">Carga horária prevista</dt><dd class="col-sm-8">{{ $proposta->carga_horaria_prevista }} h</dd>
                     <dt class="col-sm-4 text-secondary">Vagas sugeridas</dt><dd class="col-sm-8">{{ $proposta->vagas_sugeridas }}</dd>
                     <dt class="col-sm-4 text-secondary">Público-alvo</dt><dd class="col-sm-8">{{ $proposta->publico_alvo ?: '—' }}</dd>

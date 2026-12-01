@@ -20,7 +20,7 @@ class EquipeController extends Controller
     {
         $this->authorize('gerenciar', $evento);
 
-        $membros = $evento->equipe()->with('participante')->get()->sortBy(fn ($m) => mb_strtolower($m->participante->nome_completo))->values();
+        $membros = $evento->equipe()->with('participante.user')->get()->sortBy(fn ($m) => mb_strtolower($m->participante->nome_completo))->values();
 
         return view('admin.equipes.index', [
             'evento' => $evento,

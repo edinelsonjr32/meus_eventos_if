@@ -510,7 +510,11 @@
         </div>
 
         <div class="sidebar-usuario">
-            <span class="sidebar-avatar">{{ mb_strtoupper(mb_substr(Auth::user()->name, 0, 1)) }}</span>
+            @if(Auth::user()->fotoUrl())
+                <img src="{{ Auth::user()->fotoUrl() }}" alt="" class="sidebar-avatar" style="object-fit:cover">
+            @else
+                <span class="sidebar-avatar">{{ mb_strtoupper(mb_substr(Auth::user()->name, 0, 1)) }}</span>
+            @endif
             <span class="sidebar-usuario-texto">
                 <strong title="{{ Auth::user()->name }}">{{ Auth::user()->name }}</strong>
                 <small>{{ Auth::user()->role === 'admin' ? 'Administrador' : 'Participante' }}</small>

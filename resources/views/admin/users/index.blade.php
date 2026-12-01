@@ -77,8 +77,13 @@
                                         <small class="text-muted fw-bold">#{{ $user->id }}</small>
                                     </td>
                                     <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                        <x-avatar :user="$user" />
+                                        <div class="min-w-0">
                                         <div class="fw-bold text-dark">{{ $user->name }}</div>
                                         <div class="small text-muted">{{ $user->email }}</div>
+                                        </div>
+                                        </div>
                                         @if(auth()->id() == $user->id)
                                             <span class="badge bg-info text-white small mt-1">Você</span>
                                         @endif
