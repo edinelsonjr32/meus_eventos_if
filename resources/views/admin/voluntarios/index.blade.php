@@ -71,7 +71,7 @@
                             <div class="min-w-0">
                                 <div class="fw-bold texto-quebra">{{ $d->titulo }}</div>
                                 <div class="small text-secondary">
-                                    @if($d->data_inicio){{ $d->data_inicio->format('d/m H:i') }}@if($d->data_fim) a {{ $d->data_fim->format('H:i') }}@endif · @endif
+                                    @if($d->data_inicio){{ $d->quando() }} · @endif
                                     @if($d->local){{ $d->local }} · @endif{{ rtrim(rtrim(number_format($d->carga_horaria, 1, ',', ''), '0'), ',') }} h · {{ $d->voluntarios_count }}{{ $d->vagas ? '/' . $d->vagas : '' }} voluntário(s){{ $d->vagas && $d->voluntarios_count >= $d->vagas ? ' · completa' : '' }}
                                 </div>
                                 @if($d->responsavel_nome)<div class="small"><i class="fa-solid fa-user-tie me-1 text-success"></i> Responsável: <strong>{{ $d->responsavel_nome }}</strong>@if($d->responsavel_contato) · {{ $d->responsavel_contato }}@endif</div>@endif
@@ -139,7 +139,7 @@
                                     <div class="small fw-bold mb-1">Atividades vinculadas</div>
                                     @forelse($vol->demandas as $d)
                                         <div class="d-flex justify-content-between align-items-center border rounded-3 px-2 py-1 mb-1 small">
-                                            <span>{{ $d->titulo }}@if($d->data_inicio) <span class="text-muted">· {{ $d->data_inicio->format('d/m H:i') }}</span>@endif</span>
+                                            <span>{{ $d->titulo }}@if($d->data_inicio) <span class="text-muted">· {{ $d->turnos() ? $d->quando() : $d->data_inicio->format('d/m H:i') }}</span>@endif</span>
                                             <form action="{{ route('admin.voluntarios.desalocar', [$evento->id, $vol->id, $d->id]) }}" method="POST">@csrf @method('DELETE')<button class="btn btn-sm btn-light border py-0" title="Remover"><i class="fa-solid fa-xmark"></i></button></form>
                                         </div>
                                     @empty
@@ -149,7 +149,7 @@
                                         <form action="{{ route('admin.voluntarios.alocar', [$evento->id, $vol->id]) }}" method="POST" class="d-flex flex-wrap gap-2 mt-2">@csrf
                                             <select name="demanda_id" class="form-select form-select-sm" style="max-width:260px" required>
                                                 <option value="">Vincular a uma atividade…</option>
-                                                @foreach($demandas->whereNotIn('id', $vol->demandas->pluck('id')) as $d)<option value="{{ $d->id }}">{{ $d->titulo }}{{ $d->data_inicio ? ' (' . $d->data_inicio->format('d/m H:i') . ')' : '' }}{{ $vol->faltaDisponibilidade($d) ? ' ⚠ fora da disponibilidade' : '' }}</option>@endforeach
+                                                @foreach($demandas->whereNotIn('id', $vol->demandas->pluck('id')) as $d)<option value="{{ $d->id }}">{{ $d->titulo }}{{ $d->data_inicio ? ' (' . ($d->turnos() ? $d->quando() : $d->data_inicio->format('d/m H:i')) . ')' : '' }}{{ $vol->faltaDisponibilidade($d) ? ' ⚠ fora da disponibilidade' : '' }}</option>@endforeach
                                             </select>
                                             <div class="form-check d-flex align-items-center"><input class="form-check-input me-1" type="checkbox" name="ignorar_conflito" value="1" id="ci{{ $vol->id }}"><label class="form-check-label small" for="ci{{ $vol->id }}">ignorar conflito de horário/disponibilidade</label></div>
                                             <button class="btn btn-sm btn-outline-success fw-bold"><i class="fa-solid fa-link"></i> Vincular</button>

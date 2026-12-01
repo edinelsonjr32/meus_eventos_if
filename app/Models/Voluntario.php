@@ -82,10 +82,7 @@ class Voluntario extends Model
             return [];
         }
 
-        $inicio = $demanda->data_inicio;
-        $fim = $demanda->data_fim ?: $inicio->copy()->addMinutes((int) round($demanda->carga_horaria * 60));
-
-        return \App\Support\Disponibilidade::faltas($this->disponibilidade_dias, $inicio, $fim);
+        return $demanda->periodos()->flatMap(fn ($p) => \App\Support\Disponibilidade::faltas($this->disponibilidade_dias, $p[0], $p[1]))->unique()->values()->all();
     }
 
     /** Resumo legível: "12/11: manhã, tarde · 13/11: noite". */

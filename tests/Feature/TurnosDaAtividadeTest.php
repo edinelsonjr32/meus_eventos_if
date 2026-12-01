@@ -88,3 +88,26 @@ it('a carga horária da aprovação não passa da soma dos turnos', function () 
     $this->actingAs($this->dono)->post(route('admin.propostas.decisao', [$this->evento, $proposta]), ['decisao' => 'aprovada', 'turnos' => ['2026-12-15' => ['tarde']], 'local_id' => $this->lab->id, 'vagas' => 20, 'carga_horaria' => 6])
         ->assertSessionHasErrors('carga_horaria');
 });
+
+it('voluntários consideram só os dias e turnos da atividade', function () {
+    ($this->nova)(['turnos' => ['2026-12-14' => ['manha'], '2026-12-15' => ['manha']]]);
+    ($this->nova)(['titulo' => 'Tarde do dia 14', 'turnos' => ['2026-12-14' => ['tarde']]]);
+    ($this->nova)(['titulo' => 'Outra manhã do dia 15', 'local_id' => null, 'turnos' => ['2026-12-15' => ['manha']]]);
+    [$cursoManhas, $tarde, $manha15] = App\Models\DemandaVoluntario::orderBy('id')->get()->all();
+
+    $chamada = App\Models\ChamadaVoluntario::create(['evento_id' => $this->evento->id, 'titulo' => 'Voluntariado']);
+    $vol = App\Models\Voluntario::create(['chamada_id' => $chamada->id, 'evento_id' => $this->evento->id, 'user_id' => mkUser()->id, 'status' => 'aprovado', 'motivacao' => 'Ajudar', 'disponibilidade' => '',
+        'disponibilidade_dias' => ['2026-12-14' => ['manha', 'tarde'], '2026-12-15' => ['manha']]]);
+    $servico = app(App\Services\VoluntarioService::class);
+
+    // disponível exatamente nos turnos (a noite e a tarde do dia 15 não são exigidas)
+    expect($vol->faltaDisponibilidade($cursoManhas))->toBe([])->and($cursoManhas->quando())->toBe('14/12: manhã · 15/12: manhã');
+
+    $servico->alocar($vol, $cursoManhas);
+    $servico->alocar($vol, $tarde);   // fica entre o começo e o fim da primeira, mas não coincide
+    expect(fn () => $servico->alocar($vol, $manha15))->toThrow(DomainException::class, 'Conflito de horário');
+
+    // se a organização mudar o horário da demanda, vale o horário dela
+    $cursoManhas->update(['data_inicio' => '2026-12-14 18:00', 'data_fim' => '2026-12-14 22:00']);
+    expect($cursoManhas->fresh()->turnos())->toBeNull()->and($vol->faltaDisponibilidade($cursoManhas->fresh()))->toBe(['14/12 (noite)']);
+});

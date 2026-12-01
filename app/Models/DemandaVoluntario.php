@@ -87,6 +87,37 @@ class DemandaVoluntario extends Model
         return $this->belongsToMany(Voluntario::class, 'voluntario_demanda', 'demanda_id', 'voluntario_id')->withTimestamps();
     }
 
+    /** Turnos da atividade, quando a demanda acompanha o horário dela (se a organização mudou o horário, vale o da demanda). */
+    public function turnos(): ?array
+    {
+        $a = $this->atividade;
+
+        return $a && !empty($a->turnos) && $this->data_inicio?->equalTo($a->data_inicio) && $this->data_fim?->equalTo($a->data_fim) ? $a->turnos : null;
+    }
+
+    /** Intervalos em que a demanda acontece (vazio quando ela não tem horário). */
+    public function periodos(): \Illuminate\Support\Collection
+    {
+        if ($turnos = $this->turnos()) {
+            return \App\Support\Turnos::periodos($turnos);
+        }
+        if (!$this->data_inicio) {
+            return collect();
+        }
+
+        return collect([[$this->data_inicio, $this->data_fim ?: $this->data_inicio->copy()->addMinutes((int) round($this->carga_horaria * 60))]]);
+    }
+
+    /** Texto de quando acontece, para telas e avisos. */
+    public function quando(): ?string
+    {
+        if ($turnos = $this->turnos()) {
+            return \App\Support\Disponibilidade::resumo($turnos);
+        }
+
+        return $this->data_inicio ? $this->data_inicio->format('d/m/Y H:i') . ($this->data_fim ? ' a ' . $this->data_fim->format('H:i') : '') : null;
+    }
+
     public function vagasRestantes(): ?int
     {
         return $this->vagas === null ? null : max(0, $this->vagas - $this->voluntarios()->count());

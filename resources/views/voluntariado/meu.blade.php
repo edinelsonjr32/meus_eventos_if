@@ -53,7 +53,7 @@
                             <div class="border rounded-3 p-3 mb-2">
                                 <div class="fw-bold texto-quebra">{{ $d->titulo }}</div>
                                 <div class="small text-secondary">
-                                    @if($d->data_inicio)<i class="fa-regular fa-calendar me-1"></i> {{ $d->data_inicio->format('d/m/Y H:i') }}@if($d->data_fim) a {{ $d->data_fim->format('H:i') }}@endif @endif
+                                    @if($d->data_inicio)<i class="fa-regular fa-calendar me-1"></i> {{ $d->quando() }} @endif
                                     @if($d->local) · <i class="fa-solid fa-location-dot me-1"></i> {{ $d->local }}@endif · {{ rtrim(rtrim(number_format($d->carga_horaria, 1, ',', ''), '0'), ',') }} h
                                 </div>
                                 @if($d->descricao)<div class="small mt-1 texto-quebra">{{ $d->descricao }}</div>@endif

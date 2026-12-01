@@ -114,7 +114,7 @@ class Notificacoes
     {
         return array_filter([
             'Atividade' => $demanda->titulo,
-            'Quando' => $demanda->data_inicio ? $demanda->data_inicio->format('d/m/Y H:i') . ($demanda->data_fim ? ' a ' . $demanda->data_fim->format('H:i') : '') : null,
+            'Quando' => $demanda->quando(),
             'Local' => $demanda->local,
             'Quem procurar' => trim(($demanda->responsavel_nome ?? '') . ($demanda->responsavel_contato ? ' · ' . $demanda->responsavel_contato : '')) ?: null,
             'Carga horária' => rtrim(rtrim(number_format((float) $demanda->carga_horaria, 1, ',', ''), '0'), ',') . ' h',

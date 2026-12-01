@@ -154,9 +154,11 @@ class VoluntarioService
         }
 
         if (!$ignorarConflito && $demanda->data_inicio && $demanda->data_fim) {
-            $choque = $voluntario->demandas()->where('data_inicio', '<', $demanda->data_fim)->where('data_fim', '>', $demanda->data_inicio)->first();
+            // o intervalo corrido só filtra os candidatos; há choque quando algum dia/turno coincide
+            $choque = $voluntario->demandas()->with('atividade')->where('data_inicio', '<', $demanda->data_fim)->where('data_fim', '>', $demanda->data_inicio)->get()
+                ->first(fn ($outra) => \App\Support\Turnos::sobrepoe($demanda->periodos(), $outra->periodos()));
             if ($choque) {
-                throw new \DomainException("Conflito de horário: o voluntário já está em \"{$choque->titulo}\" ({$choque->data_inicio->format('d/m H:i')} a {$choque->data_fim->format('H:i')}).");
+                throw new \DomainException("Conflito de horário: o voluntário já está em \"{$choque->titulo}\" ({$choque->quando()}).");
             }
         }
 
