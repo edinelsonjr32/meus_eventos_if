@@ -41,6 +41,11 @@
             .ev-fato { display: flex; align-items: center; gap: .6rem; background: rgba(0,0,0,.18); border: 1px solid rgba(255,255,255,.14); padding: .6rem 1rem; border-radius: 14px; font-size: .92rem; font-weight: 600; }
             .ev-fato i { opacity: .85; }
             .ev-pessoas { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1.4rem 1rem; text-align: center; }
+            .ev-equipe { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .6rem; }
+            .ev-membro { display: flex; align-items: center; gap: .6rem; border: 1px solid var(--line); border-radius: 12px; padding: .5rem .7rem; min-width: 0; }
+            .ev-membro-ini { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-light); color: var(--brand-dark); font-weight: 800; font-size: .8rem; }
+            .ev-membro b { display: block; font-size: .86rem; color: var(--ink); line-height: 1.2; overflow-wrap: anywhere; }
+            .ev-membro small { display: block; font-size: .74rem; color: var(--muted); }
             .ev-avatar { width: 104px; height: 104px; border-radius: 50%; margin: 0 auto .65rem; object-fit: cover; display: grid; place-items: center; background: var(--brand-light); color: var(--brand-dark); font-weight: 800; font-size: 1.7rem; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--brand-light), var(--sh-1); }
             .ev-pessoa b { display: block; color: var(--ink); font-size: .92rem; line-height: 1.25; overflow-wrap: anywhere; }
             .ev-pessoa span { display: block; font-size: .78rem; color: var(--muted); margin-top: .2rem; overflow-wrap: anywhere; }
@@ -162,6 +167,7 @@
             @if($chamadaAtiva)<a href="#trabalhos">Trabalhos</a>@endif
             @if($mostraVoluntariado)<a href="#voluntariado">Voluntariado</a>@endif
             <a href="#local">Local</a>
+            @if($organizacao->isNotEmpty())<a href="#organizacao">Organização</a>@endif
             @if($evento->aceitaInscricoes())<a href="#inscricao">Inscrição</a>@endif
         </div>
     </nav>
@@ -365,6 +371,8 @@
                         <div class="small text-muted mt-2"><i class="fa-solid fa-circle-info me-1"></i> A presença nas atividades pode exigir que você esteja no local do evento (conferência por GPS).</div>
                     @endif
                 </section>
+
+                @include('publico.eventos._organizacao')
             </div>
 
             {{-- ===== Coluna lateral: inscrição ===== --}}

@@ -300,6 +300,12 @@ class Evento extends Model
         return $this->hasMany(DemandaVoluntario::class);
     }
 
+    /** A seção "Organização" aparece na página pública (padrão: sim). */
+    public function mostraOrganizacao(): bool
+    {
+        return (bool) ($this->configuracoes['exibir_organizacao'] ?? true);
+    }
+
     public function equipe()
     {
         return $this->hasMany(Equipe::class);

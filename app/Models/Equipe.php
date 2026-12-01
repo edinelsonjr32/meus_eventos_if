@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Equipe extends Model
 {
     /** Funções da equipe de organização (chave = valor gravado). */
-    public const FUNCOES = ['Organizador', 'Coordenador', 'Monitor', 'Apoio Técnico', 'Palestrante', 'Ministrante', 'Voluntário', 'Secretaria'];
+    public const FUNCOES = ['Organizador', 'Coordenador', 'Colaborador', 'Monitor', 'Apoio Técnico', 'Palestrante', 'Ministrante', 'Voluntário', 'Secretaria'];
 
     public const CARGA_PADRAO = 20;
 

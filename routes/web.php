@@ -453,6 +453,7 @@ Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.'
 
     Route::get('eventos/{evento}/equipe', [EquipeController::class, 'index'])->name('eventos.equipe.index');
     Route::post('eventos/{evento}/equipe', [EquipeController::class, 'store'])->name('eventos.equipe.store');
+    Route::post('eventos/{evento}/equipe/exibicao', [EquipeController::class, 'exibicao'])->name('eventos.equipe.exibicao');
     Route::put('equipe/{equipe}', [EquipeController::class, 'update'])->name('equipe.update');
     Route::delete('equipe/{equipe}', [EquipeController::class, 'destroy'])->name('equipe.destroy');
     Route::post('equipe/{equipe}/certificado', [EquipeController::class, 'emitir'])->name('equipe.emitir');

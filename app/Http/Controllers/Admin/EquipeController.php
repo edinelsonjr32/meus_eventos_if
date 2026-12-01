@@ -30,6 +30,17 @@ class EquipeController extends Controller
         ]);
     }
 
+    /** Mostra ou esconde a seção "Organização" na página pública do evento. */
+    public function exibicao(Request $request, Evento $evento)
+    {
+        $this->authorize('gerenciar', $evento);
+
+        $evento->configuracoes = array_merge($evento->configuracoes ?? [], ['exibir_organizacao' => $request->boolean('exibir')]);
+        $evento->save();
+
+        return back()->with('success', $evento->mostraOrganizacao() ? 'A seção Organização aparece na página do evento.' : 'A seção Organização foi escondida da página do evento.');
+    }
+
     public function store(Request $request, Evento $evento)
     {
         $this->authorize('gerenciar', $evento);

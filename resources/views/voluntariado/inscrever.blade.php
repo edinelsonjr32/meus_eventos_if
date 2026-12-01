@@ -53,6 +53,7 @@
             <div class="d-flex flex-column flex-sm-row gap-2 justify-content-between">
                 <a href="{{ auth()->check() ? route('voluntariado.meu') : route('evento.publico.show', $chamada->evento->slug) }}" class="btn btn-light fw-bold">Cancelar</a>
                 @auth
+                    <p class="small text-muted">Se for aprovado(a), seu <strong>nome</strong> poderá aparecer na seção Organização da página pública do evento. <a href="{{ route('privacidade') }}" target="_blank" rel="noopener">Saiba mais</a></p>
                     <button class="btn btn-primary-custom fw-bold"><i class="fa-solid fa-hand-holding-heart me-1"></i> Enviar inscrição</button>
                 @else
                     <a href="{{ route('login') }}" class="btn btn-primary-custom fw-bold"><i class="fa-solid fa-right-to-bracket me-1"></i> Entrar para se inscrever</a>

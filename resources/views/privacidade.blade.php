@@ -105,6 +105,7 @@
                             <thead><tr><th>Dados</th><th>Quando</th><th>Finalidade</th></tr></thead>
                             <tbody>
                                 <tr><td>Nome, e-mail e senha (guardada de forma criptografada)</td><td>Criar conta</td><td>Acesso ao sistema</td></tr>
+                                <tr><td>Nome e função de organizadores, colaboradores e voluntários</td><td>Integrar a equipe ou ser aprovado como voluntário</td><td>Creditar quem faz o evento na <strong>página pública</strong>. Para não aparecer, fale com a organização.</td></tr>
                                 <tr><td>Foto de perfil (opcional)</td><td>Se você enviar em Minha Conta</td><td>Identificar você e, se for ministrante, <strong>aparecer na página pública do evento</strong>. Você pode remover quando quiser.</td></tr>
                                 <tr><td>CPF, vínculo (aluno, servidor, externo), matrícula e turma</td><td>Cadastro, inscrição, presença, submissão</td><td>Identificar o participante, evitar duplicidade e emitir certificados</td></tr>
                                 <tr><td>Inscrições e presenças em eventos</td><td>Inscrever-se e registrar presença</td><td>Controle de frequência e certificados</td></tr>

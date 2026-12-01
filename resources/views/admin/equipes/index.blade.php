@@ -26,6 +26,14 @@
                 <div class="alert alert-warning small"><strong>Ignorados:</strong><ul class="mb-0 ps-3">@foreach(session('erros_lote') as $erro) <li>{{ $erro }}</li> @endforeach</ul></div>
             @endif
 
+            <div class="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2 small">
+                <span><i class="fa-solid fa-globe me-1 text-success"></i> A página pública do evento {{ $evento->mostraOrganizacao() ? 'mostra' : 'NÃO mostra' }} a seção <strong>Organização</strong>: nomes da equipe (organização e colaboração) e dos voluntários aprovados.</span>
+                <form method="POST" action="{{ route('admin.eventos.equipe.exibicao', $evento->id) }}">
+                    @csrf <input type="hidden" name="exibir" value="{{ $evento->mostraOrganizacao() ? 0 : 1 }}">
+                    <button class="btn btn-sm {{ $evento->mostraOrganizacao() ? 'btn-light border' : 'btn-success' }} fw-bold">{{ $evento->mostraOrganizacao() ? 'Esconder do site' : 'Mostrar no site' }}</button>
+                </form>
+            </div>
+
             <div class="row g-4">
                 <div class="col-lg-4">
                     <div class="glass-card bg-white mb-4">

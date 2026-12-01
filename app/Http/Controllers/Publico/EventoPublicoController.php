@@ -60,7 +60,9 @@ class EventoPublicoController extends Controller
 
         $ministrantes = app(\App\Services\MinistrantesDoEvento::class)->publicos($evento, $atividades);
 
-        return view('publico.eventos.show', compact('ministrantes', 'mostraVoluntariado', 'noticias', 'chamadasVoluntarios', 'evento', 'atividades', 'cronogramaPorDia', 'inscrito', 'turmas', 'participanteLogado', 'totalInscritos', 'cargaTotal', 'anaisPublicados'));
+        $organizacao = $evento->mostraOrganizacao() ? app(\App\Services\OrganizacaoDoEvento::class)->grupos($evento) : collect();
+
+        return view('publico.eventos.show', compact('organizacao', 'ministrantes', 'mostraVoluntariado', 'noticias', 'chamadasVoluntarios', 'evento', 'atividades', 'cronogramaPorDia', 'inscrito', 'turmas', 'participanteLogado', 'totalInscritos', 'cargaTotal', 'anaisPublicados'));
     }
 
 
