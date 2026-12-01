@@ -81,7 +81,9 @@ class AgendaController extends Controller
                     $query->where('data_inicio', '<', $atividade->data_fim)
                         ->where('data_fim', '>', $atividade->data_inicio);
                 })
-                ->first();
+                ->get()
+                // com dias e turnos, só há choque quando algum período coincide de fato
+                ->first(fn ($outra) => \App\Support\Turnos::sobrepoe($atividade->periodos(), $outra->periodos()));
 
             if ($conflito) {
                 return back()->with('error', "Conflito de horário! Você já está inscrito na atividade '{$conflito->titulo}' ({$conflito->data_inicio->format('H:i')} - {$conflito->data_fim->format('H:i')}) neste mesmo período.");

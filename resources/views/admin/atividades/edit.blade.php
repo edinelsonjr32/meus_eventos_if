@@ -24,8 +24,9 @@
                         <datalist id="tipos-atividade">@foreach($tipos as $r)<option value="{{ $r }}">@endforeach</datalist>
                     </div>
                     <div class="col-md-6">
-                        <label class="small fw-bold text-secondary" for="inicio">Data e hora de início *</label>
-                        <input id="inicio" type="datetime-local" name="data_inicio" class="form-control" required value="{{ old('data_inicio', $atividade->data_inicio?->format('Y-m-d\TH:i')) }}">
+                        <label class="small fw-bold text-secondary" for="inicio">Data e hora de início</label>
+                        <input id="inicio" type="datetime-local" name="data_inicio" class="form-control" value="{{ old('data_inicio', empty($atividade->turnos) ? $atividade->data_inicio?->format('Y-m-d\TH:i') : null) }}">
+                        <div class="form-text small">Para horário específico. Deixe a grade de turnos desmarcada.</div>
                     </div>
                     <div class="col-12">
                         @php
@@ -36,6 +37,11 @@
                         @endphp
                         <x-vincular-responsaveis :evento="$evento" :selecionados="$marcados" :outros="old('responsaveis_enviado') ? old('responsavel') : $outrosNomes" list="equipe-nomes" />
                         <datalist id="equipe-nomes">@foreach($equipe as $nome)<option value="{{ $nome }}">@endforeach</datalist>
+                    </div>
+                    <div class="col-12">
+                        <div class="small fw-bold text-secondary mb-1">Dias e turnos <span class="fw-normal">(para atividade em um ou mais dias e turnos)</span></div>
+                        <x-turnos-atividade :dias="$evento->diasDoEvento()->merge(array_keys($atividade->turnos ?? []))->unique()->sort()->values()" :marcados="old('turnos_enviado') ? old('turnos', []) : ($atividade->turnos ?? [])" idp="ed" />
+                        <div class="form-text small">Marcando turnos, eles valem no lugar da data e hora de início.</div>
                     </div>
                     <div class="col-md-6">
                         <label class="small fw-bold text-secondary" for="local">Local da atividade</label>
@@ -49,7 +55,7 @@
                     <div class="col-md-6">
                         <label class="small fw-bold text-secondary" for="ch">Carga horária (horas) *</label>
                         <input id="ch" type="number" name="carga_horaria" class="form-control" min="1" max="1000" required value="{{ old('carga_horaria', $atividade->carga_horaria) }}">
-                        <div class="form-text small">Consta no certificado de presença. O horário de término é recalculado por ela.</div>
+                        <div class="form-text small">Consta no certificado de presença. No horário específico, o término é calculado por ela.</div>
                     </div>
                     <div class="col-md-6">
                         <label class="small fw-bold text-secondary" for="fecha">Fechar a frequência automaticamente em</label>

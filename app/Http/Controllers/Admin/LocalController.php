@@ -19,7 +19,8 @@ class LocalController extends Controller
         $this->authorize('gerenciar', $evento);
 
         $locais = $evento->locais()->withCount(['atividades', 'demandas'])->get();
-        $atividades = $evento->atividades()->orderBy('data_inicio')->get();
+        $cadastradas = $evento->atividades()->orderBy('data_inicio')->get();
+        $atividades = MapaDeAtividades::ocorrencias($cadastradas);
 
         // Dias com atividades (ou, se não houver, os dias do evento)
         $dias = $atividades->map(fn ($a) => $a->data_inicio->format('Y-m-d'))->unique()->values();
@@ -32,7 +33,7 @@ class LocalController extends Controller
         return view('admin.locais.index', [
             'evento' => $evento, 'locais' => $locais, 'dias' => $dias, 'dia' => $dia,
             'mapa' => $dia ? MapaDeAtividades::doDia($locais, $atividades->filter(fn ($a) => $a->data_inicio->format('Y-m-d') === $dia)) : null,
-            'semLocal' => $atividades->whereNull('local_id')->count(),
+            'semLocal' => $cadastradas->whereNull('local_id')->count(),
             'tipos' => Local::TIPOS,
         ]);
     }

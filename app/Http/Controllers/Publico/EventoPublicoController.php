@@ -34,7 +34,8 @@ class EventoPublicoController extends Controller
             ->get();
 
         // 2. Agrupa as atividades por dia (YYYY-MM-DD) para estruturar o cronograma
-        $cronogramaPorDia = $atividades->groupBy(function ($atividade) {
+        // Atividades com mais de um dia ou turno aparecem em cada um deles
+        $cronogramaPorDia = MapaDeAtividades::ocorrencias($atividades)->groupBy(function ($atividade) {
             // Usa o Carbon para formatar e agrupar pela data
             return $atividade->data_inicio->format('Y-m-d');
         });
@@ -69,7 +70,7 @@ class EventoPublicoController extends Controller
     {
         $evento = Evento::where('slug', $slug)->firstOrFail();
         $locais = $evento->locais()->get();
-        $porDia = $evento->atividades()->orderBy('data_inicio')->get()->groupBy(fn ($a) => $a->data_inicio->format('Y-m-d'));
+        $porDia = MapaDeAtividades::ocorrencias($evento->atividades()->orderBy('data_inicio')->get())->groupBy(fn ($a) => $a->data_inicio->format('Y-m-d'));
 
         // Dia pedido no endereço; senão hoje, se o evento estiver acontecendo; senão o primeiro
         $dia = (string) $request->query('dia');

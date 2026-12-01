@@ -85,9 +85,12 @@
                     <div x-show="decisao === 'aprovada'" x-cloak>
                         <div class="small fw-bold text-secondary mb-2">Programação da atividade</div>
                         @if($proposta->temDisponibilidade())<div class="alert alert-light border small py-2"><i class="fa-regular fa-calendar-check me-1 text-success"></i> O proponente pode ministrar: <strong>{{ $proposta->disponibilidadeResumo() }}</strong>. Fora disso, a aprovação pede confirmação.</div>@endif
+                        <div class="small mb-1">Dias e turnos <span class="text-muted">(marque quantos precisar{{ $proposta->temDisponibilidade() ? '; em verde, o que o proponente informou' : '' }})</span></div>
+                        <x-turnos-atividade :dias="$evento->diasDoEvento()" :marcados="old('turnos_enviado') ? old('turnos', []) : ($a?->turnos ?? [])" :disponiveis="$proposta->temDisponibilidade() ? $proposta->disponibilidade_dias : null" idp="prop" />
+                        <div class="form-text mb-2">Ou deixe a grade sem marcar e informe um horário específico abaixo.</div>
                         <div class="row g-2">
-                            <div class="col-6"><label class="small">Início *</label><input type="datetime-local" name="data_inicio" class="form-control form-control-sm" value="{{ $v('data_inicio', $a?->data_inicio?->format('Y-m-d\TH:i')) }}"></div>
-                            <div class="col-6"><label class="small">Término *</label><input type="datetime-local" name="data_fim" class="form-control form-control-sm" value="{{ $v('data_fim', $a?->data_fim?->format('Y-m-d\TH:i')) }}"></div>
+                            <div class="col-6"><label class="small">Início *</label><input type="datetime-local" name="data_inicio" class="form-control form-control-sm" value="{{ $v('data_inicio', empty($a?->turnos) ? $a?->data_inicio?->format('Y-m-d\TH:i') : null) }}"></div>
+                            <div class="col-6"><label class="small">Término *</label><input type="datetime-local" name="data_fim" class="form-control form-control-sm" value="{{ $v('data_fim', empty($a?->turnos) ? $a?->data_fim?->format('Y-m-d\TH:i') : null) }}"></div>
                             <div class="col-12"><label class="small">Local *</label>
                                 <select name="local_id" class="form-select form-select-sm">
                                     <option value="">Escolha o local…</option>
@@ -99,6 +102,9 @@
                             <div class="col-12"><label class="small">Equipamentos que serão disponibilizados</label><textarea name="equipamentos" rows="2" class="form-control form-control-sm">{{ $v('equipamentos', $a?->equipamentos ?? $proposta->equipamentos_solicitados) }}</textarea></div>
                             <div class="col-12"><label class="small">Observações da organização (internas)</label><textarea name="observacoes_organizacao" rows="2" class="form-control form-control-sm">{{ $v('observacoes_organizacao', $a?->observacoes_organizacao) }}</textarea></div>
                         </div>
+                        @if($proposta->temDisponibilidade())
+                            <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="fora_disponibilidade" value="1" id="fd" @checked(old('fora_disponibilidade'))><label class="form-check-label small" for="fd">Programar mesmo fora da disponibilidade informada (horário combinado com o proponente)</label></div>
+                        @endif
                         <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="ignorar_conflito" value="1" id="ic"><label class="form-check-label small" for="ic">Aprovar mesmo com conflito de local/horário, capacidade ou disponibilidade do proponente</label></div>
                     </div>
 

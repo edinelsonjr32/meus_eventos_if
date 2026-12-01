@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Support\Disponibilidade;
+use App\Support\Turnos;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
@@ -22,7 +24,11 @@ class DecidirPropostaRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge(['ignorar_conflito' => $this->boolean('ignorar_conflito')]);
+        $this->merge([
+            'ignorar_conflito' => $this->boolean('ignorar_conflito'),
+            'fora_disponibilidade' => $this->boolean('fora_disponibilidade'),
+            'turnos' => Disponibilidade::normalizar($this->input('turnos'), $this->route('evento')->diasDoEvento()->all()),
+        ]);
     }
 
     public function rules(): array
@@ -32,8 +38,11 @@ class DecidirPropostaRequest extends FormRequest
         return [
             'decisao' => ['required', Rule::in(['em_analise', 'ajustes', 'reprovada', 'aprovada'])],
             'parecer' => [Rule::requiredIf(in_array($this->input('decisao'), ['ajustes', 'reprovada'], true)), 'nullable', 'string', 'min:5', 'max:3000'],
-            'data_inicio' => [$a ? 'required' : 'nullable', 'date'],
-            'data_fim' => [$a ? 'required' : 'nullable', 'date', 'after:data_inicio'],
+            // com dias e turnos marcados, início e término saem deles
+            'data_inicio' => [$a && !$this->input('turnos') ? 'required' : 'nullable', 'date'],
+            'data_fim' => array_merge([$a && !$this->input('turnos') ? 'required' : 'nullable', 'date'], $this->input('turnos') ? [] : ['after:data_inicio']),
+            'turnos' => ['nullable', 'array'],
+            'fora_disponibilidade' => ['boolean'],
             'local_id' => [$a ? 'required' : 'nullable', 'integer', Rule::exists('locais', 'id')->where('evento_id', $this->route('evento')->id)->where('ativo', true)],
             'equipamentos' => ['nullable', 'string', 'max:2000'],
             'observacoes_organizacao' => ['nullable', 'string', 'max:2000'],
@@ -68,8 +77,9 @@ class DecidirPropostaRequest extends FormRequest
                 return;
             }
 
-            $inicio = Carbon::parse($this->input('data_inicio'));
-            $fim = Carbon::parse($this->input('data_fim'));
+            $periodos = Turnos::periodos($this->input('turnos'));
+            $inicio = $periodos->isNotEmpty() ? $periodos->first()[0] : Carbon::parse($this->input('data_inicio'));
+            $fim = $periodos->isNotEmpty() ? $periodos->last()[1] : Carbon::parse($this->input('data_fim'));
             $evento = $this->route('evento');
 
             // A atividade precisa cair dentro dos dias do evento
@@ -80,7 +90,7 @@ class DecidirPropostaRequest extends FormRequest
             }
 
             // A carga horária do certificado não pode passar do tempo da atividade
-            $horas = (int) ceil($inicio->diffInMinutes($fim) / 60);
+            $horas = $periodos->isNotEmpty() ? Turnos::horas($this->input('turnos')) : (int) ceil($inicio->diffInMinutes($fim) / 60);
             if ((int) $this->input('carga_horaria') > $horas) {
                 $validator->errors()->add('carga_horaria', "A carga horária ({$this->input('carga_horaria')} h) é maior que a duração da atividade ({$horas} h).");
             }

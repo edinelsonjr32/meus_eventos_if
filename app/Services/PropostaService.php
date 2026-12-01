@@ -160,9 +160,16 @@ class PropostaService
     /** Cria (ou atualiza) a atividade da programação a partir da proposta aprovada. */
     private function vincularAtividade(Proposta $proposta, array $d): Atividade
     {
+        $turnos = \App\Support\Disponibilidade::normalizar($d['turnos'] ?? null) ?: null;
+        $periodos = \App\Support\Turnos::periodos($turnos);
+        if ($periodos->isNotEmpty()) {
+            $d['data_inicio'] = $periodos->first()[0];
+            $d['data_fim'] = $periodos->last()[1];
+        }
+
         foreach (['data_inicio', 'data_fim', 'local_id', 'vagas', 'carga_horaria'] as $obrigatorio) {
             if (blank($d[$obrigatorio] ?? null)) {
-                throw new \DomainException('Informe data/hora de início e fim, o local, a capacidade máxima e carga horária para aprovar.');
+                throw new \DomainException('Informe os dias e turnos (ou início e término), o local, a capacidade máxima e carga horária para aprovar.');
             }
         }
 
@@ -178,17 +185,22 @@ class PropostaService
         }
 
         if (empty($d['ignorar_conflito'])) {
-            if ($faltas = $proposta->faltaDisponibilidade($inicio, $fim)) {
-                throw new \DomainException('Fora da disponibilidade informada pelo proponente: ele não marcou ' . implode(', ', $faltas) . '. Marque "aprovar mesmo com conflito" para confirmar assim mesmo.');
+            // A organização pode programar fora do que o proponente informou, confirmando que está ciente
+            if (empty($d['fora_disponibilidade'])) {
+                $faltas = ($periodos->isNotEmpty() ? $periodos : collect([[$inicio, $fim]]))
+                    ->flatMap(fn ($p) => $proposta->faltaDisponibilidade($p[0], $p[1]))->unique()->values()->all();
+                if ($faltas) {
+                    throw new \DomainException('Fora da disponibilidade informada pelo proponente: ele não marcou ' . implode(', ', $faltas) . '. Se este horário foi combinado, marque "Programar mesmo fora da disponibilidade informada".');
+                }
             }
-            app(LocalService::class)->garantirLivre($proposta->evento_id, $local->id, $inicio, $fim, $proposta->atividade_id);
+            app(LocalService::class)->garantirLivre($proposta->evento_id, $local->id, $inicio, $fim, $proposta->atividade_id, $periodos->isNotEmpty() ? $periodos : null);
             app(LocalService::class)->garantirCapacidade($local->id, (int) $d['vagas']);
         }
 
         $campos = [
             'titulo' => $proposta->titulo, 'descricao' => HtmlSeguro::paraTexto($proposta->resumo), 'tipo' => $proposta->tipo, 'responsavel' => $this->responsavelDaAtividade($proposta),
             'local_id' => $local->id, 'local' => $local->rotulo(), 'espaco' => null, 'equipamentos' => $d['equipamentos'] ?? null, 'observacoes_organizacao' => $d['observacoes_organizacao'] ?? null,
-            'carga_horaria' => (int) $d['carga_horaria'], 'vagas' => (int) $d['vagas'], 'data_inicio' => $inicio, 'data_fim' => $fim, 'proposta_id' => $proposta->id,
+            'carga_horaria' => (int) $d['carga_horaria'], 'vagas' => (int) $d['vagas'], 'data_inicio' => $inicio, 'data_fim' => $fim, 'turnos' => $turnos, 'proposta_id' => $proposta->id,
         ];
 
         $atividade = $proposta->atividade_id ? Atividade::find($proposta->atividade_id) : null;

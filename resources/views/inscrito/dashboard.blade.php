@@ -185,6 +185,7 @@
                                                 </div>
 
                                                 <div class="flex-grow-1">
+                                                    @if(!empty($atividade->turnos))<div class="small text-secondary fw-bold mb-1"><i class="fa-regular fa-calendar me-1"></i> {{ $atividade->quando() }}</div>@endif
                                                     <div class="d-flex gap-2 mb-1">
                                                         <span class="badge bg-white border text-secondary shadow-sm">{{ $atividade->tipoRotulo() }}</span>
                                                         @if($vagasEsgotadas && !$estaInscrito && !$presente)

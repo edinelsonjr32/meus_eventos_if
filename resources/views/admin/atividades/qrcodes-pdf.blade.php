@@ -38,7 +38,7 @@
         <div class="tipo">{{ $a->tipoRotulo() }}</div>
         <div class="atividade">{{ $a->titulo }}</div>
         @if($a->responsavel)<div class="responsavel">Responsável: <strong>{{ $a->responsavel }}</strong></div>@endif
-        <div class="horario">{{ $a->data_inicio?->format('d/m/Y \à\s H:i') }} · {{ $a->carga_horaria }}h @if($a->local) · Local: {{ $a->local }} @endif</div>
+        <div class="horario">{{ !empty($a->turnos) ? $a->quando() : $a->data_inicio?->format('d/m/Y \à\s H:i') }} · {{ $a->carga_horaria }}h @if($a->local) · Local: {{ $a->local }} @endif</div>
 
         @if($a->qr_rotativo)
             <div class="instrucao">O QR Code desta atividade é exibido na tela, durante a atividade.</div>

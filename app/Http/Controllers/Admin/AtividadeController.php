@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Rules\Cpf;
 use App\Http\Controllers\Controller;
 use App\Models\Atividade;
+use App\Support\Disponibilidade;
+use App\Support\Turnos;
 use App\Models\Local;
 use App\Services\LocalService;
 use App\Services\ResponsaveisDaAtividade;
@@ -40,7 +42,8 @@ class AtividadeController extends Controller
             'responsaveis.*' => ['string', 'regex:/^[pu]:\d+$/'],
             'local_id' => ['nullable', 'integer', Rule::exists('locais', 'id')->where('evento_id', $evento->id)->where('ativo', true)],
             'ignorar_conflito' => 'nullable|boolean',
-            'data_inicio' => 'required|date',
+            'data_inicio' => 'required_without:turnos|nullable|date',
+            'turnos' => 'nullable|array|max:31',
             'carga_horaria' => 'required|integer|min:1|max:1000',
             'gera_certificado' => 'nullable|boolean',
             'sessao_trabalhos' => 'nullable|boolean',
@@ -53,10 +56,10 @@ class AtividadeController extends Controller
         $horas = (int) $validated['carga_horaria'];
 
         // CORREÇÃO 2: Cálculo seguro da data_fim
-        $inicio = Carbon::parse($validated['data_inicio']);
-        $fim = $inicio->copy()->addHours($horas);
+        $turnos = Disponibilidade::normalizar($request->input('turnos'), $evento->diasDoEvento()->all()) ?: null;
+        [$inicio, $fim] = $this->intervalo($turnos, $validated['data_inicio'] ?? null, $horas);
 
-        if ($erro = $this->conflitoDeLocal($evento->id, $validated['local_id'] ?? null, $inicio, $fim, $validated['vagas'] ?? null, $request->boolean('ignorar_conflito'))) {
+        if ($erro = $this->conflitoDeLocal($evento->id, $validated['local_id'] ?? null, $inicio, $fim, $validated['vagas'] ?? null, $request->boolean('ignorar_conflito'), null, Turnos::periodos($turnos))) {
             return back()->withInput()->withErrors(['local_id' => $erro]);
         }
 
@@ -68,8 +71,9 @@ class AtividadeController extends Controller
             'responsavel' => $texto,
             'local_id' => $validated['local_id'] ?? null,
             'local' => null,
-            'data_inicio' => $validated['data_inicio'],
+            'data_inicio' => $inicio,
             'data_fim' => $fim, // Agora o Model aceitará este campo
+            'turnos' => $turnos,
             'carga_horaria' => $horas,
             'gera_certificado' => $request->boolean('gera_certificado', true),
             'sessao_trabalhos' => $request->boolean('sessao_trabalhos'),
@@ -104,14 +108,26 @@ class AtividadeController extends Controller
         return [$vinculos, filled($texto) ? $texto : null];
     }
 
+    /** Início e fim: do primeiro ao último turno marcado, ou o início informado mais a carga horária. */
+    private function intervalo(?array $turnos, ?string $inicio, int $horas): array
+    {
+        $periodos = Turnos::periodos($turnos);
+        if ($periodos->isNotEmpty()) {
+            return [$periodos->first()[0], $periodos->last()[1]];
+        }
+        $de = Carbon::parse($inicio);
+
+        return [$de, $de->copy()->addHours($horas)];
+    }
+
     /** Mensagem de erro se o local já está ocupado no horário ou não comporta as vagas (null = tudo certo ou conflito ignorado). */
-    private function conflitoDeLocal(int $eventoId, $localId, Carbon $inicio, Carbon $fim, $vagas, bool $ignorar, ?int $atividadeId = null): ?string
+    private function conflitoDeLocal(int $eventoId, $localId, Carbon $inicio, Carbon $fim, $vagas, bool $ignorar, ?int $atividadeId = null, ?\Illuminate\Support\Collection $periodos = null): ?string
     {
         if ($ignorar || !$localId) {
             return null;
         }
         try {
-            app(LocalService::class)->garantirLivre($eventoId, (int) $localId, $inicio, $fim, $atividadeId);
+            app(LocalService::class)->garantirLivre($eventoId, (int) $localId, $inicio, $fim, $atividadeId, $periodos?->isNotEmpty() ? $periodos : null);
             app(LocalService::class)->garantirCapacidade((int) $localId, $vagas ? (int) $vagas : null);
         } catch (\DomainException $e) {
             return $e->getMessage();
@@ -154,7 +170,8 @@ class AtividadeController extends Controller
             'responsaveis.*' => ['string', 'regex:/^[pu]:\d+$/'],
             'local_id' => ['nullable', 'integer', Rule::exists('locais', 'id')->where('evento_id', $atividade->evento_id)->where(fn ($q) => $q->where('ativo', true)->orWhere('id', $atividade->local_id))],
             'ignorar_conflito' => 'nullable|boolean',
-            'data_inicio' => 'required|date',
+            'data_inicio' => 'nullable|date',   // conferido abaixo, conforme haja turnos
+            'turnos' => 'nullable|array|max:31',
             'carga_horaria' => 'required|integer|min:1|max:1000',
             'gera_certificado' => 'nullable|boolean',
             'sessao_trabalhos' => 'nullable|boolean',
@@ -175,9 +192,15 @@ class AtividadeController extends Controller
             return back()->withInput()->withErrors(['sessao_trabalhos' => "Há {$n} trabalho(s) nesta sessão: mude a sessão deles antes de desmarcar."]);
         }
 
-        $inicio = Carbon::parse($dados['data_inicio']);
-        $fimNovo = $inicio->copy()->addHours((int) $dados['carga_horaria']);
-        if ($erro = $this->conflitoDeLocal($atividade->evento_id, $dados['local_id'] ?? null, $inicio, $fimNovo, $dados['vagas'] ?? null, $request->boolean('ignorar_conflito'), $atividade->id)) {
+        // (formulário sem a grade de turnos = mantém os que existem)
+        $turnos = $request->boolean('turnos_enviado') || $request->has('turnos')
+            ? (Disponibilidade::normalizar($request->input('turnos'), $atividade->evento->diasDoEvento()->merge(array_keys($atividade->turnos ?? []))->all()) ?: null)
+            : $atividade->turnos;
+        if (!$turnos && blank($dados['data_inicio'] ?? null)) {
+            return back()->withInput()->withErrors(['data_inicio' => 'Informe a data e hora de início ou marque os turnos.']);
+        }
+        [$inicio, $fimNovo] = $this->intervalo($turnos, $dados['data_inicio'] ?? null, (int) $dados['carga_horaria']);
+        if ($erro = $this->conflitoDeLocal($atividade->evento_id, $dados['local_id'] ?? null, $inicio, $fimNovo, $dados['vagas'] ?? null, $request->boolean('ignorar_conflito'), $atividade->id, Turnos::periodos($turnos))) {
             return back()->withInput()->withErrors(['local_id' => $erro]);
         }
 
@@ -190,7 +213,8 @@ class AtividadeController extends Controller
             'local_id' => $dados['local_id'] ?? null,
             'local' => null,
             'data_inicio' => $inicio,
-            'data_fim' => $inicio->copy()->addHours((int) $dados['carga_horaria']),
+            'data_fim' => $fimNovo,
+            'turnos' => $turnos,
             'carga_horaria' => (int) $dados['carga_horaria'],
             'gera_certificado' => $request->boolean('gera_certificado', true),
             'sessao_trabalhos' => $sessao,

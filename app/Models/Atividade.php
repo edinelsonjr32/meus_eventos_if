@@ -83,6 +83,7 @@ class Atividade extends Model
         'data_fim', // <--- Essencial para corrigir o erro SQLSTATE[HY000]
         'token_frequencia',
         'qr_rotativo',
+        'turnos',
         'frequencia_encerrada_em',
         'frequencia_fecha_em',
     ];
@@ -95,6 +96,7 @@ class Atividade extends Model
         'gera_certificado' => 'boolean',
         'sessao_trabalhos' => 'boolean',
         'qr_rotativo' => 'boolean',
+        'turnos' => 'array',
     ];
 
     /** Sugestões de tipo (o campo é livre: qualquer outro texto também vale). */
@@ -104,6 +106,20 @@ class Atividade extends Model
         'apresentacao_cultural' => 'Apresentação cultural', 'exposicao' => 'Exposição', 'feira' => 'Feira', 'roda_conversa' => 'Roda de conversa',
         'visita_tecnica' => 'Visita técnica', 'sarau' => 'Sarau', 'cerimonia' => 'Cerimônia', 'outro' => 'Outro',
     ];
+
+    /** Intervalos em que a atividade acontece: um por dia e turno, ou o horário corrido. */
+    public function periodos(): \Illuminate\Support\Collection
+    {
+        $periodos = \App\Support\Turnos::periodos($this->turnos);
+
+        return $periodos->isNotEmpty() ? $periodos : collect([[$this->data_inicio, $this->data_fim]]);
+    }
+
+    /** Texto curto de quando acontece: os dias e turnos, ou a data e hora de início. */
+    public function quando(): string
+    {
+        return !empty($this->turnos) ? \App\Support\Disponibilidade::resumo($this->turnos) : (string) $this->data_inicio?->format('d/m \à\s H:i');
+    }
 
     /** Nome do tipo para exibição (aceita os códigos antigos e textos livres). */
     public function tipoRotulo(): string

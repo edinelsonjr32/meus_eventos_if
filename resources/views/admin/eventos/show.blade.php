@@ -195,9 +195,15 @@
                         <div class="form-text small">A atividade já nasce com uma demanda de voluntários com essa quantidade de vagas (0 = sem limite).</div>
                     </div>
 
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-secondary">DIAS E TURNOS</label>
+                        <x-turnos-atividade :dias="$evento->diasDoEvento()" :marcados="old('turnos', [])" idp="nv" />
+                        <div class="form-text small">Marque um ou mais. Para um horário específico, deixe desmarcado e preencha abaixo.</div>
+                    </div>
+
                     <div class="mb-4">
                         <label class="form-label small fw-bold text-secondary">DATA E HORA (INÍCIO)</label>
-                        <input type="datetime-local" name="data_inicio" class="form-control" required>
+                        <input type="datetime-local" name="data_inicio" class="form-control" value="{{ old('data_inicio') }}">
                     </div>
 
                     <button type="submit" class="btn btn-success w-100 fw-bold py-2 btn-primary-custom">
@@ -277,7 +283,7 @@
                                     <div class="d-flex align-items-center gap-3 text-secondary small">
                                         <span>
                                             <i class="fa-regular fa-calendar-check me-1"></i>
-                                            {{ $atividade->data_inicio->format('d/m \à\s H:i') }}
+                                            {{ $atividade->quando() }}
                                         </span>
 
                                         <div class="d-flex align-items-center gap-2" title="{{ $totalInscritos }} inscritos de {{ $vagasTotais ?? 'Ilimitado' }}">

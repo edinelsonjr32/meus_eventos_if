@@ -12,6 +12,20 @@ class MapaDeAtividades
      * Monta a linha do tempo do dia: uma linha por local (mais "Sem local definido"), com as atividades em faixas
      * (raias) para que atividades simultâneas no mesmo local apareçam empilhadas e marcadas como conflito.
      */
+    /**
+     * Uma entrada para cada dia e turno: cópias só para exibição (início e fim do período), nunca para salvar.
+     */
+    public static function ocorrencias(Collection $atividades): Collection
+    {
+        return $atividades->flatMap(fn ($a) => empty($a->turnos) ? [$a] : $a->periodos()->map(function ($p) use ($a) {
+            $copia = clone $a;
+            $copia->data_inicio = $p[0];
+            $copia->data_fim = $p[1];
+
+            return $copia;
+        })->all())->sortBy('data_inicio')->values();
+    }
+
     public static function doDia(Collection $locais, Collection $atividadesDoDia, bool $somenteUsados = false): array
     {
         if ($atividadesDoDia->isEmpty()) {
