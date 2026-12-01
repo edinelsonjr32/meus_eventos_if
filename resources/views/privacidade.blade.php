@@ -141,6 +141,7 @@
                         <li><strong>Hospedagem e e-mail:</strong> o sistema e seus backups ficam em servidor contratado pela instituição, que também envia as mensagens do sistema (confirmações, resultados e avisos).</li>
                         <li><strong>Equipe do evento:</strong> organizadores, gestores de trabalhos, avaliadores e recepção veem só o que a sua função exige. Avaliadores recebem o trabalho sem acesso a CPF ou e-mail, e podem receber a versão sem identificação dos autores quando a avaliação é cega.</li>
                         <li><strong>Recursos de terceiros nas telas:</strong> o navegador carrega estilos, fontes e ícones de serviços de entrega de conteúdo (CDN) de fora do Brasil; eles recebem seu endereço IP e dados do navegador, como em qualquer site. Nenhum dado do seu cadastro é enviado a eles.</li>
+                        <li><strong>Mapa do local:</strong> na página do evento, o mapa é carregado do <a href="https://osmfoundation.org/wiki/Privacy_Policy" target="_blank" rel="noopener">OpenStreetMap</a>, que recebe o endereço IP e dados do navegador de quem visualiza. A sua localização não é enviada.</li>
                         <li>Os QR Codes são gerados no próprio servidor: nenhum dado pessoal é enviado a serviços externos para isso.</li>
                         <li><strong>Não vendemos nem cedemos dados a terceiros para fins comerciais.</strong></li>
                     </ul>

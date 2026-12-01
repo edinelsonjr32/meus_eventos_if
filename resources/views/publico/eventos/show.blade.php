@@ -340,18 +340,29 @@
 
                 {{-- Local --}}
                 <section class="cartao ev-bloco" id="local">
+                    @php
+                        // coordenadas podem ter sido digitadas com vírgula; fora da faixa, não há mapa
+                        $lat = (float) str_replace(',', '.', trim((string) $evento->latitude));
+                        $lng = (float) str_replace(',', '.', trim((string) $evento->longitude));
+                        $temMapa = filled($evento->latitude) && filled($evento->longitude) && abs($lat) <= 90 && abs($lng) <= 180 && ($lat != 0 || $lng != 0);
+                        $coord = fn ($v) => number_format($v, 6, '.', '');
+                    @endphp
                     <h2><i class="fa-solid fa-location-dot"></i> Local</h2>
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div>
                             <div class="fw-bold" style="font-size:1.05rem;">{{ $evento->local }}</div>
                             <div class="small text-muted">IFPA – Campus Óbidos · Óbidos, Pará</div>
                         </div>
-                        @if($evento->latitude && $evento->longitude)
-                            <a class="btn btn-outline-brand" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query={{ $evento->latitude }},{{ $evento->longitude }}"><i class="fa-solid fa-map-location-dot me-1"></i> Abrir no mapa</a>
+                        @if($temMapa)
+                            <a class="btn btn-outline-brand" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat={{ $coord($lat) }}&mlon={{ $coord($lng) }}#map=18/{{ $coord($lat) }}/{{ $coord($lng) }}"><i class="fa-solid fa-map-location-dot me-1"></i> Abrir mapa maior</a>
                         @endif
                     </div>
-                    @if($evento->latitude && $evento->longitude)
-                        <div class="small text-muted mt-3"><i class="fa-solid fa-circle-info me-1"></i> A presença nas atividades pode exigir que você esteja no local do evento (conferência por GPS).</div>
+                    @if($temMapa)
+                        {{-- o OpenStreetMap exige saber o site de origem (referrer) para entregar o mapa --}}
+                        <iframe class="w-100 mt-3 d-block" style="height: 320px; border: 1px solid var(--line); border-radius: 14px;" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
+                                title="Mapa do local do evento: {{ $evento->local }}"
+                                src="https://www.openstreetmap.org/export/embed.html?bbox={{ $coord($lng - 0.003) }}%2C{{ $coord($lat - 0.002) }}%2C{{ $coord($lng + 0.003) }}%2C{{ $coord($lat + 0.002) }}&layer=mapnik&marker={{ $coord($lat) }}%2C{{ $coord($lng) }}"></iframe>
+                        <div class="small text-muted mt-2"><i class="fa-solid fa-circle-info me-1"></i> A presença nas atividades pode exigir que você esteja no local do evento (conferência por GPS).</div>
                     @endif
                 </section>
             </div>
