@@ -7,7 +7,6 @@
     <x-slot:estilos>
         <style>
             [x-cloak] { display: none !important; }
-            .pg { padding: 1.5rem 16px 0; }
             .pg-tela { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 1rem; }
             .pg-tela:fullscreen { border-radius: 0; overflow: auto; padding: 1.25rem; }
             .pg-tela:fullscreen .fora-da-tela-cheia { display: none !important; }
@@ -16,7 +15,7 @@
             .pg-dia small { display: block; font-size: .68rem; text-transform: uppercase; color: var(--muted); }
             .pg-dia.ativo { background: var(--brand); border-color: var(--brand); color: #fff; } .pg-dia.ativo small { color: #fff; }
             .pg-rolagem { overflow-x: auto; }
-            .pg-grade { min-width: calc(160px + var(--n) * 96px); position: relative; }
+            .pg-grade { min-width: calc(160px + var(--n) * 62px); position: relative; }
             .pg-cab, .pg-linha { display: grid; grid-template-columns: 160px 1fr; }
             .pg-horas { display: grid; grid-template-columns: repeat(var(--n), 1fr); }
             .pg-horas span { font-size: .8rem; font-weight: 700; color: var(--muted); padding: .35rem 0 .35rem .35rem; border-left: 1px solid var(--line); }
@@ -35,7 +34,7 @@
         </style>
     </x-slot:estilos>
 
-    <div class="pg" x-data="programacao({ hoje: {{ $hoje ? 'true' : 'false' }}, h0: {{ $mapa['h0'] ?? 0 }}, n: {{ $n }} })">
+    <div class="container pt-4 pb-2" x-data="programacao({ hoje: {{ $hoje ? 'true' : 'false' }}, h0: {{ $mapa['h0'] ?? 0 }}, n: {{ $n }} })">
         <div class="pg-tela" x-ref="tela">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
                 <div class="min-w-0">
