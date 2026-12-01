@@ -153,8 +153,26 @@
 
                                 <div class="p-4 bg-light bg-opacity-25">
                                     <div class="activity-timeline">
-                                        @foreach($evento->atividades as $atividade)
+                                        @php
+                                            // Uma entrada por dia e turno; atividades de vários turnos aparecem em cada um
+                                            $porDia = \App\Support\MapaDeAtividades::ocorrencias($evento->atividades)
+                                                ->groupBy(fn ($a) => $a->data_inicio->format('Y-m-d'))
+                                                ->map(fn ($doDia) => $doDia->groupBy(fn ($a) => $a->data_inicio->hour < 12 ? 'manha' : ($a->data_inicio->hour < 18 ? 'tarde' : 'noite')));
+                                            $icones = ['manha' => 'fa-sun', 'tarde' => 'fa-cloud-sun', 'noite' => 'fa-moon'];
+                                        @endphp
+                                        @if($porDia->isEmpty())
+                                            <p class="text-muted small mb-0">A programação deste evento ainda não foi divulgada.</p>
+                                        @endif
+                                        @foreach($porDia as $dia => $turnosDoDia)
+                                        <h5 class="fw-bold text-dark mt-3 mb-2"><i class="fa-regular fa-calendar me-1 text-success"></i> {{ \Illuminate\Support\Str::ucfirst(mb_strtolower(\Illuminate\Support\Carbon::parse($dia)->translatedFormat('l, d \d\e F'))) }}</h5>
+                                        @foreach(['manha', 'tarde', 'noite'] as $turno)
+                                        @continue(!$turnosDoDia->has($turno))
+                                        <div class="small fw-bold text-uppercase text-secondary mt-3 mb-2 pb-1 border-bottom"><i class="fa-solid {{ $icones[$turno] }} me-1"></i> {{ \App\Models\Voluntario::PERIODOS[$turno]['rotulo'] }}</div>
+                                        @foreach($turnosDoDia[$turno] as $atividade)
                                             @php
+                                                // Vários turnos: o botão (inscrição/certificado) fica só no primeiro
+                                                $varias = $atividade->partes > 1;
+                                                $continuacao = $varias && $atividade->parte > 1;
                                                 // 1. Verifica Inscrição
                                                 $estaInscrito = $participante->atividadesInscritas->contains($atividade->id);
 
@@ -174,22 +192,22 @@
                                                 elseif ($vagasEsgotadas) $cardClass = 'full';
                                             @endphp
 
-                                            <div class="activity-card glass-card p-3 d-flex flex-column flex-md-row align-items-md-center gap-3 {{ $cardClass }}">
+                                            <div class="activity-card glass-card p-3 mb-2 d-flex flex-column flex-md-row align-items-md-center gap-3 {{ $cardClass }}"
+                                                 @if($varias) style="background: {{ $atividade->cor_turnos[1] }} !important; border-left: 6px solid {{ $atividade->cor_turnos[0] }} !important" @endif>
 
                                                 <div class="text-center px-3 border-end d-none d-md-block" style="min-width: 100px;">
                                                     <span class="d-block fw-bold fs-5 text-dark">{{ $atividade->data_inicio->format('H:i') }}</span>
+                                                    <span class="d-block text-secondary small">até {{ $atividade->data_fim->format('H:i') }}</span>
                                                     <span class="text-secondary small">{{ $atividade->carga_horaria }}h</span>
                                                 </div>
                                                 <div class="d-md-none text-secondary small fw-bold">
-                                                    <i class="fa-regular fa-clock me-1"></i> {{ $atividade->data_inicio->format('H:i') }} ({{ $atividade->carga_horaria }}h)
+                                                    <i class="fa-regular fa-clock me-1"></i> {{ $atividade->data_inicio->format('H:i') }} – {{ $atividade->data_fim->format('H:i') }} ({{ $atividade->carga_horaria }}h)
                                                 </div>
 
                                                 <div class="flex-grow-1">
-                                                    @if(!empty($atividade->turnos))
-                                                        @php $nTurnos = $atividade->periodos()->count(); @endphp
-                                                        <div class="small fw-bold mb-1 {{ $nTurnos > 1 ? 'text-primary' : 'text-secondary' }}">
-                                                            <i class="fa-solid {{ $nTurnos > 1 ? 'fa-layer-group' : 'fa-calendar' }} me-1"></i>
-                                                            @if($nTurnos > 1)Ocupa {{ $nTurnos }} turnos: @endif{{ $atividade->quando() }}
+                                                    @if($varias)
+                                                        <div class="small fw-bold mb-1" style="color: {{ $atividade->cor_turnos[0] }}">
+                                                            <i class="fa-solid fa-layer-group me-1"></i> Ocupa {{ $atividade->partes }} turnos (este é o {{ $atividade->parte }}º): {{ $atividade->quando() }}
                                                         </div>
                                                     @endif
                                                     <div class="d-flex gap-2 mb-1">
@@ -224,7 +242,13 @@
 
                                                 <div class="ms-md-auto" style="min-width: 160px;">
 
-                                                    @if($temCertificado)
+                                                    @if($continuacao)
+                                                        <div class="small text-secondary text-md-center">
+                                                            <span class="d-block fw-bold {{ $estaInscrito || $presente ? 'text-success' : '' }}">{{ $presente ? 'Presente' : ($estaInscrito ? 'Inscrito' : 'Continuação') }}</span>
+                                                            A inscrição vale para todos os turnos e é feita no 1º.
+                                                        </div>
+
+                                                    @elseif($temCertificado)
                                                         <a href="{{ route('certificado.download', $frequencia->hash_validacao) }}" target="_blank" class="btn btn-warning w-100 fw-bold shadow-sm text-dark">
                                                             <i class="fa-solid fa-award me-2"></i> Certificado
                                                         </a>
@@ -256,6 +280,8 @@
                                                     @endif
                                                 </div>
                                             </div>
+                                        @endforeach
+                                        @endforeach
                                         @endforeach
                                     </div>
                                 </div>

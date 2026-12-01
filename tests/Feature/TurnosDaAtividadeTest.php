@@ -128,5 +128,10 @@ it('avisa os participantes quando a atividade ocupa mais de um turno, com a mesm
     $aluno = mkUser('user', 'turnos@x.com');
     $p = Participante::create(['user_id' => $aluno->id, 'nome_completo' => 'Aluno', 'cpf' => '111.444.777-35', 'email' => 'turnos@x.com', 'tipo_vinculo' => 'externo']);
     App\Models\Inscricao::create(['evento_id' => $this->evento->id, 'participante_id' => $p->id, 'data_inscricao' => now()]);
-    $this->actingAs($aluno)->get(route('inscrito.dashboard'))->assertSee('Ocupa 3 turnos');
+    $tela = $this->actingAs($aluno)->get(route('inscrito.dashboard'))->assertOk()
+        ->assertSeeInOrder(['14 de dezembro', 'Manhã', 'Curso longo', 'Tarde', 'Curso longo', 'Noite', 'Curta', '15 de dezembro', 'Manhã', 'Curso longo'])
+        ->assertSee('Ocupa 3 turnos (este é o 2º)')->assertSee('A inscrição vale para todos os turnos');
+    // um botão de participar por atividade, não um por turno
+    $curso = Atividade::where('titulo', 'Curso longo')->first();
+    expect(substr_count($tela->getContent(), 'action="' . route('inscrito.atividade.toggle', $curso->id) . '"'))->toBe(1);
 });
