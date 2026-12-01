@@ -411,6 +411,8 @@ Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.'
         Route::delete('propostas/chamadas/{chamada}', [$p, 'destroyChamada'])->name('propostas.chamadas.destroy');
         Route::post('propostas/apoios/{apoio}/evento', [$p, 'apoioAoEvento'])->name('propostas.apoio-evento');
         Route::post('propostas/apoios/{apoio}/funcao', [$p, 'funcaoApoio'])->name('propostas.apoio-funcao');
+        Route::get('propostas/programacao', [$p, 'programacao'])->name('propostas.programacao');
+        Route::get('propostas/programacao/pdf', [$p, 'programacaoPdf'])->name('propostas.programacao.pdf');
         Route::get('propostas/{proposta}', [$p, 'show'])->name('propostas.show');
         Route::post('propostas/{proposta}/decisao', [$p, 'decisao'])->name('propostas.decisao');
 

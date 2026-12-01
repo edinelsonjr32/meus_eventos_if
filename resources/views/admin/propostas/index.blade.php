@@ -7,7 +7,10 @@
                 <small class="text-secondary">{{ $evento->titulo }}</small>
             </div>
         </div>
-        <a href="{{ route('admin.voluntarios.index', $evento->id) }}" class="btn btn-outline-secondary"><i class="fa-solid fa-hand-holding-heart"></i> Voluntários</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('admin.propostas.programacao', $evento->id) }}" class="btn btn-primary-custom fw-bold"><i class="fa-solid fa-file-pdf me-1"></i> Programação em PDF</a>
+            <a href="{{ route('admin.voluntarios.index', $evento->id) }}" class="btn btn-outline-secondary"><i class="fa-solid fa-hand-holding-heart"></i> Voluntários</a>
+        </div>
     </div>
 
     @if(session('success')) <div class="alert alert-success">{{ session('success') }}</div> @endif

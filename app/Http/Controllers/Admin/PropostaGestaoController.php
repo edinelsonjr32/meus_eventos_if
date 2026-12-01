@@ -74,6 +74,51 @@ class PropostaGestaoController extends Controller
         return back()->with('success', 'Chamada excluída.');
     }
 
+    /** Programação dos minicursos e oficinas já definida, para conferir antes de gerar o PDF. */
+    public function programacao(Request $request, Evento $evento)
+    {
+        $this->authorize('gerenciar', $evento);
+
+        return view('admin.propostas.programacao', $this->dadosDaProgramacao($request, $evento) + [
+            'pendentes' => Proposta::where('evento_id', $evento->id)->whereIn('status', ['enviada', 'em_analise', 'ajustes'])->count(),
+        ]);
+    }
+
+    public function programacaoPdf(Request $request, Evento $evento)
+    {
+        $this->authorize('gerenciar', $evento);
+        $dados = $this->dadosDaProgramacao($request, $evento);
+
+        if ($dados['total'] === 0) {
+            return redirect()->route('admin.propostas.programacao', $evento)->with('error', 'Ainda não há atividades na programação para gerar o PDF.');
+        }
+
+        return \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.propostas.programacao-pdf', $dados)
+            ->setPaper('a4', 'landscape')
+            ->download('Programacao-minicursos-' . \Illuminate\Support\Str::slug($evento->titulo) . '.pdf');
+    }
+
+    /** Atividades dos tipos escolhidos (ou nascidas de uma proposta aprovada), uma linha por dia e turno. */
+    private function dadosDaProgramacao(Request $request, Evento $evento): array
+    {
+        $tipo = array_key_exists((string) $request->query('tipo'), ChamadaProposta::TIPOS) ? $request->query('tipo') : null;
+        $deProposta = Proposta::where('evento_id', $evento->id)->whereNotNull('atividade_id')->pluck('atividade_id');
+
+        $atividades = $evento->atividades()
+            ->where(fn ($q) => $tipo
+                ? $q->where('tipo', $tipo)
+                : $q->whereIn('tipo', array_keys(ChamadaProposta::TIPOS))->orWhereIn('id', $deProposta))
+            ->orderBy('data_inicio')->orderBy('titulo')->get();
+
+        return [
+            'evento' => $evento,
+            'tipo' => $tipo,
+            'tipos' => ChamadaProposta::TIPOS,
+            'total' => $atividades->count(),
+            'porDia' => \App\Support\MapaDeAtividades::ocorrencias($atividades)->groupBy(fn ($a) => $a->data_inicio->format('Y-m-d')),
+        ];
+    }
+
     public function show(Evento $evento, Proposta $proposta)
     {
         $this->authorize('gerenciar', $evento);
