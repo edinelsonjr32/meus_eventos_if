@@ -25,6 +25,10 @@
         <div class="alert alert-warning small"><i class="fa-solid fa-hourglass-half me-1"></i> {{ $pendentes }} proposta(s) ainda sem aprovação não entram nesta programação.</div>
     @endif
 
+    @if($porDia->flatten(1)->contains(fn ($a) => $a->partes > 1))
+        <div class="alert alert-light border small"><i class="fa-solid fa-layer-group me-1"></i> Linhas <strong>coloridas</strong> são atividades com <strong>mais de um turno</strong>: a mesma cor aparece em todos os turnos e dias dela.</div>
+    @endif
+
     @forelse($porDia as $dia => $itens)
         <div class="glass-card mb-3">
             <h6 class="fw-bold text-success">{{ \Illuminate\Support\Str::ucfirst(mb_strtolower(\Illuminate\Support\Carbon::parse($dia)->translatedFormat('l, d \d\e F'))) }}</h6>
@@ -33,11 +37,13 @@
                     <thead><tr><th>Horário</th><th>Atividade</th><th>Ministrante(s)</th><th>Local</th><th>C.H.</th><th>Vagas</th></tr></thead>
                     <tbody>
                         @foreach($itens as $a)
-                            <tr>
-                                <td class="text-nowrap">{{ $a->data_inicio->format('H:i') }} – {{ $a->data_fim->format('H:i') }}</td>
+                            @php $varias = $a->partes > 1; @endphp
+                            <tr @if($varias) style="--bs-table-bg: {{ $a->cor_turnos[1] }}" @endif>
+                                <td class="text-nowrap" @if($varias) style="border-left: 6px solid {{ $a->cor_turnos[0] }}" @endif>{{ $a->data_inicio->format('H:i') }} – {{ $a->data_fim->format('H:i') }}</td>
                                 <td>
                                     <a href="{{ route('admin.atividades.edit', $a->id) }}" class="fw-bold text-decoration-none">{{ $a->titulo }}</a>
-                                    <div class="text-muted">{{ $a->tipoRotulo() }}@if($a->partes > 1) · turno {{ $a->parte }} de {{ $a->partes }}@endif</div>
+                                    <div class="text-muted">{{ $a->tipoRotulo() }}</div>
+                                    @if($varias)<div class="fw-bold" style="color: {{ $a->cor_turnos[0] }}"><i class="fa-solid fa-layer-group me-1"></i> Turno {{ $a->parte }} de {{ $a->partes }} · {{ $a->quando() }}</div>@endif
                                 </td>
                                 <td>{{ $a->responsavel ?: '—' }}</td>
                                 <td>@if($a->local){{ $a->local }}@else<span class="badge text-bg-warning">sem local</span>@endif</td>

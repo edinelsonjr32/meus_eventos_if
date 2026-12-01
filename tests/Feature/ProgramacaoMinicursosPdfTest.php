@@ -20,7 +20,7 @@ it('lista minicursos e oficinas, sem as demais atividades, e filtra por tipo', f
 
     $this->get(route('admin.propostas.programacao', $this->evento))->assertOk()
         ->assertSee('Minicurso de Planilhas')->assertSee('Ana Instrutora')->assertSee('Sala 3')->assertSee('Oficina de Robótica')
-        ->assertSee('turno 2 de 2')->assertSee('2 atividade(s)')->assertSee('Baixar PDF')->assertDontSee('Palestra de abertura');
+        ->assertSee('Turno 2 de 2')->assertSee('mais de um turno')->assertSee('2 atividade(s)')->assertSee('Baixar PDF')->assertDontSee('Palestra de abertura');
 
     $this->get(route('admin.propostas.programacao', [$this->evento, 'tipo' => 'minicurso']))->assertSee('Minicurso de Planilhas')->assertDontSee('Oficina de Robótica');
 });
