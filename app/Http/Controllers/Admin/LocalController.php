@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Atividade;
 use App\Models\Evento;
 use App\Models\Local;
+use App\Support\MapaDeAtividades;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
@@ -30,7 +31,7 @@ class LocalController extends Controller
 
         return view('admin.locais.index', [
             'evento' => $evento, 'locais' => $locais, 'dias' => $dias, 'dia' => $dia,
-            'mapa' => $dia ? $this->mapa($locais, $atividades->filter(fn ($a) => $a->data_inicio->format('Y-m-d') === $dia)) : null,
+            'mapa' => $dia ? MapaDeAtividades::doDia($locais, $atividades->filter(fn ($a) => $a->data_inicio->format('Y-m-d') === $dia)) : null,
             'semLocal' => $atividades->whereNull('local_id')->count(),
             'tipos' => Local::TIPOS,
         ]);
@@ -104,59 +105,5 @@ class LocalController extends Controller
         $dados['ativo'] = $request->boolean('ativo', true);
 
         return $dados;
-    }
-
-    /**
-     * Monta a linha do tempo do dia: uma linha por local (mais "Sem local definido"), com as atividades em faixas
-     * (raias) para que atividades simultâneas no mesmo local apareçam empilhadas e marcadas como conflito.
-     */
-    private function mapa($locais, $atividadesDoDia): array
-    {
-        if ($atividadesDoDia->isEmpty()) {
-            return ['linhas' => [], 'h0' => 8, 'h1' => 18, 'horas' => range(8, 18)];
-        }
-
-        $h0 = (int) floor($atividadesDoDia->min(fn ($a) => $a->data_inicio->hour + $a->data_inicio->minute / 60));
-        $h1 = (int) ceil($atividadesDoDia->max(fn ($a) => $a->data_fim->format('Y-m-d') === $a->data_inicio->format('Y-m-d') ? $a->data_fim->hour + $a->data_fim->minute / 60 : 24));
-        $h1 = max($h1, $h0 + 1);
-        $span = ($h1 - $h0) * 60;
-
-        $linhas = [];
-        $grupos = $atividadesDoDia->groupBy(fn ($a) => $a->local_id ?: 0);
-        $ordem = $locais->filter(fn ($l) => $l->ativo || $grupos->has($l->id))->pluck('id')->all();
-        foreach (array_merge($ordem, $grupos->has(0) ? [0] : []) as $id) {
-            $local = $id ? $locais->firstWhere('id', $id) : null;
-            $itens = ($grupos->get($id) ?? collect())->sortBy('data_inicio')->values();
-
-            $raias = [];
-            $barras = [];
-            foreach ($itens as $a) {
-                $ini = $a->data_inicio->hour * 60 + $a->data_inicio->minute;
-                $fim = $a->data_fim->format('Y-m-d') === $a->data_inicio->format('Y-m-d') ? $a->data_fim->hour * 60 + $a->data_fim->minute : 24 * 60;
-                $raia = 0;
-                while (isset($raias[$raia]) && $raias[$raia] > $ini) {
-                    $raia++;
-                }
-                $raias[$raia] = $fim;
-                $barras[] = [
-                    'atividade' => $a, 'raia' => $raia, 'esq' => max(0, ($ini - $h0 * 60) / $span * 100), 'larg' => max(2, ($fim - $ini) / $span * 100),
-                    'conflito' => false,
-                ];
-            }
-            // Conflito: sobreposição real entre duas atividades do mesmo local (a linha "sem local" não conta)
-            if ($id) {
-                foreach ($barras as $i => $b) {
-                    foreach ($barras as $j => $o) {
-                        if ($i !== $j && $b['atividade']->data_inicio < $o['atividade']->data_fim && $b['atividade']->data_fim > $o['atividade']->data_inicio) {
-                            $barras[$i]['conflito'] = true;
-                        }
-                    }
-                }
-            }
-
-            $linhas[] = ['local' => $local, 'barras' => $barras, 'raias' => max(1, count($raias)), 'horas' => round($itens->sum(fn ($a) => $a->data_inicio->diffInMinutes($a->data_fim)) / 60, 1), 'total' => $itens->count()];
-        }
-
-        return ['linhas' => $linhas, 'h0' => $h0, 'h1' => $h1, 'horas' => range($h0, $h1)];
     }
 }

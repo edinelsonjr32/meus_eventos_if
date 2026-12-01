@@ -207,6 +207,9 @@
                 {{-- Programação --}}
                 <section class="cartao ev-bloco" id="programacao" x-data="{ dia: '{{ $primeiroDia }}' }">
                     <h2><i class="fa-regular fa-calendar-days"></i> Programação oficial</h2>
+                    @if($atividades->isNotEmpty())
+                        <a href="{{ route('evento.publico.programacao', $evento->slug) }}" class="btn btn-outline-brand btn-sm mb-3"><i class="fa-solid fa-table-cells me-1"></i> Ver por sala e horário</a>
+                    @endif
 
                     @if($atividades->isEmpty())
                         <div class="text-center py-5 text-muted">

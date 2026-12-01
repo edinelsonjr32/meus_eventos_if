@@ -54,6 +54,7 @@ Route::prefix('e/{slug}/trabalhos-publicados')->name('anais.')->middleware('thro
 // Landing Pages de Eventos Específicos & Inscrição
 Route::prefix('e')->group(function () {
     Route::get('/{slug}', [EventoPublicoController::class, 'show'])->name('evento.publico.show');
+    Route::get('/{slug}/programacao', [EventoPublicoController::class, 'programacao'])->name('evento.publico.programacao');
     // A inscrição exige conta: quem não está logado é levado ao login/cadastro e volta ao evento depois
     Route::post('/{slug}', [EventoPublicoController::class, 'store'])->middleware('auth')->name('evento.publico.store');
     Route::get('/{slug}/inscrever', [EventoPublicoController::class, 'inscrever'])->middleware('auth')->name('evento.publico.inscrever');

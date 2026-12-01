@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\ParticipanteDaConta;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Support\MapaDeAtividades;
 use Illuminate\Support\Facades\Auth; // Importante para verificar login
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -62,6 +63,25 @@ class EventoPublicoController extends Controller
     }
 
 
+
+    /** Programação em grade: dia, local e horário (para consultar ou projetar). */
+    public function programacao(Request $request, string $slug)
+    {
+        $evento = Evento::where('slug', $slug)->firstOrFail();
+        $locais = $evento->locais()->get();
+        $porDia = $evento->atividades()->orderBy('data_inicio')->get()->groupBy(fn ($a) => $a->data_inicio->format('Y-m-d'));
+
+        // Dia pedido no endereço; senão hoje, se o evento estiver acontecendo; senão o primeiro
+        $dia = (string) $request->query('dia');
+        $dia = $porDia->has($dia) ? $dia : ($porDia->has(now()->format('Y-m-d')) ? now()->format('Y-m-d') : $porDia->keys()->first());
+
+        return view('publico.eventos.programacao', [
+            'evento' => $evento,
+            'dias' => $porDia->map->count(),
+            'dia' => $dia,
+            'mapa' => $dia ? MapaDeAtividades::doDia($locais, $porDia[$dia], somenteUsados: true) : null,
+        ]);
+    }
 
     /** Guarda o evento como destino e leva ao login ou ao cadastro (a inscrição exige conta). */
     public function acesso(Request $request, string $slug, string $modo)

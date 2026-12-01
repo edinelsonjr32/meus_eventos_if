@@ -17,6 +17,7 @@
             <a href="{{ route('admin.eventos.show', $evento->id) }}" class="btn btn-light rounded-circle shadow-sm" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-arrow-left"></i></a>
             <div><h3 class="fw-bold m-0">Locais e mapa de atividades</h3><small class="text-secondary">{{ $evento->titulo }}</small></div>
         </div>
+        <a href="{{ route('evento.publico.programacao', $evento->slug) }}" target="_blank" class="btn btn-light border fw-bold"><i class="fa-solid fa-tv me-1"></i> Tela de exibição da programação</a>
     </div>
 
     @if(session('success')) <div class="alert alert-success">{{ session('success') }}</div> @endif
@@ -59,7 +60,7 @@
                                 @foreach($mapa['linhas'] as $linha)
                                     <div class="mapa-linha">
                                         <div class="mapa-rot">
-                                            <div class="fw-bold texto-quebra">{{ $linha['local']?->nome ?? 'Sem local definido' }}</div>
+                                            <div class="fw-bold texto-quebra">{{ $linha['nome'] }}</div>
                                             <div class="text-muted">{{ $linha['total'] }} ativ. · {{ $linha['horas'] }} h @if($linha['local']?->capacidade) · cap. {{ $linha['local']->capacidade }}@endif</div>
                                         </div>
                                         <div class="mapa-trilho" style="height: {{ $linha['raias'] * 34 + 6 }}px">
