@@ -14,7 +14,7 @@
 
         <div class="alert alert-light border small">
             Os nomes vêm do campo <strong>Responsável</strong> das atividades e já aparecem na página pública com as iniciais.
-            Aqui você acrescenta foto e descrição ou oculta alguém. Publique a foto somente com a autorização da pessoa.
+            Aqui você acrescenta foto e descrição ou oculta alguém. Publique a foto somente com a autorização da pessoa. Quem enviou foto de perfil e está vinculado a uma atividade já aparece com ela; uma foto enviada aqui tem prioridade, e ocultar a pessoa tira também a foto.
         </div>
 
         <details class="glass-card p-3 mb-3">
@@ -51,7 +51,7 @@
                             <div class="col-12"><label class="small fw-bold" for="foto-{{ $i }}">{{ $p->foto ? 'Trocar foto' : 'Foto' }} (até 2 MB)</label><input id="foto-{{ $i }}" type="file" name="foto" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp"></div>
                             <div class="col-12 d-flex flex-wrap gap-3">
                                 <label class="form-check small mb-0"><input type="checkbox" class="form-check-input" name="visivel" value="1" @checked(!$p->oculto)> Mostrar no site</label>
-                                @if($p->foto)<label class="form-check small mb-0"><input type="checkbox" class="form-check-input" name="remover_foto" value="1"> Remover foto</label>@endif
+                                @if($p->foto && !$p->fotoDoPerfil)<label class="form-check small mb-0"><input type="checkbox" class="form-check-input" name="remover_foto" value="1"> Remover foto</label>@endif
                             </div>
                             <div class="col-12"><button class="btn btn-sm btn-primary-custom fw-bold">Salvar</button></div>
                         </form>

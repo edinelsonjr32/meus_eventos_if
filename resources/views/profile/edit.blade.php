@@ -17,9 +17,13 @@
             @endforeach
 
             <div class="glass-card p-6 flex items-center gap-6 bg-white border border-gray-100">
-                <div class="h-24 w-24 rounded-full bg-emerald-600 flex items-center justify-center text-white text-4xl font-bold shadow-lg">
-                    {{ substr($user->name, 0, 1) }}
-                </div>
+                @if($user->fotoUrl())
+                    <img src="{{ $user->fotoUrl() }}" alt="Sua foto de perfil" width="96" height="96" style="width:96px;height:96px;border-radius:50%;object-fit:cover;flex:0 0 auto">
+                @else
+                    <div aria-hidden="true" style="width:96px;height:96px;border-radius:50%;background:#059669;color:#fff;display:grid;place-items:center;font-size:2.2rem;font-weight:800;flex:0 0 auto">
+                        {{ mb_substr($user->name, 0, 1) }}
+                    </div>
+                @endif
                 <div>
                     <h3 class="text-2xl font-bold text-gray-900">{{ $user->name }}</h3>
                     <p class="text-gray-500">{{ $user->email }}</p>
@@ -39,6 +43,27 @@
                         @endif
                     </div>
                 </div>
+            </div>
+
+            <div class="glass-card p-6 bg-white" id="foto">
+                <h4 class="text-lg font-bold text-gray-800 mb-1">Foto de perfil</h4>
+                <p class="text-sm text-gray-500 mb-3">Opcional. <strong>Se você for ministrante de uma atividade, ela aparece na página pública do evento.</strong> A imagem é recortada em um quadrado.</p>
+                <form method="post" action="{{ route('profile.foto') }}" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-start">
+                    @csrf
+                    <div class="flex-grow-1" style="min-width:220px">
+                        <label for="campo-foto" class="visually-hidden">Escolher foto</label>
+                        <input id="campo-foto" type="file" name="foto" class="form-control @error('foto') is-invalid @enderror" accept=".jpg,.jpeg,.png,.webp" required>
+                        <div class="form-text small">JPG, PNG ou WEBP, até 2 MB.</div>
+                        @error('foto') <span class="text-danger small">{{ $message }}</span> @enderror
+                    </div>
+                    <button class="btn btn-dark fw-bold">{{ $user->foto_perfil ? 'Trocar foto' : 'Enviar foto' }}</button>
+                </form>
+                @if($user->foto_perfil)
+                    <form method="post" action="{{ route('profile.foto.remover') }}" class="mt-2" onsubmit="return confirm('Remover sua foto de perfil?')">
+                        @csrf @method('delete')
+                        <button class="btn btn-sm btn-outline-danger">Remover foto</button>
+                    </form>
+                @endif
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">

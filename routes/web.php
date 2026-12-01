@@ -268,6 +268,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Corrigir tipo de cadastro, matrícula, curso e turma sem sair da tela de frequência/inscrição (modal)
     Route::post('/profile/vinculo', [ProfileController::class, 'atualizarVinculo'])->name('profile.vinculo');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::post('/profile/foto', [ProfileController::class, 'foto'])->name('profile.foto');
+    Route::delete('/profile/foto', [ProfileController::class, 'removerFoto'])->name('profile.foto.remover');
 });
 
 

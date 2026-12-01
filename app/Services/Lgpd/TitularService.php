@@ -77,7 +77,7 @@ class TitularService
         $dados = [
             'gerado_em' => now()->toIso8601String(),
             'identificadores' => ['emails' => $alvo['emails']->all(), 'cpfs' => $alvo['cpfs']->all()],
-            'contas' => $alvo['usuarios']->map(fn (User $u) => $u->only(['id', 'name', 'email', 'role', 'email_verified_at', 'created_at']))->values()->all(),
+            'contas' => $alvo['usuarios']->map(fn (User $u) => $u->only(['id', 'name', 'email', 'role', 'email_verified_at', 'created_at']) + ['foto_de_perfil' => $u->fotoUrl()])->values()->all(),
             'participantes' => $alvo['participantes']->map(fn (Participante $p) => $p->load(['turma.curso', 'inscricoes.evento', 'frequencias.atividade.evento'])->only(['id', 'nome_completo', 'cpf', 'email', 'tipo_vinculo', 'matricula'])
                 + [
                     'turma' => $p->turma ? "{$p->turma->curso->nome} - {$p->turma->ano}" : null,
@@ -217,6 +217,7 @@ class TitularService
 
     private function anonimizarConta(User $u): void
     {
+        app(\App\Services\FotoDePerfil::class)->remover($u);
         $u->forceFill([
             'name' => 'Usuário anonimizado', 'email' => "anonimo-{$u->id}@anonimizado.invalid", 'password' => Str::random(40),
             'remember_token' => null, 'email_verified_at' => null, 'role' => 'user',

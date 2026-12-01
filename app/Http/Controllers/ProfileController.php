@@ -62,6 +62,33 @@ class ProfileController extends Controller
         return $request->expectsJson() ? response()->json(['ok' => true]) : back();
     }
 
+    public function foto(Request $request, \App\Services\FotoDePerfil $fotos): RedirectResponse
+    {
+        $request->validate(['foto' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:max_width=6000,max_height=6000']], [
+            'foto.required' => 'Escolha uma foto.',
+            'foto.max' => 'A foto pode ter no máximo 2 MB.',
+            'foto.image' => 'Envie uma imagem JPG, PNG ou WEBP.',
+            'foto.mimes' => 'Envie uma imagem JPG, PNG ou WEBP.',
+            'foto.dimensions' => 'A imagem é grande demais: use no máximo 6000 pixels de lado.',
+            'foto.uploaded' => 'Não foi possível receber a foto. Envie um arquivo de até 2 MB.',
+        ]);
+
+        try {
+            $fotos->salvar($request->user(), $request->file('foto'));
+        } catch (\DomainException $e) {
+            return Redirect::route('profile.edit')->withErrors(['foto' => $e->getMessage()]);
+        }
+
+        return Redirect::route('profile.edit')->with('info', 'Foto de perfil atualizada.');
+    }
+
+    public function removerFoto(Request $request, \App\Services\FotoDePerfil $fotos): RedirectResponse
+    {
+        $fotos->remover($request->user());
+
+        return Redirect::route('profile.edit')->with('info', 'Foto de perfil removida.');
+    }
+
     /**
      * Update the user's profile information.
      */

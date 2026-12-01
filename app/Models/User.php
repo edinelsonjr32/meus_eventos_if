@@ -45,6 +45,14 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     }
+    /** Endereço público da foto de perfil, ou null. */
+    public function fotoUrl(): ?string
+    {
+        return $this->foto_perfil && \Illuminate\Support\Facades\Storage::disk('public')->exists($this->foto_perfil)
+            ? \Illuminate\Support\Facades\Storage::disk('public')->url($this->foto_perfil)
+            : null;
+    }
+
     public function participante()
     {
         return $this->hasOne(Participante::class);

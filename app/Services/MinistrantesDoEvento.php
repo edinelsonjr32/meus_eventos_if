@@ -2,8 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\AtividadeResponsavel;
 use App\Models\Evento;
 use App\Models\MinistranteEvento;
+use App\Models\Participante;
+use App\Models\Proposta;
+use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -32,7 +36,9 @@ class MinistrantesDoEvento
                 + ($pessoas[$registro->chave] ?? ['atividades' => []]);
         }
 
-        return collect($pessoas)->map(function (array $p) {
+        $perfis = $this->fotosDePerfil($atividades);
+
+        return collect($pessoas)->map(function (array $p) use ($perfis) {
             $registro = $p['registro'] ?? null;
 
             return (object) [
@@ -42,11 +48,49 @@ class MinistrantesDoEvento
                 'atividades' => array_values(array_unique($p['atividades'])),
                 'registro' => $registro,
                 'descricao' => $registro?->descricao,
-                'foto' => $registro?->fotoUrl(),
+                // a foto enviada pela organização tem prioridade sobre a do perfil da pessoa
+                'foto' => $registro?->fotoUrl() ?? ($perfis[$p['chave']] ?? null),
+                'fotoDoPerfil' => !$registro?->fotoUrl() && isset($perfis[$p['chave']]),
                 'ordem' => $registro?->ordem,
                 'oculto' => (bool) $registro?->oculto,
             ];
         })->sortBy(fn ($p) => sprintf('%05d %s', $p->ordem ?? 99999, $p->chave))->values();
+    }
+
+    /**
+     * Fotos de perfil de quem está LIGADO às atividades (responsável vinculado, proponente ou ministrante da proposta),
+     * indexadas pela chave do nome. Nunca procura por nome entre todas as contas, para não trocar homônimos.
+     *
+     * @return array<string, string>
+     */
+    private function fotosDePerfil(Collection $atividades): array
+    {
+        $ids = $atividades->pluck('id')->unique();
+        $pares = [];   // [nome como aparece, conta]
+
+        foreach (AtividadeResponsavel::whereIn('atividade_id', $ids)->get() as $v) {
+            $pares[] = [$v->nome, $v->user_id, $v->participante_id];
+        }
+        foreach (Proposta::with(['participante', 'proponente', 'apoios.participante'])->whereIn('atividade_id', $ids)->get() as $proposta) {
+            $pares[] = [$proposta->participante?->nome_completo ?: $proposta->proponente?->name, $proposta->user_id, $proposta->participante_id];
+            foreach ($proposta->apoios->where('funcao', 'ministrante') as $apoio) {
+                $pares[] = [$apoio->nome, null, $apoio->participante_id];
+            }
+        }
+
+        $contaDoParticipante = Participante::whereIn('id', array_filter(array_column($pares, 2)))->whereNotNull('user_id')->pluck('user_id', 'id');
+        $contas = array_filter(array_merge(array_column($pares, 1), $contaDoParticipante->values()->all()));
+        $usuarios = User::whereIn('id', $contas)->whereNotNull('foto_perfil')->get()->keyBy('id');
+
+        $fotos = [];
+        foreach ($pares as [$nome, $userId, $participanteId]) {
+            $usuario = $usuarios->get($userId ?? $contaDoParticipante->get($participanteId));
+            if ($usuario && filled($nome) && ($url = $usuario->fotoUrl())) {
+                $fotos[MinistranteEvento::chaveDe($nome)] = $url;
+            }
+        }
+
+        return $fotos;
     }
 
     /** Somente quem aparece na página pública. */
