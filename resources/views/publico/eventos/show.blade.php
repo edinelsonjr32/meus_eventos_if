@@ -237,7 +237,7 @@
                                     @php
                                         $restantes = is_null($ativ->vagas) ? null : max(0, $ativ->vagas - $ativ->inscritos_count);
                                     @endphp
-                                    <article class="atividade">
+                                    <article class="atividade" @if($ativ->partes > 1) style="background: {{ $ativ->cor_turnos[1] }}; border-left: 5px solid {{ $ativ->cor_turnos[0] }}; border-radius: 12px; padding-left: .6rem" @endif>
                                         <div class="hora">
                                             <b>{{ $ativ->data_inicio->format('H:i') }}</b>
                                             <small>{{ $ativ->data_fim ? 'até ' . $ativ->data_fim->format('H:i') : '' }}</small>
@@ -250,6 +250,9 @@
                                                 @endif
                                             </div>
                                             <h3>{{ $ativ->titulo }}</h3>
+                                            @if($ativ->partes > 1)
+                                                <div class="small fw-bold mb-1" style="color: {{ $ativ->cor_turnos[0] }}"><i class="fa-solid fa-layer-group me-1"></i> Atividade com {{ $ativ->partes }} turnos (este é o {{ $ativ->parte }}º) · {{ $ativ->quando() }}</div>
+                                            @endif
                                             <div class="meta">
                                                 @if($ativ->responsavel)<span><i class="fa-solid fa-user-tie"></i>{{ $ativ->responsavel }}</span>@endif
                                                 @if($ativ->local)<span><i class="fa-solid fa-location-dot"></i>{{ $ativ->local }}</span>@endif

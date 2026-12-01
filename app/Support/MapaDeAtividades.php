@@ -8,6 +8,9 @@ use Illuminate\Support\Collection;
 /** Distribuição das atividades de um dia por local e horário (mapa da organização e tela pública da programação). */
 class MapaDeAtividades
 {
+    /** Cores das atividades de mais de um turno: [borda, fundo]. A mesma atividade tem a mesma cor em todos os dias. */
+    private const CORES = [['#7c3aed', '#f1e9ff'], ['#2563eb', '#e6efff'], ['#c2410c', '#ffeddf'], ['#be185d', '#ffe6f1'], ['#0f766e', '#ddf5f2'], ['#854d0e', '#fbefd0']];
+
     /**
      * Monta a linha do tempo do dia: uma linha por local (mais "Sem local definido"), com as atividades em faixas
      * (raias) para que atividades simultâneas no mesmo local apareçam empilhadas e marcadas como conflito.
@@ -17,13 +20,27 @@ class MapaDeAtividades
      */
     public static function ocorrencias(Collection $atividades): Collection
     {
-        return $atividades->flatMap(fn ($a) => empty($a->turnos) ? [$a] : $a->periodos()->map(function ($p) use ($a) {
-            $copia = clone $a;
-            $copia->data_inicio = $p[0];
-            $copia->data_fim = $p[1];
+        $varias = $atividades->filter(fn ($a) => $a->periodos()->count() > 1 && !empty($a->turnos))->sortBy('id')->pluck('id')->values()->flip();
 
-            return $copia;
-        })->all())->sortBy('data_inicio')->values();
+        return $atividades->flatMap(function ($a) use ($varias) {
+            if (empty($a->turnos)) {
+                return [$a];
+            }
+            $periodos = $a->periodos();
+
+            return $periodos->map(function ($p, $i) use ($a, $periodos, $varias) {
+                $copia = clone $a;
+                $copia->data_inicio = $p[0];
+                $copia->data_fim = $p[1];
+                if ($periodos->count() > 1) {
+                    $copia->setAttribute('parte', $i + 1);
+                    $copia->setAttribute('partes', $periodos->count());
+                    $copia->setAttribute('cor_turnos', self::CORES[$varias[$a->id] % count(self::CORES)]);
+                }
+
+                return $copia;
+            })->all();
+        })->sortBy('data_inicio')->values();
     }
 
     public static function doDia(Collection $locais, Collection $atividadesDoDia, bool $somenteUsados = false): array

@@ -111,3 +111,22 @@ it('voluntários consideram só os dias e turnos da atividade', function () {
     $cursoManhas->update(['data_inicio' => '2026-12-14 18:00', 'data_fim' => '2026-12-14 22:00']);
     expect($cursoManhas->fresh()->turnos())->toBeNull()->and($vol->faltaDisponibilidade($cursoManhas->fresh()))->toBe(['14/12 (noite)']);
 });
+
+it('avisa os participantes quando a atividade ocupa mais de um turno, com a mesma cor em todos', function () {
+    ($this->nova)(['titulo' => 'Curso longo', 'turnos' => ['2026-12-14' => ['manha', 'tarde'], '2026-12-15' => ['manha']]]);
+    ($this->nova)(['titulo' => 'Curta', 'local_id' => null, 'turnos' => ['2026-12-14' => ['noite']]]);
+
+    $cores = App\Support\MapaDeAtividades::ocorrencias(Atividade::orderBy('id')->get())->where('titulo', 'Curso longo');
+    expect($cores->pluck('parte')->all())->toBe([1, 2, 3])->and($cores->pluck('cor_turnos')->unique()->count())->toBe(1);
+
+    auth()->logout();
+    $this->get(route('evento.publico.programacao', [$this->evento->slug, 'dia' => '2026-12-14']))
+        ->assertSee('mais de um turno')->assertSee('Turno 1 de 3')->assertSee('Turno 2 de 3')->assertDontSee('Turno 1 de 1');
+    $this->get(route('evento.publico.programacao', [$this->evento->slug, 'dia' => '2026-12-15']))->assertSee('Turno 3 de 3');
+    $this->get(route('evento.publico.show', $this->evento->slug))->assertSee('Atividade com 3 turnos (este é o 2º)');
+
+    $aluno = mkUser('user', 'turnos@x.com');
+    $p = Participante::create(['user_id' => $aluno->id, 'nome_completo' => 'Aluno', 'cpf' => '111.444.777-35', 'email' => 'turnos@x.com', 'tipo_vinculo' => 'externo']);
+    App\Models\Inscricao::create(['evento_id' => $this->evento->id, 'participante_id' => $p->id, 'data_inscricao' => now()]);
+    $this->actingAs($aluno)->get(route('inscrito.dashboard'))->assertSee('Ocupa 3 turnos');
+});

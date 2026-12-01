@@ -24,11 +24,12 @@
             .pg-local { position: sticky; left: 0; z-index: 3; background: #f8fafc; border-right: 1px solid var(--line); padding: .6rem .75rem; font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
             .pg-local small { display: block; font-weight: 600; color: var(--muted); font-size: .75rem; }
             .pg-trilho { position: relative; background-image: linear-gradient(to right, var(--line) 1px, transparent 1px); background-size: var(--passo) 100%; }
-            .pg-item { position: absolute; height: 84px; overflow: hidden; border-radius: 10px; padding: .3rem .5rem; background: var(--brand-light); border: 1px solid var(--brand); border-left-width: 5px; line-height: 1.2; text-align: left; color: var(--ink); cursor: pointer; }
+            .pg-item { position: absolute; height: 102px; overflow: hidden; border-radius: 10px; padding: .3rem .5rem; background: var(--brand-light); border: 1px solid var(--brand); border-left-width: 5px; line-height: 1.2; text-align: left; color: var(--ink); cursor: pointer; }
             .pg-item b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .84rem; }
             .pg-item span { display: block; font-size: .72rem; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
             /* o display fica na classe: o x-show apaga o display escrito no próprio elemento */
             .pg-fundo { position: fixed; inset: 0; z-index: 2000; background: rgba(15,23,42,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
+            .pg-turnos { font-weight: 800; }
             .pg-agora { position: absolute; top: 0; bottom: 0; width: 2px; background: #dc2626; z-index: 2; pointer-events: none; }
             .pg-cartao { border: 1px solid var(--line); border-left: 5px solid var(--brand); border-radius: 12px; padding: .6rem .75rem; margin-top: .5rem; }
         </style>
@@ -58,6 +59,10 @@
                 </nav>
             @endif
 
+            @if($mapa && collect($mapa['linhas'])->flatMap(fn ($l) => $l['barras'])->contains(fn ($b) => $b['atividade']->partes > 1))
+                <div class="alert alert-light border small py-2"><i class="fa-solid fa-layer-group me-1"></i> Atividades com <strong>cor própria</strong> ocupam <strong>mais de um turno</strong>: a mesma cor aparece em todos os turnos e dias dela.</div>
+            @endif
+
             @if(!$mapa)
                 <p class="text-muted text-center py-5 mb-0">A programação será divulgada em breve.</p>
             @else
@@ -68,15 +73,16 @@
                         @foreach($mapa['linhas'] as $linha)
                             <div class="pg-linha">
                                 <div class="pg-local">{{ $linha['nome'] }}@if($linha['local']?->bloco)<small>{{ $linha['local']->bloco }}</small>@endif</div>
-                                <div class="pg-trilho" style="height: {{ $linha['raias'] * 90 + 6 }}px">
+                                <div class="pg-trilho" style="height: {{ $linha['raias'] * 108 + 6 }}px">
                                     <div class="pg-agora" x-show="agora !== null" x-cloak :style="`left: ${agora}%`"></div>
                                     @foreach($linha['barras'] as $b)
                                         @php $a = $b['atividade']; $horario = $a->data_inicio->format('H:i') . ' – ' . $a->data_fim->format('H:i'); @endphp
-                                        <button type="button" class="pg-item" style="left: {{ $b['esq'] }}%; width: calc({{ $b['larg'] }}% - 4px); top: {{ 4 + $b['raia'] * 90 }}px"
+                                        <button type="button" class="pg-item" style="left: {{ $b['esq'] }}%; width: calc({{ $b['larg'] }}% - 4px); top: {{ 4 + $b['raia'] * 108 }}px{{ $a->partes > 1 ? '; border-color: ' . $a->cor_turnos[0] . '; background: ' . $a->cor_turnos[1] : '' }}"
                                                 title="{{ $a->titulo }} · {{ $horario }}{{ $a->responsavel ? ' · ' . $a->responsavel : '' }}"
-                                                @click="abrir(@js(['titulo' => $a->titulo, 'tipo' => $a->tipoRotulo(), 'horario' => $horario, 'local' => $linha['nome'], 'responsavel' => $a->responsavel]))">
+                                                @click="abrir(@js(['titulo' => $a->titulo, 'tipo' => $a->tipoRotulo(), 'horario' => $horario, 'local' => $linha['nome'], 'responsavel' => $a->responsavel, 'turnos' => $a->partes > 1 ? 'Turno ' . $a->parte . ' de ' . $a->partes . ' · ' . $a->quando() : null]))">
                                             <b>{{ $a->titulo }}</b>
                                             <span>{{ $horario }} · {{ $a->tipoRotulo() }}</span>
+                                            @if($a->partes > 1)<span class="pg-turnos" style="color: {{ $a->cor_turnos[0] }}"><i class="fa-solid fa-layer-group"></i> Turno {{ $a->parte }} de {{ $a->partes }}</span>@endif
                                             @if($a->responsavel)<span>{{ $a->responsavel }}</span>@endif
                                         </button>
                                     @endforeach
@@ -92,10 +98,11 @@
                         <h2 class="h6 fw-bold mt-3 mb-0"><i class="fa-solid fa-location-dot me-1"></i> {{ $linha['nome'] }}</h2>
                         @foreach($linha['barras'] as $b)
                             @php $a = $b['atividade']; @endphp
-                            <div class="pg-cartao">
+                            <div class="pg-cartao" @if($a->partes > 1) style="border-color: {{ $a->cor_turnos[0] }}; background: {{ $a->cor_turnos[1] }}" @endif>
                                 <div class="small fw-bold">{{ $a->data_inicio->format('H:i') }} – {{ $a->data_fim->format('H:i') }} · {{ $a->tipoRotulo() }}</div>
                                 <div class="fw-bold">{{ $a->titulo }}</div>
                                 @if($a->responsavel)<div class="small text-muted">{{ $a->responsavel }}</div>@endif
+                                @if($a->partes > 1)<div class="small fw-bold" style="color: {{ $a->cor_turnos[0] }}"><i class="fa-solid fa-layer-group me-1"></i> Turno {{ $a->parte }} de {{ $a->partes }} · {{ $a->quando() }}</div>@endif
                             </div>
                         @endforeach
                     @endforeach
@@ -109,6 +116,7 @@
                     <h2 class="h5 fw-bold" x-text="item?.titulo"></h2>
                     <div><i class="fa-regular fa-clock me-1"></i> <span x-text="item?.horario"></span></div>
                     <div><i class="fa-solid fa-location-dot me-1"></i> <span x-text="item?.local"></span></div>
+                    <div class="alert alert-warning small py-2 mt-2 mb-0" x-show="item?.turnos"><strong>Atividade com mais de um turno.</strong> <span x-text="item?.turnos"></span></div>
                     <div x-show="item?.responsavel"><i class="fa-solid fa-user-tie me-1"></i> <span x-text="item?.responsavel"></span></div>
                     <button type="button" class="btn btn-dark fw-bold w-100 mt-3" @click="item = null">Fechar</button>
                 </div>
