@@ -83,6 +83,7 @@ class Atividade extends Model
         'data_fim', // <--- Essencial para corrigir o erro SQLSTATE[HY000]
         'token_frequencia',
         'qr_rotativo',
+        'frequencia_liberada_em',
         'turnos',
         'frequencia_encerrada_em',
         'frequencia_fecha_em',
@@ -96,6 +97,7 @@ class Atividade extends Model
         'gera_certificado' => 'boolean',
         'sessao_trabalhos' => 'boolean',
         'qr_rotativo' => 'boolean',
+        'frequencia_liberada_em' => 'datetime',
         'turnos' => 'array',
     ];
 

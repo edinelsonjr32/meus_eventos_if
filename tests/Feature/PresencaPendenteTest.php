@@ -11,7 +11,7 @@ beforeEach(function () {
     $this->travelTo(now()->startOfMinute());
     $this->dono = mkUser('admin');
     $this->evento = mkEvento($this->dono);
-    $this->atividade = Atividade::create(['evento_id' => $this->evento->id, 'titulo' => 'Oficina', 'tipo' => 'oficina', 'data_inicio' => now(), 'data_fim' => now()->addHours(2), 'carga_horaria' => 2, 'token_frequencia' => 'QR-PEN', 'qr_rotativo' => true]);
+    $this->atividade = Atividade::create(['evento_id' => $this->evento->id, 'titulo' => 'Oficina', 'tipo' => 'oficina', 'data_inicio' => now(), 'data_fim' => now()->addHours(2), 'carga_horaria' => 2, 'frequencia_liberada_em' => now(), 'token_frequencia' => 'QR-PEN', 'qr_rotativo' => true]);
     $this->gestor = mkUser('user', 'gestor@x.com');
     $this->gestor->forceFill(['email_verified_at' => now()])->save();
     mkPapel($this->gestor, $this->evento, 'gestor_frequencia');
@@ -96,7 +96,7 @@ it('o gestor de frequência remove uma presença; outras pessoas não', function
     $this->actingAs($this->aluno)->delete($rota)->assertForbidden();
     $this->actingAs($this->gestor)->get(route('gestao.frequencia.manual', $this->atividade))->assertSee($rota, false);
 
-    $outra = Atividade::create(['evento_id' => $this->evento->id, 'titulo' => 'Outra', 'tipo' => 'oficina', 'data_inicio' => now(), 'data_fim' => now()->addHour(), 'carga_horaria' => 1, 'token_frequencia' => 'QR-OUTRA']);
+    $outra = Atividade::create(['evento_id' => $this->evento->id, 'titulo' => 'Outra', 'tipo' => 'oficina', 'data_inicio' => now(), 'data_fim' => now()->addHour(), 'carga_horaria' => 1, 'frequencia_liberada_em' => now(), 'token_frequencia' => 'QR-OUTRA']);
     $this->delete(route('gestao.frequencia.remover', [$outra, $presenca]))->assertNotFound();
 
     $this->delete($rota)->assertSessionHas('success');

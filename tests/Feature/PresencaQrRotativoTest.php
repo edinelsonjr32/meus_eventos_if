@@ -10,7 +10,7 @@ beforeEach(function () {
     $this->travelTo(now()->startOfMinute());
     $this->dono = mkUser('admin');
     $this->evento = mkEvento($this->dono);
-    $this->atividade = Atividade::create(['evento_id' => $this->evento->id, 'titulo' => 'Oficina', 'tipo' => 'oficina', 'data_inicio' => now(), 'data_fim' => now()->addHours(2), 'carga_horaria' => 2, 'token_frequencia' => 'QR-ROT', 'qr_rotativo' => true]);
+    $this->atividade = Atividade::create(['evento_id' => $this->evento->id, 'titulo' => 'Oficina', 'tipo' => 'oficina', 'data_inicio' => now(), 'data_fim' => now()->addHours(2), 'carga_horaria' => 2, 'frequencia_liberada_em' => now(), 'token_frequencia' => 'QR-ROT', 'qr_rotativo' => true]);
     $this->aluno = mkUser('user', 'aluno@x.com');
     Participante::create(['user_id' => $this->aluno->id, 'nome_completo' => 'Aluno', 'cpf' => '111.444.777-35', 'email' => 'aluno@x.com', 'tipo_vinculo' => 'externo']);
     $this->servico = app(AcessosDeFrequencia::class);

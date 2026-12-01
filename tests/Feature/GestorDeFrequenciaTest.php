@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 beforeEach(function () {
     $this->admin = mkUser('admin');
     $this->evento = mkEvento($this->admin);
-    $this->atividade = Atividade::create(['evento_id' => $this->evento->id, 'titulo' => 'Palestra de Abertura', 'tipo' => 'palestra', 'data_inicio' => now(), 'data_fim' => now()->addHours(2), 'carga_horaria' => 2, 'vagas' => 50, 'token_frequencia' => 'QR-GF']);
+    $this->atividade = Atividade::create(['evento_id' => $this->evento->id, 'titulo' => 'Palestra de Abertura', 'tipo' => 'palestra', 'data_inicio' => now(), 'data_fim' => now()->addHours(2), 'carga_horaria' => 2, 'vagas' => 50, 'frequencia_liberada_em' => now(), 'token_frequencia' => 'QR-GF']);
     $this->gestor = mkUser('user', 'gestorfreq@x.com');
     $this->aluno = Participante::create(['nome_completo' => 'Joana Sem Celular', 'cpf' => '529.982.247-25', 'email' => 'joana@x.com', 'tipo_vinculo' => 'externo']);
 });
@@ -30,7 +30,7 @@ it('o administrador designa o gestor de frequência, que vê o QR Code das ativi
 
     // e não vale para outro evento
     $outro = mkEvento($this->admin);
-    $deOutro = Atividade::create(['evento_id' => $outro->id, 'titulo' => 'Outra', 'tipo' => 'palestra', 'data_inicio' => now(), 'data_fim' => now()->addHour(), 'carga_horaria' => 1, 'vagas' => 5, 'token_frequencia' => 'QR-OUTRO']);
+    $deOutro = Atividade::create(['evento_id' => $outro->id, 'titulo' => 'Outra', 'tipo' => 'palestra', 'data_inicio' => now(), 'data_fim' => now()->addHour(), 'carga_horaria' => 1, 'vagas' => 5, 'frequencia_liberada_em' => now(), 'token_frequencia' => 'QR-OUTRO']);
     $this->get(route('gestao.frequencia.qr', $deOutro))->assertForbidden();
     $this->post(route('gestao.frequencia.registrar', [$deOutro, $this->aluno]))->assertForbidden();
 });

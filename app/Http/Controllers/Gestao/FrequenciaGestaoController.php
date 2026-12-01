@@ -29,6 +29,14 @@ class FrequenciaGestaoController extends Controller
             ->with(['atividades' => fn ($q) => $q->withCount('frequencias')->orderBy('data_inicio')])
             ->orderByDesc('data_inicio')->get();
 
+        // Quem só controla a frequência vê apenas as atividades que o administrador já liberou
+        $eventos->each(function (Evento $evento) use ($request) {
+            if (!$request->user()->can('gerenciar', $evento)) {
+                $evento->setRelation('atividades', $evento->atividades->whereNotNull('frequencia_liberada_em')->values());
+                $evento->setAttribute('soLiberadas', true);
+            }
+        });
+
         return view('gestao.frequencia.index', compact('eventos'));
     }
 
@@ -223,5 +231,9 @@ class FrequenciaGestaoController extends Controller
     {
         abort_unless($atividade->evento, 404);
         $this->authorize('gerirFrequencia', $atividade->evento);
+        abort_unless(
+            $atividade->frequencia_liberada_em || request()->user()->can('gerenciar', $atividade->evento),
+            403, 'A frequência desta atividade ainda não foi liberada pelo administrador.'
+        );
     }
 }

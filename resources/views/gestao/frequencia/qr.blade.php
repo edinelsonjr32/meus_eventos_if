@@ -82,6 +82,7 @@
                     try {
                         const r = await fetch(this.url, { credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
                         if (r.status === 401 || r.status === 419) { this.semConexao = true; this.problema = 'Sua sessão expirou. Recarregue a página e entre novamente.'; return; }
+                        if (r.status === 403) { this.semConexao = true; this.problema = 'A frequência desta atividade não está liberada para você. Fale com o administrador.'; return; }
                         if (!r.ok) throw new Error(r.status);
                         const d = await r.json();
                         // a configuração da atividade mudou enquanto a tela estava aberta

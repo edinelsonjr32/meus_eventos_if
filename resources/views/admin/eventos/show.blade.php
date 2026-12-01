@@ -217,8 +217,16 @@
             <div class="glass-card p-0 overflow-hidden">
                 <div class="p-4 border-bottom bg-light d-flex justify-content-between align-items-center">
                     <h5 class="fw-bold m-0">Programação Oficial</h5>
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center justify-content-end gap-2">
                         @if($evento->atividades->isNotEmpty())
+                            <form method="POST" action="{{ route('admin.eventos.atividades.liberar-frequencia', $evento->id) }}" onsubmit="return confirm('Liberar a frequência de TODAS as atividades para o Gestor de Frequência?')">
+                                @csrf <input type="hidden" name="liberar" value="1">
+                                <button class="btn btn-sm btn-outline-success fw-bold"><i class="fa-solid fa-lock-open"></i> Liberar todas</button>
+                            </form>
+                            <form method="POST" action="{{ route('admin.eventos.atividades.liberar-frequencia', $evento->id) }}" onsubmit="return confirm('Recolher a frequência de todas as atividades?')">
+                                @csrf <input type="hidden" name="liberar" value="0">
+                                <button class="btn btn-sm btn-light border fw-bold"><i class="fa-solid fa-lock"></i> Recolher todas</button>
+                            </form>
                             <button type="button" class="btn btn-sm btn-outline-danger fw-bold" data-bs-toggle="modal" data-bs-target="#modalQrcodes"><i class="fa-solid fa-file-pdf"></i> PDF dos QR Codes</button>
                         @endif
                         <span class="badge bg-secondary">{{ $evento->atividades->count() }} Atividades</span>
@@ -267,6 +275,9 @@
                                         <span class="text-secondary small font-monospace">
                                             <i class="fa-regular fa-clock me-1"></i> {{ $atividade->carga_horaria }}h
                                         </span>
+                                        @if($atividade->frequencia_liberada_em)
+                                            <span class="badge rounded-pill bg-success" title="Aparece para o Gestor de Frequência"><i class="fa-solid fa-lock-open me-1"></i> Frequência liberada</span>
+                                        @endif
                                         @unless($atividade->frequenciaAberta())
                                             <span class="badge rounded-pill bg-secondary" title="O QR Code não registra mais presença"><i class="fa-solid fa-lock me-1"></i> Frequência encerrada</span>
                                         @endunless
@@ -299,6 +310,13 @@
                                 </div>
 
                                 <div class="d-flex gap-2 align-items-center">
+
+                                    <form method="POST" action="{{ route('admin.atividades.frequencia.liberar', $atividade->id) }}">
+                                        @csrf <input type="hidden" name="liberar" value="{{ $atividade->frequencia_liberada_em ? 0 : 1 }}">
+                                        <button class="btn btn-sm fw-bold {{ $atividade->frequencia_liberada_em ? 'btn-light border' : 'btn-outline-success' }}" title="{{ $atividade->frequencia_liberada_em ? 'Recolher do Gestor de Frequência' : 'Liberar para o Gestor de Frequência' }}">
+                                            <i class="fa-solid {{ $atividade->frequencia_liberada_em ? 'fa-lock' : 'fa-lock-open' }}"></i> <span class="d-none d-lg-inline">{{ $atividade->frequencia_liberada_em ? 'Recolher' : 'Liberar' }}</span>
+                                        </button>
+                                    </form>
 
                                     <a href="{{ route('admin.atividades.participantes', $atividade->id) }}" class="btn btn-outline-primary btn-sm fw-bold d-flex align-items-center gap-2" title="Gerenciar Presença">
                                         <i class="fa-solid fa-clipboard-user"></i> <span class="d-none d-lg-inline">Lista</span>

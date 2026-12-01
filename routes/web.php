@@ -365,6 +365,7 @@ Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.'
     // Só os métodos que existem; quem digitar o endereço de listagem/criação/detalhe volta ao painel do evento (antes dava erro 500)
     Route::resource('eventos.atividades', AtividadeController::class)->shallow()->only(['store', 'edit', 'update', 'destroy']);
     Route::get('eventos/{evento}/atividades', fn (\App\Models\Evento $evento) => redirect()->route('admin.eventos.show', $evento));
+    Route::post('eventos/{evento}/atividades/liberar-frequencia', [AtividadeController::class, 'liberarFrequencias'])->name('eventos.atividades.liberar-frequencia');
     Route::get('eventos/{evento}/atividades/create', fn (\App\Models\Evento $evento) => redirect()->route('admin.eventos.show', $evento));
     Route::get('atividades/{atividade}', fn (\App\Models\Atividade $atividade) => redirect()->route('admin.eventos.show', $atividade->evento_id));
 
@@ -381,6 +382,7 @@ Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.'
         // Exportar Excel/CSV
         Route::get('/exportar', [AtividadeController::class, 'exportar'])->name('exportar');
         // Encerrar/reabrir a frequência (QR Code)
+        Route::post('/frequencia/liberar', [AtividadeController::class, 'liberarFrequencia'])->name('frequencia.liberar');
         Route::post('/frequencia/fechar', [AtividadeController::class, 'fecharFrequencia'])->name('frequencia.fechar');
         Route::post('/frequencia/reabrir', [AtividadeController::class, 'reabrirFrequencia'])->name('frequencia.reabrir');
     });

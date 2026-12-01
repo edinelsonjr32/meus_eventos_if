@@ -13,6 +13,7 @@
                             <div class="fw-bold texto-quebra">{{ $a->titulo }}</div>
                             <small class="text-muted">{{ $a->data_inicio->format('H:i') }}@if($a->data_fim) às {{ $a->data_fim->format('H:i') }}@endif @if($a->local) · {{ $a->local }}@endif · {{ $a->frequencias_count }} presença(s)</small>
                             @unless($a->frequenciaAberta())<span class="badge text-bg-secondary ms-1">Frequência encerrada</span>@endunless
+                            @if(!$e->soLiberadas && !$a->frequencia_liberada_em)<span class="badge text-bg-light border ms-1" title="Ainda não aparece para o Gestor de Frequência">Não liberada</span>@endif
                         </div>
                         <div class="d-flex flex-wrap gap-2">
                             <a href="{{ route('gestao.frequencia.qr', $a) }}" class="btn btn-success fw-bold"><i class="fa-solid fa-qrcode me-1"></i> Exibir QR Code</a>
@@ -21,7 +22,7 @@
                     </div>
                 @endforeach
             @empty
-                <div class="glass-card bg-white text-muted small">Este evento ainda não tem atividades.</div>
+                <div class="glass-card bg-white text-muted small">{{ $e->soLiberadas ? 'Nenhuma atividade liberada ainda. O administrador libera a frequência de cada atividade.' : 'Este evento ainda não tem atividades.' }}</div>
             @endforelse
         @empty
             <div class="glass-card bg-white text-center text-muted py-5">

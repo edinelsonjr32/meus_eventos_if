@@ -236,6 +236,30 @@ class AtividadeController extends Controller
         return redirect()->route('admin.eventos.show', $atividade->evento_id)->with('success', 'Atividade atualizada.' . $aviso);
     }
 
+    /** Libera (ou recolhe) a atividade para o Gestor de Frequência. */
+    public function liberarFrequencia(Request $request, Atividade $atividade)
+    {
+        $this->authorize('gerenciar', $atividade->evento);
+
+        $liberar = $request->boolean('liberar');
+        $atividade->update(['frequencia_liberada_em' => $liberar ? ($atividade->frequencia_liberada_em ?? now()) : null]);
+
+        return back()->with('success', $liberar
+            ? "Frequência de \"{$atividade->titulo}\" liberada para o responsável pela frequência."
+            : "Frequência de \"{$atividade->titulo}\" recolhida: não aparece mais para o responsável pela frequência.");
+    }
+
+    public function liberarFrequencias(Request $request, Evento $evento)
+    {
+        $this->authorize('gerenciar', $evento);
+
+        $liberar = $request->boolean('liberar');
+        $total = $evento->atividades()->when($liberar, fn ($q) => $q->whereNull('frequencia_liberada_em'), fn ($q) => $q->whereNotNull('frequencia_liberada_em'))
+            ->update(['frequencia_liberada_em' => $liberar ? now() : null]);
+
+        return back()->with('success', $liberar ? "Frequência liberada em {$total} atividade(s)." : "Frequência recolhida em {$total} atividade(s).");
+    }
+
     /** Encerra a frequência: o QR Code deixa de registrar presença (o registro manual pela organização continua). */
     public function fecharFrequencia(Atividade $atividade)
     {
