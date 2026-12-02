@@ -428,7 +428,7 @@
                         <label class="small fw-bold text-secondary">{{ $cega ? 'PDF do trabalho completo, com os autores' : 'Envio de arquivo (Formato PDF)' }} {{ $modoGestao ? '(opcional: envie para cadastrar ou substituir o PDF)' : '*' }}</label>
                         @if($arquivoAtual)
                             <div class="alert alert-light border small py-2">
-                                Arquivo atual: <strong>{{ $arquivoAtual->nome_original }}</strong>
+                                Arquivo atual: <strong style="overflow-wrap:anywhere">{{ $arquivoAtual->nome_original }}</strong>
                                 ({{ number_format($arquivoAtual->tamanho / 1048576, 2, ',', '.') }} MB, versão {{ $arquivoAtual->versao }}) —
                                 <a href="{{ route('trabalhos.arquivo', $trabalho) }}" target="_blank">abrir</a>.
                                 Envie um novo arquivo somente se quiser substituí-lo.
@@ -448,7 +448,7 @@
                     <div class="mb-3 p-3 rounded-3 border" style="background:#f8fafc;">
                         <label class="small fw-bold text-secondary"><i class="fa-solid fa-user-secret me-1"></i> PDF sem identificação dos autores (avaliação cega) {{ $exigeAnonimo ? '*' : ($modoGestao ? '(opcional)' : '(opcional agora)') }}</label>
                         @if($anonimoVigente)
-                            <div class="alert alert-light border small py-2">Versão atual: <strong>{{ $anonimoVigente->nome_original }}</strong> (versão {{ $anonimoVigente->versao }}). Envie outro arquivo somente para substituí-la.</div>
+                            <div class="alert alert-light border small py-2">Versão atual: <strong style="overflow-wrap:anywhere">{{ $anonimoVigente->nome_original }}</strong> (versão {{ $anonimoVigente->versao }}). Envie outro arquivo somente para substituí-la.</div>
                         @elseif($editando && $arquivoAtual)
                             <div class="alert alert-warning small py-2">Ainda não há versão sem identificação: o avaliador abrirá o PDF principal. @unless($modoGestao) Se este PDF tiver os autores, envie a versão sem identificação abaixo. @endunless</div>
                         @endif

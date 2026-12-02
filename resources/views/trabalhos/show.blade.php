@@ -224,7 +224,7 @@
                     <div class="glass-card bg-white mb-4">
                         <h6 class="fw-bold text-success mb-3">Arquivo</h6>
                         @if($trabalho->arquivoAtual)
-                            <p class="small mb-2"><i class="fa-solid fa-file-pdf text-danger me-1"></i>
+                            <p class="small mb-2" style="overflow-wrap:anywhere"><i class="fa-solid fa-file-pdf text-danger me-1"></i>
                                 {{ $trabalho->arquivoAtual->nome_original }}<br>
                                 <span class="text-muted">v{{ $trabalho->arquivoAtual->versao }} · {{ number_format($trabalho->arquivoAtual->tamanho / 1048576, 2, ',', '.') }} MB</span>
                             </p>
@@ -240,7 +240,7 @@
                             <hr>
                             <div class="small fw-bold mb-1"><i class="fa-solid fa-user-secret me-1"></i> Versão para avaliação cega</div>
                             @if($anonimo)
-                                <p class="small text-muted mb-2">{{ $anonimo->nome_original }} · v{{ $anonimo->versao }} (é a que o avaliador abre)</p>
+                                <p class="small text-muted mb-2" style="overflow-wrap:anywhere">{{ $anonimo->nome_original }} · v{{ $anonimo->versao }} (é a que o avaliador abre)</p>
                                 @if($gestao)<a href="{{ route('gestao.trabalhos.arquivo-anonimo.baixar', $trabalho) }}" target="_blank" class="btn btn-sm btn-outline-secondary w-100 mb-2"><i class="fa-solid fa-eye me-1"></i> Abrir PDF sem identificação</a>@endif
                             @else
                                 <div class="alert alert-warning small py-2 mb-2">Sem versão sem identificação: o avaliador abre o PDF principal. @if($gestao) Envie a versão cega abaixo. @else A gestão pode solicitar o envio. @endif</div>
