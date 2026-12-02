@@ -33,6 +33,10 @@
 
             <div class="row g-4">
                 <div class="col-lg-8">
+                    @unless($gestao)
+                        @include('trabalhos._resultado')
+                    @endunless
+
                     <div class="glass-card bg-white mb-4">
                         <h6 class="fw-bold text-success mb-3">Dados do trabalho</h6>
                         <dl class="row small mb-0">
@@ -129,37 +133,6 @@
                                     </div>
                                     <button class="btn btn-primary-custom fw-bold" data-confirmar="Enviar esta versão como a versão final do trabalho?"><i class="fa-solid fa-paper-plane"></i> Enviar versão final</button>
                                 </form>
-                            </div>
-                        @endif
-                        @if($trabalho->temDecisao())
-                            @php
-                                $cfg = $trabalho->evento->trabalhoConfig;
-                                $pareceres = $trabalho->avaliacoes->where('status', 'concluida')->values();
-                                $rotuloDecisao = ['aprovado' => ['Aprovado', 'success'], 'aprovado_com_ressalvas' => ['Aprovado com ressalvas', 'warning'], 'reprovado' => ['Não aprovado', 'danger']][$trabalho->decisao] ?? null;
-                            @endphp
-                            <div class="glass-card bg-white mb-4">
-                                <h6 class="fw-bold text-success mb-3">Resultado da avaliação</h6>
-                                @if($rotuloDecisao)
-                                    <x-badge tipo="trabalho" :valor="$trabalho->decisao" :rotulo="$rotuloDecisao[0]" class="mb-2" />
-                                @endif
-                                @if(($cfg->autor_ve_notas ?? true) && $trabalho->nota_final !== null)
-                                    <div class="small mb-2">Nota final: <strong>{{ number_format($trabalho->nota_final, 2, ',', '.') }}</strong></div>
-                                @endif
-                                @if($trabalho->versao_final_pendente)
-                                    <div class="alert alert-warning small py-2"><i class="fa-solid fa-file-pen me-1"></i> <strong>Trabalho final pendente.</strong> Seu trabalho segue o fluxo normalmente; envie a versão final corrigida (PDF) abaixo{!! $trabalho->prazo_correcao ? ' até <strong>' . e($trabalho->prazo_correcao->format('d/m/Y')) . '</strong>' : '' !!}.</div>
-                                @elseif($trabalho->versao_final_enviada_em)
-                                    <div class="alert alert-success small py-2"><i class="fa-solid fa-circle-check me-1"></i> Versão final enviada em {{ $trabalho->versao_final_enviada_em->format('d/m/Y H:i') }}.</div>
-                                @endif
-                                @if($trabalho->decisao_justificativa)
-                                    <div class="small fw-bold">Mensagem da gestão</div>
-                                    <p class="small texto-quebra">{{ $trabalho->decisao_justificativa }}</p>
-                                @endif
-                                @if(($cfg->autor_ve_pareceres ?? true) && $pareceres->filter(fn ($p) => filled($p->parecer))->isNotEmpty())
-                                    @foreach($pareceres->filter(fn ($p) => filled($p->parecer)) as $i => $p)
-                                        <div class="small fw-bold mt-2">Parecer {{ $i + 1 }}</div>
-                                        <p class="small mb-1 texto-quebra">{{ $p->parecer }}</p>
-                                    @endforeach
-                                @endif
                             </div>
                         @endif
                     @endunless
