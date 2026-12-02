@@ -69,6 +69,24 @@
                         @endif
                     </div>
 
+                    @unless($gestao)
+                        @php $registros = $trabalho->registrosParaAutor(); @endphp
+                        <div class="glass-card bg-white mb-4" id="decisoes">
+                            <h6 class="fw-bold text-success mb-3"><i class="fa-solid fa-comments me-1"></i> Decisões e descrições</h6>
+                            @forelse($registros as $r)
+                                <div class="border rounded-3 p-3 mb-2">
+                                    <div class="d-flex flex-wrap justify-content-between gap-2 mb-1">
+                                        <span><span class="badge {{ $r->quem === 'Autor' ? 'text-bg-primary' : ($r->quem === 'Sistema' ? 'text-bg-secondary' : 'text-bg-success') }}">{{ $r->quem }}</span> <strong class="ms-1">{{ $r->titulo }}</strong></span>
+                                        <span class="small text-muted">{{ $r->quando->format('d/m/Y H:i') }}</span>
+                                    </div>
+                                    @if($r->descricao)<div class="small texto-quebra" style="white-space: pre-line;">{{ $r->descricao }}</div>@else<div class="small text-muted">Sem descrição.</div>@endif
+                                </div>
+                            @empty
+                                <p class="small text-muted mb-0">Ainda não há decisões. Elas aparecem aqui conforme o trabalho avança.</p>
+                            @endforelse
+                        </div>
+                    @endunless
+
                     <div class="glass-card bg-white p-0 overflow-hidden">
                         <div class="p-3 border-bottom bg-light fw-bold">Autores</div>
                         <div class="table-responsive">
@@ -282,10 +300,11 @@
                         @endunless
                     </div>
 
+                    {{-- O autor vê o histórico no quadro "Decisões e descrições"; aqui fica o registro completo da gestão --}}
+                    @if($gestao)
                     <div class="glass-card bg-white">
                         <h6 class="fw-bold text-success mb-3">Histórico</h6>
-                        {{-- Para o autor: só mudanças de status (registros internos, como atribuição de avaliador, não aparecem) e sem nomes --}}
-                        @forelse($trabalho->historico->filter(fn ($h) => $gestao || $h->de !== $h->para) as $h)
+                        @forelse($trabalho->historico as $h)
                             <div class="small mb-2 pb-2 border-bottom">
                                 <strong>{{ \App\Models\Trabalho::STATUS[$h->para] ?? $h->para }}</strong>
                                 <div class="text-muted">{{ $h->created_at->format('d/m/Y H:i') }}{{ $gestao && $h->usuario ? ' · ' . $h->usuario->name : '' }}</div>
@@ -295,6 +314,7 @@
                             <p class="small text-muted m-0">Sem registros.</p>
                         @endforelse
                     </div>
+                    @endif
                 </div>
             </div>
         </div>

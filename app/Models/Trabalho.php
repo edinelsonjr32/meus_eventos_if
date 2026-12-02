@@ -345,6 +345,35 @@ class Trabalho extends Model
     }
 
     /** O autor já pode ver o resultado? (somente após a decisão da gestão) */
+    /**
+     * O que o autor pode ler sobre o andamento: mudanças de situação, registros feitos pelos próprios autores e a
+     * prorrogação de prazo. Registros internos (atribuição de avaliador etc.) ficam de fora e nenhum nome de
+     * avaliador ou gestor é mostrado, para preservar a avaliação cega.
+     *
+     * @return \Illuminate\Support\Collection<int, object{quem: string, titulo: string, descricao: ?string, quando: \Illuminate\Support\Carbon}>
+     */
+    public function registrosParaAutor(): \Illuminate\Support\Collection
+    {
+        $this->loadMissing(['historico.usuario.participante', 'autores']);
+
+        return $this->historico->map(function (TrabalhoHistorico $h) {
+            $doAutor = $h->usuario && $this->ehAutor($h->usuario);
+            $mudou = $h->de !== $h->para;
+            $prazo = str_starts_with((string) $h->justificativa, 'Prazo da versão final prorrogado');
+            if (!$mudou && !$doAutor && !$prazo) {
+                return null;
+            }
+
+            return (object) [
+                'quem' => $doAutor ? 'Autor' : ($h->usuario_id ? 'Gestão do trabalho' : 'Sistema'),
+                'titulo' => $mudou ? (self::STATUS[$h->para] ?? $h->para) : ($prazo ? 'Prazo prorrogado' : 'Registro do autor'),
+                // o motivo do desempate guarda o nome do avaliador para a gestão: o autor não pode vê-lo
+                'descricao' => filled($h->justificativa) ? preg_replace('/(desempate)\s*\(.*\)\s*$/u', '$1', $h->justificativa) : null,
+                'quando' => $h->created_at,
+            ];
+        })->filter()->sortByDesc('quando')->values();
+    }
+
     public function temDecisao(): bool
     {
         return $this->decisao !== null && in_array($this->status, ['aprovado', 'reprovado', 'aguardando_correcao', 'resubmetido'], true);
