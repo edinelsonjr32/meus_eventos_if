@@ -20,6 +20,19 @@ it('antes da decisão não mostra pareceres', function () {
     ($this->ver)()->assertOk()->assertSee('A comissão ainda não registrou a decisão final')->assertDontSee('Ótimo recorte do tema.');
 });
 
+it('mostra também os comentários que o avaliador escreveu em cada critério', function () {
+    $criterio = $this->evento->criterios()->where('ativo', true)->first();
+    $av = TrabalhoAvaliacao::where('trabalho_id', $this->t->id)->first();
+    $av->update(['parecer' => null]);
+    $av->notas()->create(['criterio_id' => $criterio->id, 'nota' => 6, 'comentario' => 'Reescreva a introdução.']);
+
+    ($this->ver)()->assertDontSee('Reescreva a introdução.');   // antes da decisão, nada
+
+    ($this->decidir)('aprovado_com_ressalvas', 'aprovado', 'Ajustes pedidos.');
+    ($this->ver)()->assertSeeInOrder(['Avaliador 1', 'Comentários por critério', $criterio->nome, 'Reescreva a introdução.', 'Avaliador 2', 'Faltam resultados.'])
+        ->assertDontSee('Segredo da comissão');
+});
+
 it('depois da decisão mostra a situação, o parecer de cada avaliador sem nomes e o parecer da comissão', function () {
     ($this->decidir)('aprovado_com_ressalvas', 'aprovado', 'A comissão pede ajustes na metodologia.');
 

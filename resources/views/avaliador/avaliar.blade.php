@@ -77,14 +77,14 @@
                                             <span class="input-group-text">/ {{ $fmt($c->nota_max) }}</span>
                                         </div>
                                     </div>
-                                    <textarea name="comentarios[{{ $c->id }}]" rows="1" class="form-control form-control-sm mt-2" placeholder="Comentário (opcional)" @disabled(!$editavel && !$alteravel)>{{ old("comentarios.{$c->id}", $notas->get($c->id)?->comentario) }}</textarea>
+                                    <textarea name="comentarios[{{ $c->id }}]" rows="1" class="form-control form-control-sm mt-2" placeholder="Comentário ao autor (opcional): aparece para ele após a decisão" @disabled(!$editavel && !$alteravel)>{{ old("comentarios.{$c->id}", $notas->get($c->id)?->comentario) }}</textarea>
                                 </div>
                             @endforeach
                         </div>
 
                         <div class="glass-card bg-white mb-4">
                             <h6 class="fw-bold text-success mb-3">Parecer</h6>
-                            <label class="small fw-bold text-secondary">Parecer ao autor (opcional)</label>
+                            <label class="small fw-bold text-secondary">Parecer ao autor (opcional): aparece para ele após a decisão</label>
                             <textarea name="parecer" rows="6" class="form-control mb-3" @disabled(!$editavel && !$alteravel)>{{ old('parecer', $avaliacao->parecer) }}</textarea>
 
                             <label class="small fw-bold text-secondary">Comentário confidencial à gestão (opcional)</label>

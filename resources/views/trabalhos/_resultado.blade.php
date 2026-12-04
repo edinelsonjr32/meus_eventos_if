@@ -46,10 +46,25 @@
                             @if($verNotas && $av->nota_final !== null)<span class="small">Nota {{ number_format($av->nota_final, 2, ',', '.') }}</span>@endif
                         </span>
                     </div>
+                    {{-- Texto do avaliador: parecer geral e o comentário escrito em cada critério --}}
+                    @php
+                        $porCriterio = $av->notas->filter(fn ($n) => filled($n->comentario))->sortBy(fn ($n) => $n->criterio?->ordem ?? $n->criterio_id)->values();
+                    @endphp
                     @if(filled($av->parecer))
+                        <div class="small fw-bold text-muted mt-2">Parecer</div>
                         <div class="small" style="white-space: pre-line; overflow-wrap: anywhere;">{{ $av->parecer }}</div>
-                    @else
-                        <div class="small text-muted">Sem parecer escrito.</div>
+                    @endif
+                    @if($porCriterio->isNotEmpty())
+                        <div class="small fw-bold text-muted mt-2">Comentários por critério</div>
+                        @foreach($porCriterio as $n)
+                            <div class="small border-start border-3 ps-2 mt-1" style="overflow-wrap: anywhere;">
+                                <strong>{{ $n->criterio?->nome ?? 'Critério' }}</strong>@if($verNotas && $n->nota !== null) <span class="text-muted">· nota {{ rtrim(rtrim(number_format($n->nota, 2, ',', ''), '0'), ',') }}</span>@endif
+                                <div style="white-space: pre-line;">{{ $n->comentario }}</div>
+                            </div>
+                        @endforeach
+                    @endif
+                    @if(blank($av->parecer) && $porCriterio->isEmpty())
+                        <div class="small text-muted">Este avaliador não escreveu texto.</div>
                     @endif
                 </div>
             @empty
