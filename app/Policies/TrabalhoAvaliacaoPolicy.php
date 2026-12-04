@@ -13,6 +13,15 @@ class TrabalhoAvaliacaoPolicy
         return $avaliacao->avaliador_id === $user->id;
     }
 
+    /** Alterar uma avaliação já concluída: própria, rodada vigente e ainda sem decisão final. */
+    public function editar(User $user, TrabalhoAvaliacao $avaliacao): bool
+    {
+        return $avaliacao->avaliador_id === $user->id
+            && $avaliacao->status === 'concluida'
+            && in_array($avaliacao->trabalho->status, ['em_avaliacao', 'avaliado'], true)
+            && $avaliacao->rodada === $avaliacao->trabalho->rodadaAtual();
+    }
+
     /** Preencher: própria avaliação, ainda aberta, trabalho em avaliação e rodada vigente. */
     public function avaliar(User $user, TrabalhoAvaliacao $avaliacao): bool
     {

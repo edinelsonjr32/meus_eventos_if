@@ -157,10 +157,13 @@ it('calcula a nota ponderada (pesos 1 e 2: 10 e 5 → 6,67) e conclui', function
     expect($this->trabalho->fresh()->status)->toBe('em_avaliacao'); // falta o segundo avaliador
 });
 
-it('não permite editar depois de concluída nem quando o trabalho saiu da avaliação', function () {
+it('depois de concluída não volta a rascunho; com decisão registrada não se altera mais', function () {
     concluirAvaliacao($this->a1);
     $this->actingAs($this->av1)->post(route('avaliador.avaliacoes.salvar', $this->a1), ['parecer' => 'mudei'])->assertForbidden();
-    $this->actingAs($this->av1)->get(route('avaliador.avaliacoes.show', $this->a1))->assertOk()->assertSee('não pode mais ser editada');
+    $this->actingAs($this->av1)->get(route('avaliador.avaliacoes.show', $this->a1))->assertOk()->assertSee('Salvar alterações');
+
+    Trabalho::whereKey($this->trabalho->id)->update(['status' => 'aprovado', 'decisao' => 'aprovado']);
+    $this->actingAs($this->av1)->get(route('avaliador.avaliacoes.show', $this->a1))->assertSee('não pode mais ser editada')->assertDontSee('Salvar alterações');
 
     Trabalho::whereKey($this->trabalho->id)->update(['status' => 'avaliado']);
     $this->actingAs($this->av2)->post(route('avaliador.avaliacoes.salvar', $this->a2), ['parecer' => 'tarde demais'])->assertForbidden();

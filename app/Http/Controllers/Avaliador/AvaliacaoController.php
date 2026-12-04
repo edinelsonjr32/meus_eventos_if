@@ -65,6 +65,7 @@ class AvaliacaoController extends Controller
             'autores' => $autores,
             'cega' => $cega,
             'editavel' => $request->user()?->can('avaliar', $avaliacao) ?? false,
+            'alteravel' => $request->user()?->can('editar', $avaliacao) ?? false,
         ]);
     }
 
@@ -92,6 +93,19 @@ class AvaliacaoController extends Controller
         }
 
         return redirect()->route('avaliador.avaliacoes.index')->with('success', 'Avaliação concluída. Obrigado!');
+    }
+
+    public function atualizar(SalvarAvaliacaoRequest $request, TrabalhoAvaliacao $avaliacao)
+    {
+        $this->authorize('editar', $avaliacao);
+
+        try {
+            $this->servico->editarConcluida($avaliacao, $request->user(), $request->validated());
+        } catch (\DomainException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Avaliação alterada. A média do trabalho foi recalculada.');
     }
 
     public function recusar(Request $request, TrabalhoAvaliacao $avaliacao)

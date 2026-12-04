@@ -173,6 +173,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/{avaliacao}/arquivo', [$c, 'arquivo'])->name('arquivo');
         Route::post('/{avaliacao}/salvar', [$c, 'salvar'])->name('salvar');
         Route::post('/{avaliacao}/concluir', [$c, 'concluir'])->name('concluir');
+        Route::post('/{avaliacao}/atualizar', [$c, 'atualizar'])->name('atualizar');
         Route::post('/{avaliacao}/recusar', [$c, 'recusar'])->name('recusar');
     });
 

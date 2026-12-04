@@ -134,6 +134,59 @@ class AvaliacaoService
         return $avaliacao->fresh();
     }
 
+    /**
+     * Altera uma avaliação já concluída, enquanto a comissão não decidiu. Ela continua concluída e a média é recalculada.
+     *
+     * @throws \DomainException
+     */
+    public function editarConcluida(TrabalhoAvaliacao $avaliacao, User $avaliador, array $dados): TrabalhoAvaliacao
+    {
+        DB::transaction(function () use ($avaliacao, $avaliador, $dados) {
+            // trava o trabalho: a decisão da gestão não pode acontecer no meio da alteração
+            $trabalho = \App\Models\Trabalho::whereKey($avaliacao->trabalho_id)->lockForUpdate()->first();
+            if ($avaliacao->status !== 'concluida' || !in_array($trabalho->status, ['em_avaliacao', 'avaliado'], true) || $avaliacao->rodada !== $trabalho->rodadaAtual()) {
+                throw new \DomainException('Esta avaliação não pode mais ser alterada: o trabalho já recebeu decisão ou entrou em outra rodada.');
+            }
+
+            $criterios = $this->criteriosAtivos($trabalho->evento);
+            foreach ($dados['notas'] ?? [] as $criterioId => $nota) {
+                $criterio = $criterios->firstWhere('id', (int) $criterioId);
+                if (!$criterio || $nota === null || $nota === '') {
+                    continue;
+                }
+                if ($nota < 0 || $nota > $criterio->nota_max) {
+                    throw new \DomainException("A nota de \"{$criterio->nome}\" está fora do intervalo permitido.");
+                }
+                $avaliacao->notas()->updateOrCreate(['criterio_id' => $criterio->id], ['nota' => $nota, 'comentario' => $dados['comentarios'][$criterioId] ?? null]);
+            }
+
+            $notas = $avaliacao->notas()->pluck('nota', 'criterio_id');
+            if ($criterios->contains(fn ($c) => !$notas->has($c->id))) {
+                throw new \DomainException('Atribua nota a todos os critérios.');
+            }
+            $recomendacao = $dados['recomendacao'] ?? null;
+            if (!array_key_exists((string) $recomendacao, TrabalhoAvaliacao::RECOMENDACOES)) {
+                throw new \DomainException('Selecione a recomendação final.');
+            }
+
+            // campo enviado em branco apaga o texto anterior
+            $avaliacao->fill(collect($dados)->only(['parecer', 'parecer_confidencial'])->all() + [
+                'recomendacao' => $recomendacao,
+                'nota_final' => $this->calcularNota($notas, $criterios),
+            ])->save();
+
+            $this->workflow->registrar($trabalho, $avaliador, $trabalho->status, $trabalho->status, 'Avaliação alterada pelo avaliador');
+            $this->atualizarTrabalho($trabalho);
+        });
+
+        $trabalho = $avaliacao->trabalho->fresh();
+        if ($trabalho->status === 'avaliado') {
+            \App\Services\Notificacoes::gestaoDoTrabalho($trabalho, 'escrita', 'Uma avaliação foi alterada', 'Um avaliador alterou a avaliação já concluída. Confira antes de registrar a decisão.', 'alerta');
+        }
+
+        return $avaliacao->fresh();
+    }
+
     public function recusar(TrabalhoAvaliacao $avaliacao, User $avaliador, string $motivo): void
     {
         $this->garantirEditavel($avaliacao);

@@ -24,7 +24,9 @@
             @if($cega)
                 <div class="alert alert-info small"><i class="fa-solid fa-user-secret me-1"></i> Avaliação cega: a identificação dos autores não é exibida.</div>
             @endif
-            @if(!$editavel)
+            @if($alteravel)
+                <div class="alert alert-warning small"><i class="fa-solid fa-pen me-1"></i> Avaliação <strong>concluída</strong>. Você pode alterá-la até a comissão registrar a decisão final; depois de mudar, toque em <strong>Salvar alterações</strong>.</div>
+            @elseif(!$editavel)
                 <div class="alert alert-secondary small">Esta avaliação está <strong>{{ strtolower($avaliacao->statusRotulo()) }}</strong> e não pode mais ser editada.</div>
             @endif
 
@@ -71,11 +73,11 @@
                                             @if($c->descricao) <div class="small text-muted">{{ $c->descricao }}</div> @endif
                                         </div>
                                         <div style="min-width: 110px;" class="input-group input-group-sm">
-                                            <input type="text" inputmode="decimal" name="notas[{{ $c->id }}]" x-model="notas[{{ $c->id }}]" class="form-control text-end" placeholder="0" data-mascara="nota" data-max="{{ $c->nota_max }}" data-nome="{{ $c->nome }}" @disabled(!$editavel)>
+                                            <input type="text" inputmode="decimal" name="notas[{{ $c->id }}]" x-model="notas[{{ $c->id }}]" class="form-control text-end" placeholder="0" data-mascara="nota" data-max="{{ $c->nota_max }}" data-nome="{{ $c->nome }}" @disabled(!$editavel && !$alteravel)>
                                             <span class="input-group-text">/ {{ $fmt($c->nota_max) }}</span>
                                         </div>
                                     </div>
-                                    <textarea name="comentarios[{{ $c->id }}]" rows="1" class="form-control form-control-sm mt-2" placeholder="Comentário (opcional)" @disabled(!$editavel)>{{ old("comentarios.{$c->id}", $notas->get($c->id)?->comentario) }}</textarea>
+                                    <textarea name="comentarios[{{ $c->id }}]" rows="1" class="form-control form-control-sm mt-2" placeholder="Comentário (opcional)" @disabled(!$editavel && !$alteravel)>{{ old("comentarios.{$c->id}", $notas->get($c->id)?->comentario) }}</textarea>
                                 </div>
                             @endforeach
                         </div>
@@ -83,13 +85,13 @@
                         <div class="glass-card bg-white mb-4">
                             <h6 class="fw-bold text-success mb-3">Parecer</h6>
                             <label class="small fw-bold text-secondary">Parecer ao autor (opcional)</label>
-                            <textarea name="parecer" rows="6" class="form-control mb-3" @disabled(!$editavel)>{{ old('parecer', $avaliacao->parecer) }}</textarea>
+                            <textarea name="parecer" rows="6" class="form-control mb-3" @disabled(!$editavel && !$alteravel)>{{ old('parecer', $avaliacao->parecer) }}</textarea>
 
                             <label class="small fw-bold text-secondary">Comentário confidencial à gestão (opcional)</label>
-                            <textarea name="parecer_confidencial" rows="3" class="form-control mb-3" @disabled(!$editavel)>{{ old('parecer_confidencial', $avaliacao->status === 'recusada' ? '' : $avaliacao->parecer_confidencial) }}</textarea>
+                            <textarea name="parecer_confidencial" rows="3" class="form-control mb-3" @disabled(!$editavel && !$alteravel)>{{ old('parecer_confidencial', $avaliacao->status === 'recusada' ? '' : $avaliacao->parecer_confidencial) }}</textarea>
 
                             <label class="small fw-bold text-secondary">Recomendação *</label>
-                            <select name="recomendacao" class="form-select" @disabled(!$editavel)>
+                            <select name="recomendacao" class="form-select" @disabled(!$editavel && !$alteravel)>
                                 <option value="">Selecione...</option>
                                 @foreach(\App\Models\TrabalhoAvaliacao::RECOMENDACOES as $v => $r)
                                     <option value="{{ $v }}" @selected(old('recomendacao', $avaliacao->recomendacao) === $v)>{{ $r }}</option>
@@ -97,13 +99,22 @@
                             </select>
                         </div>
 
+                        @if($alteravel)
+                            <div class="d-flex justify-content-end mb-3">
+                                <button type="submit" formaction="{{ route('avaliador.avaliacoes.atualizar', $avaliacao) }}" class="btn btn-primary-custom fw-bold"
+                                        onclick="return confirm('Salvar as alterações da avaliação?')">
+                                    <i class="fa-solid fa-floppy-disk me-1"></i> Salvar alterações
+                                </button>
+                            </div>
+                        @endif
+
                         @if($editavel)
                             <div class="d-flex flex-wrap gap-2 justify-content-end mb-3">
                                 <button type="submit" formaction="{{ route('avaliador.avaliacoes.salvar', $avaliacao) }}" class="btn btn-outline-secondary fw-bold">
                                     <i class="fa-regular fa-floppy-disk me-1"></i> Salvar rascunho
                                 </button>
                                 <button type="submit" formaction="{{ route('avaliador.avaliacoes.concluir', $avaliacao) }}" class="btn btn-primary-custom fw-bold"
-                                        onclick="return confirm('Concluir a avaliação? Depois disso não será possível editar.')">
+                                        onclick="return confirm('Concluir a avaliação? Você ainda poderá alterá-la até a decisão final da comissão.')">
                                     <i class="fa-solid fa-check me-1"></i> Concluir avaliação
                                 </button>
                             </div>
