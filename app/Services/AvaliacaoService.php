@@ -265,7 +265,6 @@ class AvaliacaoService
                 $this->workflow->registrar($trabalho, null, 'em_avaliacao', 'avaliado', 'Todas as avaliações foram concluídas');
                 $trabalho->status = 'avaliado';
                 $trabalho->save();
-                \App\Services\Notificacoes::gestaoDoTrabalho($trabalho, 'escrita', 'Avaliações concluídas: aguardando decisão', 'Todas as avaliações deste trabalho foram concluídas. Registre a decisão.');
                 \App\Services\Notificacoes::trabalho($trabalho, 'Avaliação do seu trabalho concluída', 'Todas as avaliações foram concluídas. A gestão fará a análise final e você receberá a decisão por e-mail.', 'info');
             }
         }

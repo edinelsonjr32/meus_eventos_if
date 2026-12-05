@@ -405,7 +405,15 @@
                 $ehRecepcao = !$ehAdmin && \Illuminate\Support\Facades\DB::table('evento_user')->where('user_id', Auth::id())->where('role', 'recepcao')->exists();
                 $ehGestorFreq = \Illuminate\Support\Facades\DB::table('evento_user')->where('user_id', Auth::id())->where('role', 'gestor_frequencia')->exists();
                 $ehGestorTrab = !$ehAdmin && \App\Models\Evento::gestaoTrabalhosPor(Auth::user())->exists();
+                $naoLidas = Auth::user()->unreadNotifications()->count();
             @endphp
+
+            <a href="{{ route('notificacoes.index') }}" class="nav-link {{ request()->routeIs('notificacoes.*') ? 'active' : '' }}">
+                <i class="fa-solid fa-bell nav-ico"></i> Notificações
+                @if($naoLidas > 0)
+                    <span class="badge rounded-pill bg-danger ms-auto" aria-label="{{ $naoLidas }} não lidas">{{ $naoLidas > 99 ? '99+' : $naoLidas }}</span>
+                @endif
+            </a>
 
             {{-- ===== Área do participante ===== --}}
             <div class="nav-secao">Área do participante</div>

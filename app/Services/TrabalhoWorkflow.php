@@ -6,6 +6,7 @@ use App\Http\Requests\SalvarTrabalhoRequest;
 use App\Mail\AvaliadorAtribuidoMail;
 use App\Mail\TrabalhoReenviadoMail;
 use App\Mail\TrabalhoStatusMail;
+use App\Notifications\StatusDoTrabalhoAlterado;
 use App\Services\Notificacoes;
 use App\Mail\TrabalhoSubmetidoMail;
 use App\Models\Evento;
@@ -18,6 +19,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -89,7 +91,6 @@ class TrabalhoWorkflow
     /** Valida completude e conclui o envio: gera protocolo, muda status e avisa os autores. */
     public function submeter(Trabalho $trabalho, User $user): Trabalho
     {
-        $deStatus = $trabalho->status;   // status antes do envio (para saber se é um reenvio)
         $reenvio = $trabalho->status === Trabalho::AGUARDANDO_CORRECAO;
 
         DB::transaction(function () use ($trabalho, $user, $reenvio) {
@@ -108,13 +109,6 @@ class TrabalhoWorkflow
         });
 
         $trabalho->load(['autores', 'evento']);
-
-        // Reenvio após devolução ou pedido de correção: avisa a gestão (antes só aparecia na fila)
-        if (in_array($deStatus, [Trabalho::AGUARDANDO_CORRECAO, Trabalho::DEVOLVIDO_TRIAGEM], true)) {
-            foreach ($trabalho->evento->usuariosDaGestaoDeTrabalhos() as $gestor) {
-                Mail::to($gestor->email)->queue(new TrabalhoReenviadoMail($trabalho, $deStatus));
-            }
-        }
 
         $destinatarios = $trabalho->autores->pluck('email')->filter()->push($user->email)->map(fn ($e) => mb_strtolower($e))->unique();
         foreach ($destinatarios as $email) {
@@ -150,6 +144,17 @@ class TrabalhoWorkflow
         $trabalho->historico()->create([
             'usuario_id' => $user?->id, 'de' => $de, 'para' => $para, 'justificativa' => $justificativa, 'created_at' => now(),
         ]);
+
+        if ($de !== null && $de !== $para) {
+            $this->avisarGestaoNaPlataforma($trabalho, $user, $de, $para);
+        }
+    }
+
+    private function avisarGestaoNaPlataforma(Trabalho $trabalho, ?User $autor, string $de, string $para): void
+    {
+        $destinatarios = $trabalho->evento->usuariosDaGestaoDeTrabalhos()->reject(fn (User $u) => $u->id === $autor?->id);
+
+        Notification::send($destinatarios, new StatusDoTrabalhoAlterado($trabalho, $de, $para, $autor?->name));
     }
 
     /** Protocolo único por evento, com contador travado para evitar duplicidade. */

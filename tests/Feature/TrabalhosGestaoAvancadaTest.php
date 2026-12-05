@@ -312,31 +312,35 @@ function gaReenviar($ctx, Trabalho $t): void
     ])->assertSessionHasNoErrors();
 }
 
-it('reenvio após pedido de correção avisa dono, co-administrador e gestores (e só eles)', function () {
+it('reenvio após pedido de correção avisa dono, co-administrador e gestores na plataforma (e só eles)', function () {
     $coadmin = mkUser('admin');
     mkPapel($coadmin, $this->evento, 'editor');
     $avaliador = mkUser();
     mkPapel($avaliador, $this->evento, 'avaliador');
     $t = mkTrabalho($this->evento, $this->autorUser, [], 'aguardando_correcao');
     Mail::fake();
+    \Illuminate\Notifications\DatabaseNotification::query()->delete();
 
     gaReenviar($this, $t);
 
     expect($t->fresh()->status)->toBe('resubmetido');
-    Mail::assertQueued(TrabalhoReenviadoMail::class, 3);
     foreach ([$this->dono, $coadmin, $this->gestor] as $u) {
-        Mail::assertQueued(TrabalhoReenviadoMail::class, fn ($m) => $m->hasTo($u->email) && $m->statusAnterior === 'aguardando_correcao');
+        expect($u->fresh()->unreadNotifications)->toHaveCount(1);
     }
+    expect($avaliador->fresh()->notifications)->toHaveCount(0);
+    Mail::assertNotQueued(TrabalhoReenviadoMail::class);
     Mail::assertNotQueued(TrabalhoReenviadoMail::class, fn ($m) => $m->hasTo($avaliador->email) || $m->hasTo($this->autorUser->email));
 });
 
-it('reenvio após devolução na triagem também avisa a gestão', function () {
+it('reenvio após devolução na triagem também avisa a gestão na plataforma', function () {
     $t = mkTrabalho($this->evento, $this->autorUser, [], 'devolvido_triagem');
     Mail::fake();
+    \Illuminate\Notifications\DatabaseNotification::query()->delete();
 
     gaReenviar($this, $t);
 
-    Mail::assertQueued(TrabalhoReenviadoMail::class, fn ($m) => $m->hasTo($this->gestor->email) && $m->statusAnterior === 'devolvido_triagem');
+    expect($this->gestor->fresh()->unreadNotifications)->toHaveCount(1);
+    Mail::assertNotQueued(TrabalhoReenviadoMail::class);
 });
 
 it('a primeira submissão não dispara o aviso de reenvio', function () {

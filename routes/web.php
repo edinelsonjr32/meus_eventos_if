@@ -114,6 +114,11 @@ Route::get('/certificado/download/{hash}', [CertificadoController::class, 'downl
 */
 Route::middleware(['auth', 'verified'])->group(function () {
 
+    // Central de notificações da plataforma (avisos de status de trabalho para a gestão)
+    Route::get('/notificacoes', [\App\Http\Controllers\NotificacaoController::class, 'index'])->name('notificacoes.index');
+    Route::post('/notificacoes/{id}/lida', [\App\Http\Controllers\NotificacaoController::class, 'lida'])->name('notificacoes.lida');
+    Route::post('/notificacoes/ler-todas', [\App\Http\Controllers\NotificacaoController::class, 'lerTodas'])->name('notificacoes.ler-todas');
+
     // Redirecionamento Inteligente (Roteador de Dashboard)
     // Decide para onde o usuário vai baseada no papel (role)
     Route::get('/dashboard', function () {
