@@ -26,6 +26,9 @@ Thumbs.db
 # Pacotes de publicação gerados
 /deploy/dist
 
+# Banco sqlite gerado pela suite de testes (phpunit.xml: DB_DATABASE=testing)
+/testing
+
 # Rodada de testes (contem senhas de teste; nao comitar)
 /docs/rodada-teste-2026-11-10/
 /Rodada_Testes_10-11-2026.zip
