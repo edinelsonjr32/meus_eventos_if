@@ -19,5 +19,3 @@ fi
 
 touch database/database.sqlite
 php artisan migrate --force --no-interaction
-
-npm run build
