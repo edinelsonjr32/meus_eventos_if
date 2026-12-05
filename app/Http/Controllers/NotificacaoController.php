@@ -10,7 +10,10 @@ class NotificacaoController extends Controller
     {
         $notificacoes = $request->user()->notifications()->latest()->paginate(20);
 
-        return view('notificacoes.index', ['notificacoes' => $notificacoes]);
+        return view('notificacoes.index', [
+            'notificacoes' => $notificacoes,
+            'naoLidas' => $request->user()->unreadNotifications()->count(),
+        ]);
     }
 
     public function lida(Request $request, string $id)
