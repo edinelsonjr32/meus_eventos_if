@@ -3,12 +3,17 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+sudo apt-get update
+sudo apt-get install -y ghostscript libpng-dev libjpeg-dev libfreetype6-dev
+
 if ! php -m | grep -qi '^bcmath$'; then
     sudo docker-php-ext-install bcmath
 fi
 
-sudo apt-get update
-sudo apt-get install -y ghostscript
+if ! php -m | grep -qi '^gd$'; then
+    sudo docker-php-ext-configure gd --with-freetype --with-jpeg
+    sudo docker-php-ext-install gd
+fi
 
 composer install --no-interaction --prefer-dist
 
