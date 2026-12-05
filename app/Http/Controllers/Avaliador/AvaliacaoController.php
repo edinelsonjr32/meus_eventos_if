@@ -30,7 +30,7 @@ class AvaliacaoController extends Controller
             ->latest('id')
             ->get()
             // só a rodada vigente de cada trabalho
-            ->filter(fn ($a) => $a->rodada === $a->trabalho->rodadaAtual());
+            ->filter(fn ($a) => $a->trabalho && $a->rodada === $a->trabalho->rodadaAtual());
 
         // Atribuições feitas na triagem: o avaliador só as vê depois que a gestão encaminha o trabalho para avaliação
         $aguardando = TrabalhoAvaliacao::with(['trabalho.evento'])

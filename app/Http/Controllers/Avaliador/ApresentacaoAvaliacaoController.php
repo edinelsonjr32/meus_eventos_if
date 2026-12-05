@@ -21,6 +21,7 @@ class ApresentacaoAvaliacaoController extends Controller
         $todas = ApresentacaoAvaliacao::with(['trabalho.evento.trabalhoConfig', 'trabalho.sessao', 'trabalho.sala'])
             ->where('avaliador_id', $request->user()->id)->where('status', '!=', 'recusada')
             ->get()
+            ->filter(fn ($a) => $a->trabalho)
             ->sortBy(fn ($a) => $a->trabalho->sessao?->data_inicio?->timestamp ?? PHP_INT_MAX);
 
         // Atribuídas, mas ainda indisponíveis (avaliação das apresentações desativada no evento)
