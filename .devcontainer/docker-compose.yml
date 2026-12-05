@@ -1,0 +1,10 @@
+services:
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        command: sleep infinity
+        environment:
+            XDEBUG_MODE: off
+        volumes:
+            - '..:/workspaces/meus_eventos_if:cached'

@@ -1,6 +1,11 @@
 {
     "name": "Meus Eventos IF",
-    "image": "mcr.microsoft.com/devcontainers/php:1-8.3-bookworm",
+    "dockerComposeFile": "docker-compose.yml",
+    "service": "app",
+    "runServices": ["app"],
+    "workspaceFolder": "/workspaces/meus_eventos_if",
+    "shutdownAction": "stopCompose",
+    "remoteUser": "vscode",
     "features": {
         "ghcr.io/devcontainers/features/node:1": {
             "version": "22"
