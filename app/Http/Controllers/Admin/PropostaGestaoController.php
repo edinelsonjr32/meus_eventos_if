@@ -27,7 +27,7 @@ class PropostaGestaoController extends Controller
         $propostas = Proposta::with(['proponente', 'participante', 'atividade', 'chamada'])->where('evento_id', $evento->id)
             ->when($status && isset(Proposta::STATUS[$status]), fn ($q) => $q->where('status', $status))
             ->when($request->filled('q'), fn ($q) => $q->where(fn ($w) => $w->where('titulo', 'like', '%' . $request->q . '%')->orWhereHas('proponente', fn ($u) => $u->where('name', 'like', '%' . $request->q . '%'))))
-            ->orderByRaw("FIELD(status, 'enviada', 'em_analise', 'ajustes', 'aprovada', 'reprovada', 'retirada')")->latest()->get();
+            ->orderByRaw("CASE status WHEN 'enviada' THEN 0 WHEN 'em_analise' THEN 1 WHEN 'ajustes' THEN 2 WHEN 'aprovada' THEN 3 WHEN 'reprovada' THEN 4 WHEN 'retirada' THEN 5 ELSE 6 END")->latest()->get();
 
         $contagem = Proposta::where('evento_id', $evento->id)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 

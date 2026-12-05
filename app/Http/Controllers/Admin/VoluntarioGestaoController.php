@@ -26,7 +26,7 @@ class VoluntarioGestaoController extends Controller
         $voluntarios = Voluntario::with(['usuario', 'participante', 'chamada', 'demandas'])->where('evento_id', $evento->id)
             ->when($status && isset(Voluntario::STATUS[$status]), fn ($q) => $q->where('status', $status))
             ->when($request->filled('q'), fn ($q) => $q->whereHas('usuario', fn ($u) => $u->where('name', 'like', '%' . $request->q . '%')->orWhere('email', 'like', '%' . $request->q . '%')))
-            ->orderByRaw("FIELD(status, 'inscrito', 'aprovado', 'lista_espera', 'reprovado', 'desistente')")->latest()->get();
+            ->orderByRaw("CASE status WHEN 'inscrito' THEN 0 WHEN 'aprovado' THEN 1 WHEN 'lista_espera' THEN 2 WHEN 'reprovado' THEN 3 WHEN 'desistente' THEN 4 ELSE 5 END")->latest()->get();
 
         $certificados = \App\Models\Equipe::where('evento_id', $evento->id)->where('funcao', 'Voluntário')->get()->keyBy('participante_id');
 
