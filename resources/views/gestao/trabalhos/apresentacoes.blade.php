@@ -3,14 +3,33 @@
     <div class="row justify-content-center">
         <div class="col-xl-11">
 
-            <div class="d-flex align-items-center gap-3 mb-4">
-                <a href="{{ route('gestao.trabalhos.index', $evento) }}" class="btn btn-light rounded-circle shadow-sm" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-arrow-left"></i></a>
+            @include('gestao.trabalhos._estilos-lista')
+
+            <style>
+                .lt-cab, .lt-item { grid-template-columns: 34px minmax(0, 1fr) 150px 200px 74px 88px 124px; }
+                .lt-meta-nota small { display: block; color: #64748b; }
+                .lt-avaliadores summary { cursor: pointer; font-size: .78rem; font-weight: 700; color: #047857; list-style: none; }
+                .lt-avaliadores summary::-webkit-details-marker { display: none; }
+                .lt-avaliadores[open] summary { margin-bottom: .35rem; }
+                .lt-avaliador { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; font-size: .78rem; margin-bottom: .2rem; }
+            </style>
+
+            <div class="d-flex align-items-start justify-content-between mb-3 flex-wrap gap-3">
                 <div>
                     <h3 class="fw-bold m-0">Avaliação das apresentações</h3>
-                    <small class="text-secondary">{{ $evento->titulo }} · trabalhos aprovados avaliados na feira/sessão de apresentação</small>
+                    <small class="text-secondary">
+                        {{ $evento->titulo }} · <strong>{{ $trabalhos->count() }}</strong> trabalho(s) aprovado(s) na parte escrita
+                    </small>
                 </div>
-                <a href="{{ route('gestao.trabalhos.agenda.index', $evento) }}" class="btn btn-outline-secondary btn-sm fw-bold ms-auto"><i class="fa-solid fa-video me-1"></i> Agenda das orais (salas e horários)</a>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{{ route('gestao.trabalhos.agenda.index', $evento) }}" class="btn btn-outline-secondary"><i class="fa-solid fa-video me-1"></i> Agenda das orais</a>
+                    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#configAp" aria-expanded="{{ $errors->any() ? 'true' : 'false' }}" aria-controls="configAp">
+                        <i class="fa-solid fa-sliders me-1"></i> Configuração e critérios
+                    </button>
+                </div>
             </div>
+
+            @include('gestao.trabalhos._navegacao', ['ativa' => 'apresentacoes'])
 
             @if(session('success')) <div class="alert alert-success">{{ session('success') }}</div> @endif
             @if(session('warning')) <div class="alert alert-warning">{{ session('warning') }}</div> @endif
@@ -23,12 +42,23 @@
             @unless($config)
                 <div class="alert alert-warning">Crie a chamada de trabalhos antes de configurar a avaliação das apresentações.</div>
             @else
-            <div class="alert alert-light border small">
-                <strong>Regra de aprovação:</strong> o trabalho só é <strong>Aprovado (100%)</strong> quando é aprovado na <em>parte escrita</em> <u>e</u> na <em>apresentação</em> (média ≥ nota mínima). Aprovado só no texto aparece como <strong>Aprovado na parte escrita</strong>; apenas esses trabalhos vão à apresentação e só os aprovados nas duas partes entram nos Trabalhos Publicados.<br><strong>Como funciona:</strong> 1) o trabalho é <em>aprovado</em> (texto); 2) ele é apresentado na sessão/feira — marque <strong>Apresentado</strong> aqui na tabela (ou deixe a frequência do autor marcar sozinha); 3) os avaliadores lançam a nota da <strong>apresentação</strong>; 4) o ranking soma texto e apresentação. Marcar "apresentado" só serve ao certificado; a nota da apresentação é separada.
+
+            <div class="mb-3 small text-secondary d-flex flex-wrap align-items-center gap-2">
+                @if($config->avaliacao_apresentacao_ativa)
+                    <x-badge tipo="chamada" valor="aberta" /> <span>Avaliação das apresentações ativa.</span>
+                @else
+                    <span class="sb" style="background:#f1f5f9;color:#475569;border-color:#cbd5e1;"><i class="fa-solid fa-circle-pause"></i> Avaliação das apresentações desativada</span>
+                    <span>Ative e salve a configuração em <em>Configuração e critérios</em> para atribuir avaliadores.</span>
+                @endif
             </div>
 
-            {{-- Configuração e critérios --}}
-            <form action="{{ route('gestao.trabalhos.apresentacoes.config', $evento) }}" method="POST" data-validar class="glass-card bg-white mb-4"
+            <div class="alert alert-light border small">
+                <strong>Regra de aprovação:</strong> o trabalho só é <strong>Aprovado (100%)</strong> quando é aprovado na <em>parte escrita</em> <u>e</u> na <em>apresentação</em> (média ≥ nota mínima). Aprovado só no texto aparece como <strong>Aprovado na parte escrita</strong>; só os aprovados nas duas partes entram nos Trabalhos Publicados.<br><strong>Como funciona:</strong> 1) o trabalho é <em>aprovado</em> (texto); 2) ele é apresentado na sessão/feira — marque <strong>Apresentado</strong> na linha do trabalho (ou deixe a frequência do autor marcar sozinha); 3) os avaliadores lançam a nota da <strong>apresentação</strong>; 4) o ranking soma texto e apresentação. Marcar "apresentado" só serve ao certificado; a nota da apresentação é separada.
+            </div>
+
+            {{-- Configuração e critérios: recolhida para a tela principal focar nos trabalhos --}}
+            <div class="collapse{{ $errors->any() ? ' show' : '' }} mb-4" id="configAp">
+            <form action="{{ route('gestao.trabalhos.apresentacoes.config', $evento) }}" method="POST" data-validar class="glass-card bg-white"
                   x-data="criteriosApresentacao({{ \Illuminate\Support\Js::from(old('criterios', $criterios->map(fn ($c) => ['id' => $c->id, 'nome' => $c->nome, 'descricao' => $c->descricao, 'peso' => (float) $c->peso, 'nota_max' => (float) $c->nota_max, 'usado' => in_array($c->id, $criteriosUsados, true)])->values())) }}, {{ \Illuminate\Support\Js::from(collect(\App\Models\CriterioApresentacao::PADROES)->map(fn ($p) => ['id' => null, 'nome' => $p[0], 'descricao' => $p[1], 'peso' => 1, 'nota_max' => 10])->values()) }})">
                 @csrf @method('PUT')
                 <h6 class="fw-bold text-success mb-3"><i class="fa-solid fa-sliders me-1"></i> Configuração</h6>
@@ -77,75 +107,107 @@
                 </template>
                 <div class="text-end mt-3"><button class="btn btn-primary-custom fw-bold"><i class="fa-regular fa-floppy-disk me-1"></i> Salvar configuração</button></div>
             </form>
+            </div>
 
-            {{-- Trabalhos aprovados --}}
-            <div class="glass-card bg-white mb-5">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <h6 class="fw-bold text-success m-0"><i class="fa-solid fa-person-chalkboard me-1"></i> Trabalhos aprovados ({{ $trabalhos->count() }})</h6>
-                    <form method="GET" class="d-flex gap-2 align-items-center">
-                        <select name="atividade" class="form-select form-select-sm" onchange="this.form.submit()">
-                            <option value="">Todas as sessões</option>
+            <form method="GET" class="glass-card bg-white mb-3">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-5">
+                        <select name="atividade" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Filtrar por sessão">
+                            <option value="">Todas as sessões de apresentação</option>
                             @foreach($atividades as $a)
                                 <option value="{{ $a->id }}" @selected($atividadeId === $a->id)>{{ $a->titulo }} ({{ $a->data_inicio->format('d/m H:i') }})</option>
                             @endforeach
                         </select>
-                    </form>
-                </div>
-
-                @if(!$config->avaliacao_apresentacao_ativa)
-                    <div class="alert alert-secondary small">A avaliação das apresentações está <strong>desativada</strong>. Ative e salve a configuração acima para atribuir avaliadores.</div>
-                @endif
-
-                @if($config->avaliacao_apresentacao_ativa && $trabalhos->isNotEmpty())
-                    <x-lote-avaliadores :action="route('gestao.trabalhos.apresentacoes.lote', $evento)" :avaliadores="$avaliadores" :restricoes="$restricoes" />
-                @endif
-                    <div class="table-responsive">
-                        <table class="table table-sm align-middle small">
-                            <thead><tr><th style="width:30px"><input type="checkbox" class="sel-todos" title="Marcar todos"></th><th>Trabalho</th><th>Sessão</th><th>Apresentação</th><th>Avaliadores</th><th class="text-end">Texto</th><th class="text-end">Apresentação</th><th class="text-end">Geral</th><th>Resultado</th></tr></thead>
-                            <tbody>
-                            @forelse($trabalhos as $t)
-                                <tr>
-                                    <td><input type="checkbox" form="lote" class="sel-trabalho" name="trabalhos[]" value="{{ $t->id }}" data-codigo="{{ $t->codigo }}" data-atribuir="1" data-triagem="0"></td>
-                                    <td><a href="{{ route('gestao.trabalhos.show', $t) }}" class="fw-bold text-decoration-none">{{ $t->codigo }}</a><div class="text-muted">{{ \Illuminate\Support\Str::limit($t->titulo, 55) }}</div></td>
-                                    <td>{{ $t->sessao?->titulo ?? '—' }}</td>
-                                    <td>
-                                        @if($t->apresentado)
-                                            <x-badge tipo="sim-nao" valor="apresentado" />
-                                            <button type="submit" form="ap{{ $t->id }}" name="acao" value="desmarcar" class="btn btn-sm btn-link text-danger p-0 ms-1" title="Desmarcar" onclick="return confirm('Desmarcar a apresentação?')"><i class="fa-solid fa-rotate-left"></i></button>
-                                        @else
-                                            <button type="submit" form="ap{{ $t->id }}" name="acao" value="marcar" class="btn btn-sm btn-outline-success py-0 fw-bold"><i class="fa-solid fa-check me-1"></i> Marcar</button>
-                                        @endif
-                                    </td>
-                                    <td>
-                                        @forelse($t->avaliacoesApresentacao as $av)
-                                            <div class="d-flex align-items-center gap-1">
-                                                <span>{{ $av->avaliador->name }}</span>
-                                                <x-badge tipo="avaliacao" :valor="$av->status" :extra="$av->nota_final !== null ? $fmt($av->nota_final) : null" />
-                                                @if($av->status !== 'concluida')
-                                                    <button type="submit" form="rm{{ $av->id }}" class="btn btn-sm btn-link text-danger p-0" title="Remover" onclick="return confirm('Remover este avaliador?')"><i class="fa-solid fa-xmark"></i></button>
-                                                @endif
-                                            </div>
-                                        @empty <span class="text-muted">—</span> @endforelse
-                                    </td>
-                                    <td class="text-end">{{ $fmt($t->nota_final) }}</td>
-                                    <td class="text-end fw-bold">{{ $fmt($t->nota_apresentacao) }}</td>
-                                    <td class="text-end fw-bold text-success">{{ $fmt($t->notaGeral()) }}</td>
-                                    <td><x-badge tipo="trabalho" :valor="$t->statusFinal()" :extra="$t->extraSituacao()" /></td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="9" class="text-center text-muted py-4">Nenhum trabalho aprovado{{ $atividadeId ? ' nesta sessão' : '' }}. Trabalhos com ressalvas entram aqui depois da correção e da aprovação.</td></tr>
-                            @endforelse
-                            </tbody>
-                        </table>
                     </div>
+                    <div class="col-md-7 small text-muted">
+                        Marque <strong>Apresentado</strong> na linha do trabalho (ou deixe a frequência do autor confirmar). Os avaliadores lançam a nota da apresentação separadamente.
+                    </div>
+                </div>
+            </form>
 
-                @foreach($trabalhos as $t)
-                    <form id="ap{{ $t->id }}" action="{{ route('gestao.trabalhos.apresentacao', $t) }}" method="POST" class="d-none">@csrf</form>
-                @endforeach
-                @foreach($trabalhos as $t) @foreach($t->avaliacoesApresentacao as $av)
-                    <form id="rm{{ $av->id }}" action="{{ route('gestao.trabalhos.apresentacoes.remover', $av) }}" method="POST" class="d-none">@csrf @method('DELETE')</form>
-                @endforeach @endforeach
+            @if($config->avaliacao_apresentacao_ativa && $trabalhos->isNotEmpty())
+                <x-lote-avaliadores :action="route('gestao.trabalhos.apresentacoes.lote', $evento)" :avaliadores="$avaliadores" :restricoes="$restricoes" />
+            @endif
+
+            <div class="lt">
+                <div class="lt-cab" role="row">
+                    <div><input type="checkbox" class="form-check-input sel-todos" title="Marcar todos desta página"></div>
+                    <div>Trabalho</div><div>Sessão / apresentação</div><div>Status</div><div>Avaliadores</div><div>Nota geral</div><div></div>
+                </div>
+                @forelse($trabalhos as $t)
+                    @php
+                        $avs = $t->avaliacoesApresentacao->where('status', '!=', 'recusada');
+                        $concluidas = $avs->where('status', 'concluida')->count();
+                        $totalAv = $avs->count();
+                        $autoresTxt = $t->autores->pluck('nome_completo')->take(3)->implode(', ') . ($t->autores->count() > 3 ? ' +' . ($t->autores->count() - 3) : '');
+                    @endphp
+                    <div class="lt-item">
+                        <div class="lt-sel"><input type="checkbox" form="lote" class="form-check-input sel-trabalho" name="trabalhos[]" value="{{ $t->id }}" data-codigo="{{ $t->codigo }}" data-atribuir="1" data-triagem="0"></div>
+
+                        <div class="lt-proto-box"><span class="lt-proto">{{ $t->codigo }}</span></div>
+                        <div class="lt-main">
+                            <span class="lt-proto">{{ $t->codigo }}</span>
+                            <a href="{{ route('gestao.trabalhos.show', $t) }}" class="lt-titulo" title="{{ $t->titulo }}">{{ $t->titulo }}</a>
+                            <span class="lt-autores" title="{{ $t->autores->pluck('nome_completo')->implode(', ') }}">{{ $autoresTxt ?: '—' }}</span>
+                            <div class="lt-meta-nota small text-muted mt-1">Texto {{ $fmt($t->nota_final) }} · Apresentação {{ $fmt($t->nota_apresentacao) }}</div>
+                        </div>
+
+                        <div class="lt-meta">
+                            <div class="lt-cat">
+                                <span class="lt-rot">Sessão</span>{{ $t->sessao?->titulo ?? 'Sem sessão' }}
+                                <small>{{ $t->sessao?->data_inicio?->format('d/m H:i') }}</small>
+                            </div>
+                            <div class="lt-aval"><span class="lt-rot">Aval.</span>{{ $concluidas }}/{{ $totalAv }}<div class="barra"><i style="width: {{ $totalAv ? min(100, round($concluidas / $totalAv * 100)) : 0 }}%"></i></div></div>
+                            <div class="lt-data"><span class="lt-rot">Nota</span><strong>{{ $fmt($t->notaGeral()) }}</strong></div>
+                        </div>
+
+                        <div class="lt-status">
+                            <x-badge tipo="trabalho" :valor="$t->statusFinal()" :extra="$t->extraSituacao()" />
+                            <div class="mt-1">
+                                @if($t->apresentado)
+                                    <x-badge tipo="sim-nao" valor="apresentado" />
+                                @else
+                                    <x-badge tipo="sim-nao" valor="nao_apresentado" />
+                                @endif
+                            </div>
+                            @if($avs->isNotEmpty())
+                                <details class="lt-avaliadores small mt-1">
+                                    <summary><i class="fa-solid fa-user-check me-1"></i> Avaliadores ({{ $totalAv }})</summary>
+                                    @foreach($t->avaliacoesApresentacao as $av)
+                                        <div class="lt-avaliador">
+                                            <span>{{ $av->avaliador->name }}</span>
+                                            <x-badge tipo="avaliacao" :valor="$av->status" :extra="$av->nota_final !== null ? $fmt($av->nota_final) : null" />
+                                            @if($av->status !== 'concluida')
+                                                <button type="submit" form="rm{{ $av->id }}" class="btn btn-sm btn-link text-danger p-0" title="Remover" data-confirmar="Remover {{ $av->avaliador->name }} da avaliação desta apresentação?"><i class="fa-solid fa-user-minus"></i></button>
+                                            @endif
+                                        </div>
+                                    @endforeach
+                                </details>
+                            @endif
+                        </div>
+
+                        <div class="lt-acoes">
+                            @if($t->apresentado)
+                                <button type="submit" form="ap{{ $t->id }}" name="acao" value="desmarcar" class="btn btn-sm btn-outline-secondary" title="Desmarcar apresentação" data-confirmar="Desmarcar a apresentação?"><i class="fa-solid fa-rotate-left"></i></button>
+                            @else
+                                <button type="submit" form="ap{{ $t->id }}" name="acao" value="marcar" class="btn btn-sm btn-outline-success fw-bold"><i class="fa-solid fa-check"></i> Apresentado</button>
+                            @endif
+                            <a href="{{ route('gestao.trabalhos.show', $t) }}" class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-folder-open"></i> Abrir</a>
+                        </div>
+                    </div>
+                @empty
+                    <div class="text-center text-muted py-5"><i class="fa-regular fa-folder-open fs-3 d-block mb-2 opacity-50"></i> Nenhum trabalho aprovado{{ $atividadeId ? ' nesta sessão' : '' }}. Trabalhos com ressalvas entram aqui depois da correção e da aprovação.</div>
+                @endforelse
             </div>
+
+            @foreach($trabalhos as $t)
+                <form id="ap{{ $t->id }}" action="{{ route('gestao.trabalhos.apresentacao', $t) }}" method="POST" class="d-none">@csrf</form>
+            @endforeach
+            @foreach($trabalhos as $t) @foreach($t->avaliacoesApresentacao as $av)
+                <form id="rm{{ $av->id }}" action="{{ route('gestao.trabalhos.apresentacoes.remover', $av) }}" method="POST" class="d-none">@csrf @method('DELETE')</form>
+            @endforeach @endforeach
+
+            <div class="mt-3">{{ $trabalhos instanceof \Illuminate\Pagination\AbstractPaginator ? $trabalhos->links() : '' }}</div>
             @endunless
         </div>
     </div>
