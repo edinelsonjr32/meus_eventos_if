@@ -247,6 +247,76 @@ class AvaliacaoApresentacaoService
         return $media;
     }
 
+    // ------------------------------------------------------------------ discrepância e desempate
+
+    /** Diferença entre a maior e a menor nota concluída da apresentação (null com menos de 2). */
+    public function divergencia(Trabalho $trabalho): ?float
+    {
+        $notas = $this->concluidas($trabalho)->pluck('nota_final');
+
+        return $notas->count() < 2 ? null : round($notas->max() - $notas->min(), 2);
+    }
+
+    /** Usa o mesmo limite de divergência da avaliação do texto (definido na chamada). */
+    public function divergenciaAlta(Trabalho $trabalho): bool
+    {
+        $limite = $trabalho->evento->trabalhoConfig?->divergencia_maxima ?? 3;
+        $d = $this->divergencia($trabalho);
+
+        return $d !== null && $d > $limite;
+    }
+
+    /** Avaliador de desempate da apresentação (concluído ou não), se houver. */
+    public function desempate(Trabalho $trabalho): ?ApresentacaoAvaliacao
+    {
+        return $trabalho->avaliacoesApresentacao()->with('avaliador')->where('desempate', true)->where('status', '!=', 'recusada')->first();
+    }
+
+    public function desempatePendente(Trabalho $trabalho): bool
+    {
+        return $trabalho->avaliacoesApresentacao()->where('desempate', true)->whereIn('status', ['pendente', 'em_andamento'])->exists();
+    }
+
+    /** Por que não é possível adicionar um desempate agora (null = pode adicionar). */
+    public function motivoSemDesempate(Trabalho $trabalho): ?string
+    {
+        if (!$trabalho->evento->trabalhoConfig?->avaliacao_apresentacao_ativa) {
+            return 'A avaliação das apresentações não está ativada neste evento.';
+        }
+        if (!$this->elegivel($trabalho)) {
+            return 'Só trabalhos aprovados têm a apresentação avaliada.';
+        }
+        if (!$this->divergenciaAlta($trabalho)) {
+            return 'Não há divergência alta entre os avaliadores da apresentação (o limite é definido na chamada).';
+        }
+        if ($trabalho->avaliacoesApresentacao()->where('desempate', true)->where('status', '!=', 'recusada')->exists()) {
+            return 'Já existe um avaliador de desempate na apresentação deste trabalho.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Adiciona um avaliador de desempate à apresentação quando há divergência alta entre os avaliadores.
+     *
+     * @throws \DomainException
+     */
+    public function atribuirDesempate(Trabalho $trabalho, User $avaliador, User $gestor, ?Carbon $prazo = null): ApresentacaoAvaliacao
+    {
+        if ($motivo = $this->motivoSemDesempate($trabalho)) {
+            throw new \DomainException($motivo);
+        }
+
+        return DB::transaction(function () use ($trabalho, $avaliador, $gestor, $prazo) {
+            // reaproveita as validações de papel, conflito e duplicidade da atribuição comum
+            $avaliacao = $this->atribuir($trabalho, $avaliador, $gestor, $prazo);
+            $avaliacao->update(['desempate' => true]);
+            $this->workflow->registrar($trabalho, $gestor, $trabalho->status, $trabalho->status, "Avaliador de desempate da apresentação atribuído: {$avaliador->name}");
+
+            return $avaliacao->fresh();
+        });
+    }
+
     /** Recalcula todos os trabalhos do evento (ex.: depois de mudar a nota mínima). */
     public function recalcularEvento(Evento $evento): void
     {

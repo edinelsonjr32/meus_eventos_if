@@ -251,6 +251,47 @@ class AvaliacaoService
         return $d !== null && $d > $limite;
     }
 
+    /** Há um avaliador de desempate da rodada atual ainda sem concluir? */
+    public function desempatePendente(Trabalho $trabalho): bool
+    {
+        return $trabalho->avaliacoes()->where('rodada', $trabalho->rodadaAtual())->where('desempate', true)
+            ->whereIn('status', ['pendente', 'em_andamento'])->exists();
+    }
+
+    /** Avaliador de desempate da rodada atual (concluído ou não), se houver. */
+    public function desempate(Trabalho $trabalho): ?TrabalhoAvaliacao
+    {
+        return $trabalho->avaliacoes()->with('avaliador')->where('rodada', $trabalho->rodadaAtual())
+            ->where('desempate', true)->where('status', '!=', 'recusada')->first();
+    }
+
+    /** Aprovar (direto ou com ressalvas) exige média das notas concluídas igual ou acima da nota mínima da chamada. */
+    public function aprovavel(Trabalho $trabalho): bool
+    {
+        $media = $this->notaMedia($trabalho);
+
+        return $media !== null && $media >= $this->notaMinima($trabalho);
+    }
+
+    public function notaMinima(Trabalho $trabalho): float
+    {
+        return (float) ($trabalho->evento->trabalhoConfig?->nota_minima_aprovacao ?? 7);
+    }
+
+    /** @throws \DomainException */
+    public function garantirAprovavel(Trabalho $trabalho): void
+    {
+        $media = $this->notaMedia($trabalho);
+        $minima = $this->notaMinima($trabalho);
+
+        if ($media === null) {
+            throw new \DomainException('Não há avaliação concluída para aprovar este trabalho.');
+        }
+        if ($media < $minima) {
+            throw new \DomainException('A nota média (' . number_format($media, 2, ',', '.') . ') está abaixo da nota mínima para aprovação (' . number_format($minima, 2, ',', '.') . '). Só é possível reprovar.');
+        }
+    }
+
     /** Recalcula a nota final e encerra a fase de avaliação quando todos os avaliadores concluíram. */
     public function atualizarTrabalho(Trabalho $trabalho): void
     {
@@ -334,6 +375,10 @@ class AvaliacaoService
         if ($this->concluidas($trabalho)->isEmpty()) {
             throw new \DomainException('É necessário ao menos uma avaliação concluída.');
         }
+        // Com desempate pendente, encerrar deixaria o avaliador preso e a decisão sem a 3ª nota
+        if ($this->desempatePendente($trabalho)) {
+            throw new \DomainException('O avaliador de desempate ainda não concluiu. Aguarde a avaliação dele ou remova-o antes de encerrar.');
+        }
 
         DB::transaction(function () use ($trabalho, $gestor) {
             $trabalho->update(['status' => 'avaliado', 'nota_final' => $this->notaMedia($trabalho)]);
@@ -363,6 +408,9 @@ class AvaliacaoService
         }
         if ($decisao === 'aprovado_com_ressalvas' && (!$prazoCorrecao || $prazoCorrecao->isPast())) {
             throw new \DomainException('Informe um prazo de correção no futuro.');
+        }
+        if (self::DECISOES[$decisao] === 'aprovado') {
+            $this->garantirAprovavel($trabalho);
         }
 
         $novoStatus = self::DECISOES[$decisao];

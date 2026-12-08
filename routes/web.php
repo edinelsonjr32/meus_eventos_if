@@ -247,6 +247,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('/evento/{evento}/apresentacoes/config', [$ap, 'salvarConfig'])->name('apresentacoes.config');
         Route::post('/evento/{evento}/apresentacoes/lote', [$ap, 'lote'])->name('apresentacoes.lote');
         Route::post('/apresentacoes/{trabalho}/avaliadores', [$ap, 'atribuir'])->name('apresentacoes.atribuir');
+        Route::post('/apresentacoes/{trabalho}/desempate', [$ap, 'desempate'])->name('apresentacoes.desempate');
         Route::delete('/apresentacoes/avaliacao/{avaliacao}', [$ap, 'remover'])->name('apresentacoes.remover');
         Route::get('/evento/{evento}/novo', [$c, 'novo'])->name('novo');
         Route::post('/evento/{evento}/novo', [$c, 'criar'])->name('criar');

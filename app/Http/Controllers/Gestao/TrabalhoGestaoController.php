@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Support\FormularioTrabalho;
 use App\Models\TrabalhoAvaliacao;
 use App\Services\AvaliacaoService;
+use App\Services\AvaliacaoApresentacaoService;
 use App\Services\CertificadoTrabalhoService;
 use App\Models\TrabalhoConfig;
 use App\Services\TrabalhoWorkflow;
@@ -32,7 +33,7 @@ use Illuminate\Validation\Rule;
  */
 class TrabalhoGestaoController extends Controller
 {
-    public function __construct(private TrabalhoWorkflow $workflow, private AvaliacaoService $avaliacao, private CertificadoTrabalhoService $certificados, private PendenciasTrabalho $pendencias)
+    public function __construct(private TrabalhoWorkflow $workflow, private AvaliacaoService $avaliacao, private CertificadoTrabalhoService $certificados, private PendenciasTrabalho $pendencias, private AvaliacaoApresentacaoService $apresentacao)
     {
     }
 
@@ -182,13 +183,24 @@ class TrabalhoGestaoController extends Controller
             'divergenciaAlta' => $this->avaliacao->divergenciaAlta($trabalho),
             'motivoSemDesempate' => $this->avaliacao->motivoSemDesempate($trabalho),
             'concluidas' => $this->avaliacao->concluidas($trabalho)->count(),
-            'podeEncerrar' => $trabalho->status === 'em_avaliacao' && $this->avaliacao->concluidas($trabalho)->isNotEmpty(),
+            'desempate' => $this->avaliacao->desempate($trabalho),
+            'desempatePendente' => $this->avaliacao->desempatePendente($trabalho),
+            'aprovavel' => $this->avaliacao->aprovavel($trabalho),
+            'podeEncerrar' => $trabalho->status === 'em_avaliacao' && $this->avaliacao->concluidas($trabalho)->isNotEmpty() && !$this->avaliacao->desempatePendente($trabalho),
             'podeDecidir' => in_array($trabalho->status, ['avaliado', 'resubmetido'], true),
             'podeReavaliar' => $trabalho->status === 'resubmetido' && $trabalho->avaliacoes->where('status', '!=', 'recusada')->isNotEmpty(),
             'notaMinima' => $trabalho->evento->trabalhoConfig?->nota_minima_aprovacao ?? 7,
         ];
 
-        return view('gestao.trabalhos.show', compact('trabalho', 'avaliadores', 'acoesTriagem', 'podeAtribuir', 'resultado', 'certificacao', 'atribuidosNaRodada', 'minimoAvaliadores', 'pendenciasTrabalho', 'avaliadoresAp'));
+        $resultadoAp = [
+            'divergencia' => $this->apresentacao->divergencia($trabalho),
+            'divergenciaAlta' => $this->apresentacao->divergenciaAlta($trabalho),
+            'motivoSemDesempate' => $this->apresentacao->motivoSemDesempate($trabalho),
+            'desempate' => $this->apresentacao->desempate($trabalho),
+            'desempatePendente' => $this->apresentacao->desempatePendente($trabalho),
+        ];
+
+        return view('gestao.trabalhos.show', compact('trabalho', 'avaliadores', 'acoesTriagem', 'podeAtribuir', 'resultado', 'resultadoAp', 'certificacao', 'atribuidosNaRodada', 'minimoAvaliadores', 'pendenciasTrabalho', 'avaliadoresAp'));
     }
 
     // ------------------------------------------------------------------

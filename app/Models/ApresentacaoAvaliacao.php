@@ -13,9 +13,9 @@ class ApresentacaoAvaliacao extends Model
 
     public const STATUS = ['pendente' => 'Pendente', 'em_andamento' => 'Em andamento', 'concluida' => 'Concluída', 'recusada' => 'Recusada'];
 
-    protected $fillable = ['trabalho_id', 'avaliador_id', 'status', 'atribuido_por', 'prazo', 'nota_final', 'parecer', 'parecer_confidencial', 'concluida_em'];
+    protected $fillable = ['trabalho_id', 'avaliador_id', 'desempate', 'status', 'atribuido_por', 'prazo', 'nota_final', 'parecer', 'parecer_confidencial', 'concluida_em'];
 
-    protected $casts = ['prazo' => 'datetime', 'concluida_em' => 'datetime', 'nota_final' => 'float'];
+    protected $casts = ['desempate' => 'boolean', 'prazo' => 'datetime', 'concluida_em' => 'datetime', 'nota_final' => 'float'];
 
     public function trabalho(): BelongsTo
     {

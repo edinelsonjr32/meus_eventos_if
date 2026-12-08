@@ -185,12 +185,31 @@
         </div>
     </div>
 
-    @if($resultado['divergenciaAlta'])
+    @if($resultado['desempate'])
+        @php $ds = $resultado['desempate']; @endphp
+        @if($ds->aberta())
+            <div class="alert alert-info small py-2">
+                <i class="fa-solid fa-scale-balanced me-1"></i>
+                Avaliador de desempate <strong>{{ $ds->avaliador->name }}</strong> ainda não concluiu. Aguarde a avaliação dele ou remova-o antes de encerrar a avaliação.
+            </div>
+        @else
+            <div class="alert alert-info small py-2">
+                <i class="fa-solid fa-scale-balanced me-1"></i>
+                Desempate concluído por <strong>{{ $ds->avaliador->name }}</strong> (nota {{ number_format($ds->nota_final, 2, ',', '.') }}). A nota final é a média de todos os avaliadores.
+            </div>
+            @if($resultado['divergenciaAlta'])
+                <div class="alert alert-warning small py-2">
+                    <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                    Mesmo com o desempate, a divergência continua acima do limite ({{ number_format($resultado['divergencia'], 2, ',', '.') }} pontos). A decisão é sua; confira as notas abaixo.
+                </div>
+            @endif
+        @endif
+    @elseif($resultado['divergenciaAlta'])
+        @php $livresDesempate = $avaliadores->filter(fn ($u) => !$u->impedimento); @endphp
         <div class="alert alert-warning small py-2">
             <i class="fa-solid fa-triangle-exclamation me-1"></i>
             Divergência alta entre avaliadores ({{ number_format($resultado['divergencia'], 2, ',', '.') }} pontos).
             Adicione um <strong>avaliador de desempate</strong>.
-            @php $livresDesempate = $avaliadores->filter(fn ($u) => !$u->impedimento); @endphp
             @if(!$resultado['motivoSemDesempate'])
                 @if($livresDesempate->isEmpty())
                     <div class="mt-2 text-danger">Nenhum avaliador disponível para o desempate (todos já atribuídos ou com conflito de interesse).</div>
@@ -202,8 +221,6 @@
                         <button class="btn btn-sm btn-warning w-100 fw-bold mt-2" data-confirmar="Adicionar avaliador de desempate? @if($trabalho->status === 'avaliado') O trabalho voltará para 'Em avaliação' até ele concluir. @endif"><i class="fa-solid fa-scale-balanced"></i> Adicionar avaliador de desempate</button>
                     </form>
                 @endif
-            @elseif(str_contains($resultado['motivoSemDesempate'], 'Já existe'))
-                <div class="mt-2"><i class="fa-solid fa-scale-balanced me-1"></i> Avaliador de desempate já atribuído: aguardando a avaliação.</div>
             @endif
         </div>
     @endif
@@ -263,7 +280,10 @@
         <input type="hidden" name="decisao" value="aprovado">
         <label class="small fw-bold text-secondary">Mensagem ao autor (opcional)</label>
         <textarea name="justificativa" rows="2" class="form-control form-control-sm mb-2" placeholder="Ex.: Ressalvas atendidas. Parabéns!"></textarea>
-        <button class="btn btn-success w-100 fw-bold" data-confirmar="Aprovar este trabalho? O status passa para Aprovado e os autores serão avisados por e-mail."><i class="fa-solid fa-circle-check"></i> Aprovar trabalho</button>
+        <button class="btn btn-success w-100 fw-bold" @disabled(!$resultado['aprovavel']) data-confirmar="Aprovar este trabalho? O status passa para Aprovado e os autores serão avisados por e-mail."><i class="fa-solid fa-circle-check"></i> Aprovar trabalho</button>
+        @unless($resultado['aprovavel'])
+            <div class="small text-danger mt-1">Bloqueado: a nota média ({{ $resultado['media'] !== null ? number_format($resultado['media'], 2, ',', '.') : 'sem nota' }}) está abaixo da mínima ({{ number_format($resultado['notaMinima'], 2, ',', '.') }}).</div>
+        @endunless
     </form>
 </div>
 @endif
@@ -277,11 +297,14 @@
     @endif
     <form action="{{ route('gestao.trabalhos.decisao', $trabalho) }}" method="POST">
         @csrf
-        <select name="decisao" class="form-select form-select-sm mb-2" x-model="decisao">
-            <option value="aprovado">Aprovar</option>
-            <option value="aprovado_com_ressalvas">Aprovar com ressalvas (segue o fluxo; autor envia a versão final)</option>
+        <select name="decisao" class="form-select form-select-sm mb-1" x-model="decisao">
+            <option value="aprovado" @disabled(!$resultado['aprovavel'])>Aprovar</option>
+            <option value="aprovado_com_ressalvas" @disabled(!$resultado['aprovavel'])>Aprovar com ressalvas (segue o fluxo; autor envia a versão final)</option>
             <option value="reprovado">Reprovar</option>
         </select>
+        @unless($resultado['aprovavel'])
+            <div class="small text-danger mb-2"><i class="fa-solid fa-ban me-1"></i> Aprovação bloqueada: a nota média ({{ $resultado['media'] !== null ? number_format($resultado['media'], 2, ',', '.') : 'sem nota' }}) está abaixo da mínima ({{ number_format($resultado['notaMinima'], 2, ',', '.') }}). Só é possível reprovar.</div>
+        @endunless
         <div class="mb-2">
             <label class="small fw-bold text-secondary">Prazo para a versão final <span class="fw-normal">(obrigatório ao aprovar com ressalvas)</span></label>
             <input type="date" name="prazo_correcao" class="form-control form-control-sm" min="{{ now()->addDay()->format('Y-m-d') }}" value="{{ old('prazo_correcao') }}">
@@ -398,7 +421,7 @@
             @forelse($avsAp as $av)
                 <div class="d-flex justify-content-between align-items-center small mb-2 pb-2 border-bottom">
                     <div>
-                        <div class="fw-bold">{{ $av->avaliador->name }}</div>
+                        <div class="fw-bold">{{ $av->avaliador->name }} @if($av->desempate)<span class="sb" style="background:#fef3c7;color:#b45309;border-color:#fcd34d;"><i class="fa-solid fa-scale-balanced"></i> Desempate</span>@endif</div>
                         <x-badge tipo="avaliacao" :valor="$av->status" :extra="$av->nota_final !== null ? number_format($av->nota_final, 2, ',', '.') : null" />
                         @if($av->prazo && $av->aberta()) <span class="text-muted">· prazo {{ $av->prazo->format('d/m/Y') }}</span> @endif
                     </div>
@@ -429,6 +452,31 @@
                     @endif
                     <div class="form-text">A nota da apresentação é independente de "apresentado": avaliar não marca presença, e marcar presença não dá nota.</div>
                 </form>
+            @endif
+
+            @if($resultadoAp['desempate'])
+                @php $dsAp = $resultadoAp['desempate']; @endphp
+                <div class="alert alert-info small py-2 mt-2 mb-0">
+                    <i class="fa-solid fa-scale-balanced me-1"></i>
+                    @if($dsAp->aberta())
+                        Desempate da apresentação: <strong>{{ $dsAp->avaliador->name }}</strong> ainda não concluiu.
+                    @else
+                        Desempate da apresentação concluído por <strong>{{ $dsAp->avaliador->name }}</strong> (nota {{ number_format($dsAp->nota_final, 2, ',', '.') }}). A nota é a média de todos os avaliadores.
+                    @endif
+                </div>
+            @elseif($resultadoAp['divergenciaAlta'])
+                <div class="alert alert-warning small py-2 mt-2 mb-0">
+                    <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                    Divergência alta entre os avaliadores da apresentação ({{ number_format($resultadoAp['divergencia'], 2, ',', '.') }} pontos). Adicione um <strong>avaliador de desempate</strong>.
+                </div>
+                @if(!$resultadoAp['motivoSemDesempate'] && !$livresAp->isEmpty())
+                    <form action="{{ route('gestao.trabalhos.apresentacoes.desempate', $trabalho) }}" method="POST" class="mt-2">
+                        @csrf
+                        <x-seletor-avaliadores name="avaliador_id" :items="$livresAp" :single="true" id="selDesempateAp" />
+                        <input type="date" name="prazo" class="form-control form-control-sm mt-2" min="{{ now()->addDay()->format('Y-m-d') }}" title="Prazo (opcional)">
+                        <button class="btn btn-sm btn-warning w-100 fw-bold mt-2" data-confirmar="Adicionar avaliador de desempate à apresentação?"><i class="fa-solid fa-scale-balanced"></i> Adicionar desempate da apresentação</button>
+                    </form>
+                @endif
             @endif
         </div>
     @else

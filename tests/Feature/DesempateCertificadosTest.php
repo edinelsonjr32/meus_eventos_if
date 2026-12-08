@@ -99,7 +99,7 @@ it('o painel mostra o formulário de desempate só quando cabe e marca o avaliad
 
     $this->av->atribuirDesempate($t, $this->av3, $this->gestor);
     $this->actingAs($this->gestor)->get(route('gestao.trabalhos.show', $t->fresh()))->assertOk()
-        ->assertDontSee(route('gestao.trabalhos.desempate', $t), false)->assertSee('já atribuído: aguardando a avaliação')->assertSee('Desempate');
+        ->assertDontSee(route('gestao.trabalhos.desempate', $t), false)->assertSee('ainda não concluiu')->assertSee('Desempate');
     $this->actingAs($this->av3)->get(route('avaliador.avaliacoes.index'))->assertOk()->assertSee('Desempate');
 });
 

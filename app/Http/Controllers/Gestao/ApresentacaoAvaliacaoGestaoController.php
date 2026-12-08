@@ -125,6 +125,24 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
             ->aplicar(back(), 'atribuição(ões)');
     }
 
+    /** Avaliador de desempate da apresentação, quando há divergência alta entre os avaliadores. */
+    public function desempate(Request $request, Trabalho $trabalho)
+    {
+        $this->authorize('gerirTrabalhos', $trabalho->evento);
+        $dados = $request->validate([
+            'avaliador_id' => ['required', 'integer', 'exists:users,id'],
+            'prazo' => ['nullable', 'date', 'after:today'],
+        ], ['avaliador_id.required' => 'Escolha o avaliador de desempate.']);
+
+        try {
+            $this->servico->atribuirDesempate($trabalho, User::findOrFail($dados['avaliador_id']), $request->user(), $this->prazo($dados));
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Avaliador de desempate da apresentação atribuído.');
+    }
+
     public function lote(Request $request, Evento $evento)
     {
         $this->authorize('gerirTrabalhos', $evento);

@@ -594,6 +594,8 @@ it('trabalho reenviado após correção tem botão para aprovar direto (painel e
     mkPapel($gestor, $evento, 'gestor_trabalhos');
     $autor = mkUser('user', 'autor@x.com');
     $t = mkTrabalho($evento, $autor, ['titulo' => 'Reenviado'], 'resubmetido');
+    // nota concluída acima da mínima (7): sem ela a aprovação fica bloqueada
+    $t->avaliacoes()->create(['avaliador_id' => mkUser('user', 'av-reenviado@x.com')->id, 'rodada' => 1, 'status' => 'concluida', 'nota_final' => 9, 'atribuido_por' => $gestor->id, 'prazo' => now()->addDays(7)]);
     \Illuminate\Support\Facades\Mail::fake();
 
     $this->actingAs($gestor)->get(route('gestao.trabalhos.show', $t))->assertOk()->assertSee('Reenviado após correção')->assertSee('Aprovar trabalho')->assertSee('name="decisao" value="aprovado"', false);

@@ -56,6 +56,12 @@ class TrabalhoAvaliacao extends Model
         return $this->belongsTo(User::class, 'avaliador_id');
     }
 
+    /** Ainda em aberto (pendente ou em andamento)? */
+    public function aberta(): bool
+    {
+        return in_array($this->status, ['pendente', 'em_andamento'], true);
+    }
+
     public function statusRotulo(): string
     {
         return self::STATUS[$this->status] ?? $this->status;
