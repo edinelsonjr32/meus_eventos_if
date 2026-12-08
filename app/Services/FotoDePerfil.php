@@ -18,6 +18,11 @@ class FotoDePerfil
     /** @throws \DomainException quando o arquivo não pode ser lido como imagem */
     public function salvar(User $usuario, UploadedFile $arquivo): void
     {
+        // Foto de 20 MB (câmeras de muitos megapixels) precisa de mais memória para ser decodificada
+        $memoria = $this->bytesIni((string) ini_get('memory_limit'));
+        if ($memoria > 0 && $memoria < 512 * 1048576) {
+            @ini_set('memory_limit', '512M');
+        }
         $origem = @imagecreatefromstring((string) file_get_contents($arquivo->getRealPath()));
         if (!$origem) {
             throw new \DomainException('Não foi possível ler a imagem. Envie outro arquivo JPG, PNG ou WEBP.');
@@ -39,6 +44,12 @@ class FotoDePerfil
 
         $this->apagarArquivo($usuario);
         $usuario->forceFill(['foto_perfil' => $caminho])->save();
+    }
+
+    private function bytesIni(string $valor): int
+    {
+        $n = (int) $valor;
+        return match (strtoupper(substr(trim($valor), -1))) { 'G' => $n * 1073741824, 'M' => $n * 1048576, 'K' => $n * 1024, default => $n };
     }
 
     public function remover(User $usuario): void

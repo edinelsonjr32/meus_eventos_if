@@ -33,7 +33,7 @@ it('envia, troca e remove a foto, guardada como quadrado', function () {
 it('recusa arquivo que não é imagem ou é grande demais; exige login', function () {
     $this->post(route('profile.foto'), ['foto' => ($this->foto)()])->assertRedirect(route('login'));
     $this->actingAs($this->pessoa)->post(route('profile.foto'), ['foto' => UploadedFile::fake()->create('a.pdf', 10, 'application/pdf')])->assertSessionHasErrors('foto');
-    $this->post(route('profile.foto'), ['foto' => UploadedFile::fake()->image('g.jpg')->size(3000)])->assertSessionHasErrors('foto');
+    $this->post(route('profile.foto'), ['foto' => UploadedFile::fake()->image('g.jpg')->size(21000)])->assertSessionHasErrors('foto');
     expect($this->pessoa->fresh()->foto_perfil)->toBeNull();
 });
 
@@ -85,4 +85,10 @@ it('a foto aparece no menu, nas telas da organização e na seção Organizaçã
 
     auth()->logout();
     $this->get(route('evento.publico.show', $evento->slug))->assertSee('class="ev-membro-ini" style="object-fit:cover"', false)->assertSee($url, false);
+});
+
+it('aceita foto de até 20 MB (ex.: câmera de celular em alta resolução)', function () {
+    $pessoa = mkUser('user', 'foto20@x.com');
+    $this->actingAs($pessoa)->post(route('profile.foto'), ['foto' => UploadedFile::fake()->image('grande.jpg', 4000, 3000)->size(15000)])->assertSessionHasNoErrors();
+    expect($pessoa->fresh()->foto_perfil)->not->toBeNull();
 });

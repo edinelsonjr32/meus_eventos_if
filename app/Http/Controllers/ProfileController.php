@@ -64,13 +64,13 @@ class ProfileController extends Controller
 
     public function foto(Request $request, \App\Services\FotoDePerfil $fotos): RedirectResponse
     {
-        $request->validate(['foto' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:max_width=6000,max_height=6000']], [
+        $request->validate(['foto' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:20480', 'dimensions:max_width=6000,max_height=6000']], [
             'foto.required' => 'Escolha uma foto.',
-            'foto.max' => 'A foto pode ter no máximo 2 MB.',
+            'foto.max' => 'A foto pode ter no máximo 20 MB.',
             'foto.image' => 'Envie uma imagem JPG, PNG ou WEBP.',
             'foto.mimes' => 'Envie uma imagem JPG, PNG ou WEBP.',
             'foto.dimensions' => 'A imagem é grande demais: use no máximo 6000 pixels de lado.',
-            'foto.uploaded' => 'Não foi possível receber a foto. Envie um arquivo de até 2 MB.',
+            'foto.uploaded' => 'Não foi possível receber a foto. Envie um arquivo de até 20 MB.',
         ]);
 
         try {

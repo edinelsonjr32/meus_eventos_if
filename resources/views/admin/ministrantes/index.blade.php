@@ -24,7 +24,7 @@
                 <input type="hidden" name="visivel" value="1">
                 <div class="col-md-4"><label class="small fw-bold" for="novo-nome">Nome</label><input id="novo-nome" name="nome" class="form-control" required maxlength="160"></div>
                 <div class="col-md-4"><label class="small fw-bold" for="novo-desc">Descrição</label><input id="novo-desc" name="descricao" class="form-control" maxlength="160" placeholder="Ex.: Palestrante, professora da UFOPA"></div>
-                <div class="col-md-4"><label class="small fw-bold" for="novo-foto">Foto (até 2 MB)</label><input id="novo-foto" type="file" name="foto" class="form-control" accept=".jpg,.jpeg,.png,.webp"></div>
+                <div class="col-md-4"><label class="small fw-bold" for="novo-foto">Foto (até 20 MB)</label><input id="novo-foto" type="file" name="foto" class="form-control" accept=".jpg,.jpeg,.png,.webp"></div>
                 <div class="col-12"><button class="btn btn-primary-custom fw-bold">Acrescentar</button></div>
             </form>
         </details>
@@ -48,7 +48,7 @@
                             <div class="col-12"><label class="small fw-bold" for="nome-{{ $i }}">Nome exibido</label><input id="nome-{{ $i }}" name="nome" class="form-control form-control-sm" value="{{ $p->nome }}" required maxlength="160"></div>
                             <div class="col-9"><label class="small fw-bold" for="desc-{{ $i }}">Descrição</label><input id="desc-{{ $i }}" name="descricao" class="form-control form-control-sm" value="{{ $p->descricao }}" maxlength="160"></div>
                             <div class="col-3"><label class="small fw-bold" for="ordem-{{ $i }}">Ordem</label><input id="ordem-{{ $i }}" type="number" min="1" name="ordem" class="form-control form-control-sm" value="{{ $p->ordem }}"></div>
-                            <div class="col-12"><label class="small fw-bold" for="foto-{{ $i }}">{{ $p->foto ? 'Trocar foto' : 'Foto' }} (até 2 MB)</label><input id="foto-{{ $i }}" type="file" name="foto" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp"></div>
+                            <div class="col-12"><label class="small fw-bold" for="foto-{{ $i }}">{{ $p->foto ? 'Trocar foto' : 'Foto' }} (até 20 MB)</label><input id="foto-{{ $i }}" type="file" name="foto" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp"></div>
                             <div class="col-12 d-flex flex-wrap gap-3">
                                 <label class="form-check small mb-0"><input type="checkbox" class="form-check-input" name="visivel" value="1" @checked(!$p->oculto)> Mostrar no site</label>
                                 @if($p->foto && !$p->fotoDoPerfil)<label class="form-check small mb-0"><input type="checkbox" class="form-check-input" name="remover_foto" value="1"> Remover foto</label>@endif

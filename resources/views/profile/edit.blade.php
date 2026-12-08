@@ -53,7 +53,7 @@
                     <div class="flex-grow-1" style="min-width:220px">
                         <label for="campo-foto" class="visually-hidden">Escolher foto</label>
                         <input id="campo-foto" type="file" name="foto" class="form-control @error('foto') is-invalid @enderror" accept=".jpg,.jpeg,.png,.webp" required>
-                        <div class="form-text small">JPG, PNG ou WEBP, até 2 MB.</div>
+                        <div class="form-text small">JPG, PNG ou WEBP, até 20 MB.</div>
                         @error('foto') <span class="text-danger small">{{ $message }}</span> @enderror
                     </div>
                     <button class="btn btn-dark fw-bold">{{ $user->foto_perfil ? 'Trocar foto' : 'Enviar foto' }}</button>

@@ -29,12 +29,13 @@ class MinistranteEventoController extends Controller
             'nome' => ['required', 'string', 'min:3', 'max:160'],
             'descricao' => ['nullable', 'string', 'max:160'],
             'ordem' => ['nullable', 'integer', 'min:1', 'max:9999'],
-            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:20480'],
         ], [
             'nome.required' => 'Informe o nome.',
             'foto.max' => 'A foto pode ter no máximo 2 MB.',
             'foto.image' => 'Envie uma imagem JPG, PNG ou WEBP.',
             'foto.mimes' => 'Envie uma imagem JPG, PNG ou WEBP.',
+            'foto.max' => 'A foto pode ter no máximo 20 MB.',
             'foto.uploaded' => 'Não foi possível receber a foto. Envie um arquivo de até 2 MB.',
         ]);
 
