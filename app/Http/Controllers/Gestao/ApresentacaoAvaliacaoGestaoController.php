@@ -60,6 +60,7 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
             'peso_apresentacao' => ['required', 'integer', 'min:0', 'max:100'],
             'nota_minima_apresentacao' => ['required', 'numeric', 'min:0', 'max:10'],
             'autor_ve_nota_apresentacao' => ['nullable', 'boolean'],
+            'desempate_apresentacao' => ['nullable', 'boolean'],
             'criterios' => ['nullable', 'array', 'max:15'],
             'criterios.*.id' => ['nullable', 'integer'],
             'criterios.*.nome' => ['required', 'string', 'max:255'],
@@ -81,6 +82,7 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
                 'peso_apresentacao' => $dados['peso_apresentacao'],
                 'nota_minima_apresentacao' => $dados['nota_minima_apresentacao'],
                 'autor_ve_nota_apresentacao' => (bool) ($dados['autor_ve_nota_apresentacao'] ?? false),
+                'desempate_apresentacao' => (bool) ($dados['desempate_apresentacao'] ?? false),
             ]);
 
             if (request()->has('criterios') || $linhas) {

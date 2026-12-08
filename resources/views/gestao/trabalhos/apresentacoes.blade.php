@@ -70,6 +70,11 @@
                             <label class="form-check-label fw-bold" for="apAtiva">Avaliar a apresentação dos trabalhos aprovados</label>
                         </div>
                         <div class="form-check form-switch mt-2">
+                            <input type="hidden" name="desempate_apresentacao" value="0">
+                            <input class="form-check-input" type="checkbox" name="desempate_apresentacao" value="1" id="apDesempate" @checked(old('desempate_apresentacao', $config->desempate_apresentacao))>
+                            <label class="form-check-label" for="apDesempate">Permitir avaliador de desempate (3º avaliador) quando houver divergência alta</label>
+                        </div>
+                        <div class="form-check form-switch mt-2">
                             <input type="hidden" name="autor_ve_nota_apresentacao" value="0">
                             <input class="form-check-input" type="checkbox" name="autor_ve_nota_apresentacao" value="1" id="apVe" @checked(old('autor_ve_nota_apresentacao', $config->autor_ve_nota_apresentacao))>
                             <label class="form-check-label" for="apVe">Autor vê a nota e os pareceres da apresentação (anônimos)</label>

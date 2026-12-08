@@ -7,6 +7,8 @@ use App\Models\ChamadaVoluntario;
 use App\Models\DemandaVoluntario;
 use App\Models\Evento;
 use App\Models\Voluntario;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Str;
 use App\Services\VoluntarioService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -26,6 +28,7 @@ class VoluntarioGestaoController extends Controller
         $voluntarios = Voluntario::with(['usuario', 'participante', 'chamada', 'demandas'])->where('evento_id', $evento->id)
             ->when($status && isset(Voluntario::STATUS[$status]), fn ($q) => $q->where('status', $status))
             ->when($request->filled('q'), fn ($q) => $q->whereHas('usuario', fn ($u) => $u->where('name', 'like', '%' . $request->q . '%')->orWhere('email', 'like', '%' . $request->q . '%')))
+            ->when($request->boolean('sem_atividade'), fn ($q) => $q->where('status', 'aprovado')->doesntHave('demandas'))
             ->orderByRaw("CASE status WHEN 'inscrito' THEN 0 WHEN 'aprovado' THEN 1 WHEN 'lista_espera' THEN 2 WHEN 'reprovado' THEN 3 WHEN 'desistente' THEN 4 ELSE 5 END")->latest()->get();
 
         $certificados = \App\Models\Equipe::where('evento_id', $evento->id)->where('funcao', 'Voluntário')->get()->keyBy('participante_id');
@@ -40,7 +43,118 @@ class VoluntarioGestaoController extends Controller
             'atividades' => $evento->atividades()->orderBy('data_inicio')->get(),
             'contagem' => Voluntario::where('evento_id', $evento->id)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status'),
             'status' => $status, 'certificados' => $certificados,
+            'semAtividade' => $request->boolean('sem_atividade'),
+            'indicadores' => $this->indicadores($evento),
         ]);
+    }
+
+    /** Números para o topo da gestão: pessoas, vagas e quem ainda não tem atividade. */
+    private function indicadores(Evento $evento): array
+    {
+        $demandas = $evento->demandasVoluntarios()->withCount('voluntarios')->get();
+
+        return [
+            'aprovados' => Voluntario::where('evento_id', $evento->id)->where('status', 'aprovado')->count(),
+            'semAtividade' => Voluntario::where('evento_id', $evento->id)->where('status', 'aprovado')->doesntHave('demandas')->count(),
+            'atividades' => $demandas->count(),
+            'atividadesCompletas' => $demandas->filter(fn ($d) => $d->vagas !== null && $d->voluntarios_count >= $d->vagas)->count(),
+            'vagas' => $demandas->whereNotNull('vagas')->sum('vagas'),
+            'vinculados' => $demandas->sum('voluntarios_count'),
+        ];
+    }
+
+    /** Ações em lote sobre os inscritos selecionados: decidir a situação ou vincular a uma atividade. */
+    public function lote(Request $request, Evento $evento)
+    {
+        $this->authorize('gerenciar', $evento);
+
+        $dados = $request->validate([
+            'acao' => ['required', Rule::in(['aprovar', 'lista_espera', 'reprovar', 'alocar'])],
+            'voluntario_ids' => ['required', 'array', 'min:1', 'max:500'],
+            'voluntario_ids.*' => ['integer', Rule::exists('voluntarios', 'id')->where('evento_id', $evento->id)],
+            'demanda_id' => ['nullable', 'required_if:acao,alocar', Rule::exists('demandas_voluntarios', 'id')->where('evento_id', $evento->id)],
+            'ignorar_conflito' => 'nullable|boolean',
+        ], [
+            'voluntario_ids.required' => 'Selecione ao menos um voluntário.',
+            'demanda_id.required_if' => 'Escolha a atividade para vincular os voluntários.',
+        ]);
+
+        $voluntarios = Voluntario::with('usuario')->whereIn('id', $dados['voluntario_ids'])->get();
+        $ok = 0;
+        $problemas = [];
+
+        if ($dados['acao'] === 'alocar') {
+            $demanda = DemandaVoluntario::findOrFail($dados['demanda_id']);
+            foreach ($voluntarios as $vol) {
+                try {
+                    $this->service->alocar($vol, $demanda->fresh(), $request->boolean('ignorar_conflito'));
+                    $ok++;
+                } catch (\DomainException $e) {
+                    $problemas[] = $vol->usuario->name . ': ' . $e->getMessage();
+                }
+            }
+            $sucesso = "{$ok} voluntário(s) vinculado(s) à atividade.";
+        } else {
+            $status = ['aprovar' => 'aprovado', 'lista_espera' => 'lista_espera', 'reprovar' => 'reprovado'][$dados['acao']];
+            foreach ($voluntarios as $vol) {
+                try {
+                    $this->service->decidir($vol, $request->user(), $status);
+                    $ok++;
+                } catch (\DomainException $e) {
+                    $problemas[] = $vol->usuario->name . ': ' . $e->getMessage();
+                }
+            }
+            $sucesso = "{$ok} voluntário(s) com a nova situação.";
+        }
+
+        $resp = back()->with('aba', 'inscritos');
+        if ($ok) {
+            $resp->with('success', $sucesso);
+        }
+        if ($problemas) {
+            $resp->with('error', implode(' | ', $problemas));
+        }
+
+        return $resp;
+    }
+
+    // ---------- Distribuição por atividade ----------
+    public function distribuicao(Evento $evento)
+    {
+        $this->authorize('gerenciar', $evento);
+
+        return view('admin.voluntarios.distribuicao', $this->dadosDistribuicao($evento));
+    }
+
+    public function distribuicaoPdf(Evento $evento)
+    {
+        $this->authorize('gerenciar', $evento);
+        $dados = $this->dadosDistribuicao($evento);
+
+        if ($dados['demandas']->isEmpty()) {
+            return redirect()->route('admin.voluntarios.distribuicao', $evento)->with('error', 'Crie ao menos uma atividade de voluntários para gerar o PDF.');
+        }
+
+        return Pdf::loadView('admin.voluntarios.distribuicao-pdf', $dados)
+            ->setPaper('a4', 'portrait')
+            ->download('Distribuicao-voluntarios-' . Str::slug($evento->titulo) . '.pdf');
+    }
+
+    /** @return array<string, mixed> */
+    private function dadosDistribuicao(Evento $evento): array
+    {
+        $demandas = $evento->demandasVoluntarios()->with(['voluntarios.usuario'])->orderBy('data_inicio')->orderBy('titulo')->get();
+        $aprovados = Voluntario::with('usuario')->where('evento_id', $evento->id)->where('status', 'aprovado')->get();
+        $alocados = $demandas->flatMap(fn ($d) => $d->voluntarios->pluck('id'))->unique();
+
+        return [
+            'evento' => $evento,
+            'demandas' => $demandas,
+            'semAtividade' => $aprovados->reject(fn ($v) => $alocados->contains($v->id))->sortBy(fn ($v) => mb_strtolower($v->usuario->name))->values(),
+            'totalAprovados' => $aprovados->count(),
+            'totalVagas' => $demandas->whereNotNull('vagas')->sum('vagas'),
+            'totalVinculos' => $demandas->sum(fn ($d) => $d->voluntarios->count()),
+        ];
     }
 
     // ---------- Chamadas ----------

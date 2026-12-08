@@ -464,7 +464,7 @@
                         Desempate da apresentação concluído por <strong>{{ $dsAp->avaliador->name }}</strong> (nota {{ number_format($dsAp->nota_final, 2, ',', '.') }}). A nota é a média de todos os avaliadores.
                     @endif
                 </div>
-            @elseif($resultadoAp['divergenciaAlta'])
+            @elseif($resultadoAp['divergenciaAlta'] && $trabalho->evento->trabalhoConfig?->desempate_apresentacao)
                 <div class="alert alert-warning small py-2 mt-2 mb-0">
                     <i class="fa-solid fa-triangle-exclamation me-1"></i>
                     Divergência alta entre os avaliadores da apresentação ({{ number_format($resultadoAp['divergencia'], 2, ',', '.') }} pontos). Adicione um <strong>avaliador de desempate</strong>.

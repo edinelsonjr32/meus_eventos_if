@@ -4,12 +4,23 @@
             <a href="{{ route('admin.eventos.show', $evento->id) }}" class="btn btn-light rounded-circle shadow-sm" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-arrow-left"></i></a>
             <div><h3 class="fw-bold m-0">Voluntários</h3><small class="text-secondary">{{ $evento->titulo }}</small></div>
         </div>
-        <a href="{{ route('admin.propostas.index', $evento->id) }}" class="btn btn-outline-secondary"><i class="fa-solid fa-chalkboard-user"></i> Propostas de minicursos</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('admin.voluntarios.distribuicao', $evento->id) }}" class="btn btn-outline-success"><i class="fa-solid fa-sitemap"></i> Distribuição por atividade</a>
+            <a href="{{ route('admin.propostas.index', $evento->id) }}" class="btn btn-outline-secondary"><i class="fa-solid fa-chalkboard-user"></i> Propostas de minicursos</a>
+        </div>
     </div>
 
     @if(session('success')) <div class="alert alert-success">{{ session('success') }}</div> @endif
     @if(session('error'))   <div class="alert alert-danger">{{ session('error') }}</div> @endif
     @if($errors->any()) <div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach($errors->all() as $e) <li>{{ $e }}</li> @endforeach</ul></div> @endif
+
+    {{-- Indicadores da gestão de voluntários --}}
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3"><div class="glass-card bg-white py-2 px-3"><div class="small text-secondary">Aprovados</div><div class="fs-4 fw-bold">{{ $indicadores['aprovados'] }}</div></div></div>
+        <div class="col-6 col-md-3"><div class="glass-card bg-white py-2 px-3"><div class="small text-secondary">Aprovados sem atividade</div><div class="fs-4 fw-bold {{ $indicadores['semAtividade'] ? 'text-warning' : '' }}">{{ $indicadores['semAtividade'] }}</div></div></div>
+        <div class="col-6 col-md-3"><div class="glass-card bg-white py-2 px-3"><div class="small text-secondary">Atividades</div><div class="fs-4 fw-bold">{{ $indicadores['atividades'] }} <small class="fs-6 text-secondary">· {{ $indicadores['atividadesCompletas'] }} completa(s)</small></div></div></div>
+        <div class="col-6 col-md-3"><div class="glass-card bg-white py-2 px-3"><div class="small text-secondary">Vagas preenchidas</div><div class="fs-4 fw-bold">{{ $indicadores['vinculados'] }}{{ $indicadores['vagas'] ? '/' . $indicadores['vagas'] : '' }}</div></div></div>
+    </div>
 
     <div x-data="{ aba: '{{ session('aba', $errors->any() ? 'atividades' : 'inscritos') }}' }">
         <ul class="nav nav-pills mb-3 gap-1">
@@ -97,21 +108,44 @@
                 @foreach(\App\Models\Voluntario::STATUS as $chave => $rotulo)
                     <a href="{{ route('admin.voluntarios.index', [$evento->id, 'status' => $chave]) }}" class="text-decoration-none"><x-badge tipo="voluntario" :valor="$chave" :extra="$contagem->get($chave, 0)" /></a>
                 @endforeach
+                <a href="{{ route('admin.voluntarios.index', [$evento->id, 'sem_atividade' => 1]) }}" class="text-decoration-none"><span class="sb {{ $semAtividade ? 'sb-pend' : 'sb-externo' }}">Aprovados sem atividade · {{ $indicadores['semAtividade'] }}</span></a>
                 <a href="{{ route('admin.voluntarios.listagem', [$evento->id, 'status' => $status ?: 'aprovado']) }}" class="btn btn-sm btn-outline-success ms-auto"><i class="fa-solid fa-file-csv"></i> Baixar listagem ({{ $status ? \App\Models\Voluntario::STATUS[$status] : 'aprovados' }})</a>
                 <form method="GET" class="d-flex gap-2">
                     @if($status)<input type="hidden" name="status" value="{{ $status }}">@endif
+                    @if($semAtividade)<input type="hidden" name="sem_atividade" value="1">@endif
                     <input type="search" name="q" value="{{ request('q') }}" class="form-control form-control-sm" placeholder="Nome ou e-mail">
                     <button class="btn btn-sm btn-light border"><i class="fa-solid fa-magnifying-glass"></i></button>
                 </form>
             </div>
 
+            {{-- Ações em lote sobre os inscritos marcados --}}
+            <form id="lote-vol" method="POST" action="{{ route('admin.voluntarios.lote', $evento->id) }}" class="glass-card bg-light border py-2 px-3 mb-3 d-flex flex-wrap align-items-center gap-2">
+                @csrf
+                <span class="small fw-bold"><i class="fa-regular fa-square-check me-1"></i> Selecionados: <span id="lote-n">0</span></span>
+                <button type="button" class="btn btn-sm btn-light border" onclick="marcarTodosVoluntarios(true)">Marcar todos</button>
+                <button type="button" class="btn btn-sm btn-light border" onclick="marcarTodosVoluntarios(false)">Limpar</button>
+                <button name="acao" value="aprovar" class="btn btn-sm btn-outline-success" onclick="return confirm('Aprovar os voluntários selecionados?')">Aprovar</button>
+                <button name="acao" value="lista_espera" class="btn btn-sm btn-outline-warning">Lista de espera</button>
+                <button name="acao" value="reprovar" class="btn btn-sm btn-outline-danger" onclick="return confirm('Marcar os selecionados como não selecionados?')">Não selecionar</button>
+                <span class="vr mx-1"></span>
+                <select name="demanda_id" class="form-select form-select-sm" style="max-width:260px" aria-label="Atividade para vincular">
+                    <option value="">Vincular a uma atividade…</option>
+                    @foreach($demandas as $d)<option value="{{ $d->id }}">{{ $d->titulo }}{{ $d->data_inicio ? ' (' . ($d->turnos() ? $d->quando() : $d->data_inicio->format('d/m H:i')) . ')' : '' }}</option>@endforeach
+                </select>
+                <div class="form-check d-flex align-items-center"><input class="form-check-input me-1" type="checkbox" name="ignorar_conflito" value="1" id="ign-lote"><label class="form-check-label small" for="ign-lote">ignorar conflito</label></div>
+                <button name="acao" value="alocar" class="btn btn-sm btn-primary-custom fw-bold"><i class="fa-solid fa-link"></i> Vincular</button>
+            </form>
+
             @forelse($voluntarios as $vol)
                 @php $equipe = $certificados->get($vol->participante_id); @endphp
                 <div class="glass-card mb-3" id="vol-{{ $vol->id }}" x-data="{ aberto: {{ session('abrir') == $vol->id ? 'true' : 'false' }} }">
                     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                        <div class="d-flex align-items-start gap-2 min-w-0">
+                            <input type="checkbox" class="form-check-input sel-vol mt-1" form="lote-vol" name="voluntario_ids[]" value="{{ $vol->id }}" aria-label="Selecionar {{ $vol->usuario->name }}">
                         <div class="min-w-0">
                             <div class="fw-bold texto-quebra d-flex flex-wrap align-items-center gap-2"><x-avatar :user="$vol->usuario" /> {{ $vol->usuario->name }} <x-badge tipo="voluntario" :valor="$vol->status" /></div>
                             <div class="small text-secondary">{{ $vol->usuario->email }}@if($vol->telefone) · {{ $vol->telefone }}@endif @if($vol->participante) · CPF {{ $vol->participante->cpf }}@endif · {{ $vol->chamada->titulo }}</div>
+                        </div>
                         </div>
                         <button type="button" class="btn btn-sm btn-light border" @click="aberto = !aberto"><i class="fa-solid" :class="aberto ? 'fa-chevron-up' : 'fa-chevron-down'"></i> Detalhes</button>
                     </div>
@@ -179,4 +213,17 @@
             @endforelse
         </div>
     </div>
+
+    <script>
+        function atualizaContagemVoluntarios() {
+            const n = document.querySelectorAll('.sel-vol:checked').length;
+            const el = document.getElementById('lote-n');
+            if (el) el.textContent = n;
+        }
+        function marcarTodosVoluntarios(marcar) {
+            document.querySelectorAll('.sel-vol').forEach(c => c.checked = marcar);
+            atualizaContagemVoluntarios();
+        }
+        document.addEventListener('change', e => { if (e.target.classList.contains('sel-vol')) atualizaContagemVoluntarios(); });
+    </script>
 </x-app-layout>

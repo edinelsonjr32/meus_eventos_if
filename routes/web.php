@@ -446,6 +446,9 @@ Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.'
         Route::put('voluntarios/chamadas/{chamada}', [$v, 'updateChamada'])->name('voluntarios.chamadas.update');
         Route::delete('voluntarios/chamadas/{chamada}', [$v, 'destroyChamada'])->name('voluntarios.chamadas.destroy');
         Route::get('voluntarios/listagem', [$v, 'listagem'])->name('voluntarios.listagem');
+        Route::get('voluntarios/distribuicao', [$v, 'distribuicao'])->name('voluntarios.distribuicao');
+        Route::get('voluntarios/distribuicao/pdf', [$v, 'distribuicaoPdf'])->name('voluntarios.distribuicao.pdf');
+        Route::post('voluntarios/lote', [$v, 'lote'])->name('voluntarios.lote');
         Route::post('voluntarios/chamadas/{chamada}/grupo-whatsapp', [$v, 'enviarGrupo'])->name('voluntarios.chamadas.grupo');
         Route::post('voluntarios/demandas', [$v, 'storeDemanda'])->name('voluntarios.demandas.store');
         Route::post('voluntarios/demandas/gerar', [$v, 'gerarDemandas'])->name('voluntarios.demandas.gerar');

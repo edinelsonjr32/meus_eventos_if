@@ -286,6 +286,9 @@ class AvaliacaoApresentacaoService
         if (!$this->elegivel($trabalho)) {
             return 'Só trabalhos aprovados têm a apresentação avaliada.';
         }
+        if (!$trabalho->evento->trabalhoConfig?->desempate_apresentacao) {
+            return 'O desempate na apresentação está desativado na configuração do evento.';
+        }
         if (!$this->divergenciaAlta($trabalho)) {
             return 'Não há divergência alta entre os avaliadores da apresentação (o limite é definido na chamada).';
         }

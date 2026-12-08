@@ -68,3 +68,26 @@ it('a gestão vê o desempate da apresentação na tela do trabalho e pode adici
     $this->actingAs($this->gestor)->get(route('gestao.trabalhos.show', $this->t->fresh()))->assertOk()
         ->assertSee('Desempate da apresentação: ')->assertSee('ainda não concluiu');
 });
+
+it('o admin pode desativar o desempate da apresentação na configuração geral', function () {
+    $this->evento->trabalhoConfig->update(['desempate_apresentacao' => false]);
+    concluidaAp($this, 'a1', 9);
+    concluidaAp($this, 'a2', 2);
+
+    expect($this->svc->motivoSemDesempate($this->t->fresh()))->toContain('desativado');
+    expect(fn () => $this->svc->atribuirDesempate($this->t->fresh(), $this->av['a3'], $this->gestor))->toThrow(DomainException::class, 'desativado');
+
+    $this->actingAs($this->gestor)->get(route('gestao.trabalhos.show', $this->t))->assertOk()
+        ->assertDontSee(route('gestao.trabalhos.apresentacoes.desempate', $this->t), false)
+        ->assertDontSee('Adicionar desempate da apresentação');
+});
+
+it('a tela de configuração salva a opção de desempate da apresentação', function () {
+    $this->actingAs($this->gestor)->put(route('gestao.trabalhos.apresentacoes.config', $this->evento), [
+        'avaliacao_apresentacao_ativa' => 1, 'peso_apresentacao' => 30, 'nota_minima_apresentacao' => 7,
+        'desempate_apresentacao' => 0,
+        'criterios' => [['nome' => 'Clareza', 'peso' => 1, 'nota_max' => 10]],
+    ])->assertSessionHasNoErrors();
+
+    expect($this->evento->trabalhoConfig->fresh()->desempate_apresentacao)->toBeFalse();
+});

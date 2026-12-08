@@ -50,7 +50,7 @@ class TrabalhoConfig extends Model
         'resumo_min_palavras', 'resumo_max_palavras', 'max_trabalhos_por_usuario', 'avaliacao_cega',
         'tipos_permitidos', 'regras_texto', 'chamada_tema', 'chamada_intro', 'template_url', 'template_anonimo_url', 'exige_resumo',
         'exige_palavras_chave', 'exige_cpf_apresentador',
-        'avaliacao_apresentacao_ativa', 'peso_apresentacao', 'nota_minima_apresentacao', 'premiacao_divulgada_em', 'cert_premio_cabecalho', 'cert_premio_corpo', 'cert_premio_rodape', 'autor_ve_nota_apresentacao',
+        'avaliacao_apresentacao_ativa', 'peso_apresentacao', 'nota_minima_apresentacao', 'premiacao_divulgada_em', 'cert_premio_cabecalho', 'cert_premio_corpo', 'cert_premio_rodape', 'autor_ve_nota_apresentacao', 'desempate_apresentacao',
     ];
 
     protected $casts = [
@@ -59,6 +59,7 @@ class TrabalhoConfig extends Model
         'premiacao_divulgada_em' => 'datetime',
         'nota_minima_apresentacao' => 'float',
         'autor_ve_nota_apresentacao' => 'boolean',
+        'desempate_apresentacao' => 'boolean',
         'avaliacao_cega' => 'boolean',
         'autor_ve_notas' => 'boolean',
         'autor_ve_pareceres' => 'boolean',
