@@ -61,6 +61,7 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
             'nota_minima_apresentacao' => ['required', 'numeric', 'min:0', 'max:10'],
             'autor_ve_nota_apresentacao' => ['nullable', 'boolean'],
             'desempate_apresentacao' => ['nullable', 'boolean'],
+            'sincronizar_criterios' => ['nullable', 'boolean'],
             'criterios' => ['nullable', 'array', 'max:15'],
             'criterios.*.id' => ['nullable', 'integer'],
             'criterios.*.nome' => ['required', 'string', 'max:255'],
@@ -71,12 +72,15 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
 
         $ativa = (bool) ($dados['avaliacao_apresentacao_ativa'] ?? false);
         $linhas = $dados['criterios'] ?? [];
-        if ($ativa && count($linhas) === 0 && $evento->criteriosApresentacao()->count() === 0) {
+        // Tela de configuração sincroniza a lista inteira (inclusive vazia); sem isso, os critérios atuais são mantidos
+        $sincronizar = $request->has('criterios') || $request->boolean('sincronizar_criterios');
+        $semCriterios = $sincronizar ? count($linhas) === 0 : !$evento->criteriosApresentacao()->where('ativo', true)->exists();
+        if ($ativa && $semCriterios) {
             return back()->withInput()->withErrors(['criterios' => 'Defina ao menos um critério para ativar a avaliação das apresentações.']);
         }
 
         $aviso = null;
-        DB::transaction(function () use ($evento, $dados, $ativa, $linhas, &$aviso) {
+        DB::transaction(function () use ($evento, $dados, $ativa, $linhas, $sincronizar, &$aviso) {
             $evento->trabalhoConfig->update([
                 'avaliacao_apresentacao_ativa' => $ativa,
                 'peso_apresentacao' => $dados['peso_apresentacao'],
@@ -85,7 +89,7 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
                 'desempate_apresentacao' => (bool) ($dados['desempate_apresentacao'] ?? false),
             ]);
 
-            if (request()->has('criterios') || $linhas) {
+            if ($sincronizar) {
                 $existentes = $evento->criteriosApresentacao()->get()->keyBy('id');
                 $usados = ApresentacaoAvaliacaoNota::whereIn('criterio_id', $existentes->keys())->pluck('criterio_id')->unique()->flip();
                 $mantidos = [];
