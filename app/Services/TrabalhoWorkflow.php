@@ -524,7 +524,11 @@ class TrabalhoWorkflow
         return $mapa;
     }
 
-    /** Descreve o conflito de interesse entre o avaliador e o trabalho, ou null se não houver. */
+    /**
+     * Descreve o conflito de interesse entre o avaliador e o trabalho, ou null se não houver.
+     * Qualquer função de autoria (autor principal, coautor, orientador, coorientador) conta, e a mesma regra
+     * de identificação usada em "ehAutor" e na listagem do autor: e-mail, vínculo de participante ou CPF.
+     */
     public function conflitoDeInteresse(Trabalho $trabalho, User $avaliador): ?string
     {
         $trabalho->loadMissing('autores');
@@ -533,17 +537,25 @@ class TrabalhoWorkflow
             return 'é o responsável pela submissão do trabalho';
         }
 
-        $emails = $trabalho->autores->pluck('email')->filter()->map(fn ($e) => mb_strtolower($e));
-        if ($emails->contains(mb_strtolower($avaliador->email))) {
-            return 'consta como autor do trabalho (e-mail)';
+        $autor = $trabalho->autores->first(fn ($a) => $a->pertenceA($avaliador));
+
+        return $autor
+            ? 'consta como ' . mb_strtolower($autor->tipoRotulo()) . ' do trabalho (' . $this->criterioDeAutoria($autor, $avaliador) . ')'
+            : null;
+    }
+
+    /** Qual dado identificou a pessoa como autor: e-mail, vínculo com o cadastro ou CPF. */
+    private function criterioDeAutoria(\App\Models\TrabalhoAutor $autor, User $usuario): string
+    {
+        if ($autor->email && mb_strtolower($autor->email) === mb_strtolower($usuario->email)) {
+            return 'e-mail';
         }
 
-        $cpf = $avaliador->participante?->cpf;
-        if ($cpf && $trabalho->autores->pluck('cpf')->filter()->contains($cpf)) {
-            return 'consta como autor do trabalho (CPF)';
+        if ($usuario->participante && $autor->participante_id === $usuario->participante->id) {
+            return 'cadastro';
         }
 
-        return null;
+        return 'CPF';
     }
 
     /**
