@@ -36,12 +36,12 @@ it('gestão configura critérios, peso e ativação da avaliação da apresenta�
     $this->actingAs($this->gestor)->get(route('gestao.trabalhos.apresentacoes.index', $this->evento))->assertOk()->assertSee('Avaliação das apresentações');
 
     $this->actingAs($this->gestor)->put(route('gestao.trabalhos.apresentacoes.config', $this->evento), [
-        'avaliacao_apresentacao_ativa' => 1, 'peso_apresentacao' => 40, 'nota_minima_apresentacao' => 6.5, 'autor_ve_nota_apresentacao' => 1,
+        'avaliacao_apresentacao_ativa' => 1, 'peso_apresentacao' => 40, 'autor_ve_nota_apresentacao' => 1,
         'criterios' => [['nome' => 'Domínio', 'peso' => 2, 'nota_max' => 10], ['nome' => 'Tempo', 'peso' => 1, 'nota_max' => 5]],
     ])->assertSessionHasNoErrors()->assertRedirect();
 
     $cfg = $this->evento->trabalhoConfig->fresh();
-    expect($cfg->avaliacao_apresentacao_ativa)->toBeTrue()->and($cfg->peso_apresentacao)->toBe(40)->and($cfg->nota_minima_apresentacao)->toBe(6.5)
+    expect($cfg->avaliacao_apresentacao_ativa)->toBeTrue()->and($cfg->peso_apresentacao)->toBe(40)
         ->and($this->evento->criteriosApresentacao()->pluck('nome')->all())->toBe(['Domínio', 'Tempo']);
 
     // ativar sem nenhum critério é recusado
@@ -236,11 +236,41 @@ it('REGRA: só é Aprovado (100%) quem passa no texto E na apresentação; senã
     // avaliar a apresentação a marca como apresentada: aprovado nas duas partes e apresentado = aguardando certificado
     expect($t->fresh()->resultado_apresentacao)->toBe('aprovado')->and($t->fresh()->statusFinal())->toBe('aguardando_certificado')->and($t->fresh()->aprovadoCompleto())->toBeTrue();
 
-    // subir a nota mínima para 9 reprova na apresentação: volta a ser só "aprovado na parte escrita"
-    $this->actingAs($this->gestor)->put(route('gestao.trabalhos.apresentacoes.config', $this->evento), [
-        'avaliacao_apresentacao_ativa' => 1, 'peso_apresentacao' => 30, 'nota_minima_apresentacao' => 9,
-    ])->assertSessionHasNoErrors();
+    // a média final (texto 8 e apresentação 8, peso 25%) é 8 >= 7: segue aprovado
+    expect($t->fresh()->notaGeral())->toBe(8.0);
+
+    // a média final (8) fica abaixo de uma nota mínima de aprovação 9 => reprovado pela média
+    $this->evento->trabalhoConfig->update(['nota_minima_aprovacao' => 9]);
+    app(AvaliacaoApresentacaoService::class)->recalcular($t->fresh());
     expect($t->fresh()->resultado_apresentacao)->toBe('reprovado')->and($t->fresh()->statusFinal())->toBe('aprovado_escrita');
+});
+
+it('a apresentação não elimina sozinha: nota baixa na apresentação entra só na média final', function () {
+    $t = $this->trabalho;
+    $t->update(['nota_final' => 10.0]);   // aprovado no texto com nota 10
+    $this->svc->atribuir($t, $this->av1, $this->gestor);
+    [$a1] = $t->avaliacoesApresentacao()->get()->all();
+    $c = $this->evento->criteriosApresentacao()->pluck('id');
+
+    // apresentação muito baixa (2), peso 25%: média final 10*0.75 + 2*0.25 = 8 >= 7 => NÃO elimina
+    $this->svc->concluir($a1, ['notas' => [$c[0] => 2, $c[1] => 2], 'parecer' => 'Apresentação fraca.']);
+    expect($t->fresh()->nota_apresentacao)->toBe(2.0)
+        ->and($t->fresh()->resultado_apresentacao)->toBe('aprovado')
+        ->and($t->fresh()->notaGeral())->toBe(8.0)
+        ->and($t->fresh()->aprovadoCompleto())->toBeTrue();
+});
+
+it('a apresentação elimina quando a média final fica abaixo do mínimo de aprovação', function () {
+    $t = $this->trabalho;   // nota do texto 8
+    $this->svc->atribuir($t, $this->av1, $this->gestor);
+    [$a1] = $t->avaliacoesApresentacao()->get()->all();
+    $c = $this->evento->criteriosApresentacao()->pluck('id');
+
+    // texto 8 (75%) + apresentação 0 (25%) = 6 < 7 => reprovado pela média
+    $this->svc->concluir($a1, ['notas' => [$c[0] => 0, $c[1] => 0], 'parecer' => 'Não apresentou o conteúdo.']);
+    expect($t->fresh()->resultado_apresentacao)->toBe('reprovado')
+        ->and($t->fresh()->statusFinalRotulo())->toBe('Aprovado na parte escrita')
+        ->and($t->fresh()->extraSituacao())->toBe('média final abaixo do mínimo');
 });
 
 it('REGRA: sem avaliação de apresentação ativa, a aprovação do texto continua valendo como Aprovado', function () {
@@ -289,7 +319,7 @@ it('REGRA: o complemento do selo não diz "aguardando apresentação" quando ela
     expect($this->trabalho->fresh()->extraSituacao())->toBe('aguardando resultado da apresentação');
 
     $this->trabalho->update(['resultado_apresentacao' => 'reprovado']);
-    expect($this->trabalho->fresh()->extraSituacao())->toBe('apresentação não aprovada');
+    expect($this->trabalho->fresh()->extraSituacao())->toBe('média final abaixo do mínimo');
 
     $this->trabalho->update(['resultado_apresentacao' => 'aprovado']);
     expect($this->trabalho->fresh()->extraSituacao())->toBeNull();
@@ -301,7 +331,7 @@ it('REGRA: certificado do trabalho exige aprovação nas duas partes quando a ap
 
     expect($cert->motivoInelegivel($this->trabalho->fresh()))->toBe('aguardando a aprovação na apresentação');
     $this->trabalho->update(['resultado_apresentacao' => 'reprovado']);
-    expect($cert->motivoInelegivel($this->trabalho->fresh()))->toBe('trabalho não aprovado na apresentação');
+    expect($cert->motivoInelegivel($this->trabalho->fresh()))->toBe('trabalho não aprovado: média final abaixo da nota mínima');
     $this->trabalho->update(['resultado_apresentacao' => 'aprovado']);
     expect($cert->motivoInelegivel($this->trabalho->fresh()))->toBeNull();
 

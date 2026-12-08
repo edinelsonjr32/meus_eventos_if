@@ -58,7 +58,6 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
         $dados = $request->validate([
             'avaliacao_apresentacao_ativa' => ['nullable', 'boolean'],
             'peso_apresentacao' => ['required', 'integer', 'min:0', 'max:100'],
-            'nota_minima_apresentacao' => ['required', 'numeric', 'min:0', 'max:10'],
             'autor_ve_nota_apresentacao' => ['nullable', 'boolean'],
             'desempate_apresentacao' => ['nullable', 'boolean'],
             'sincronizar_criterios' => ['nullable', 'boolean'],
@@ -84,7 +83,6 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
             $evento->trabalhoConfig->update([
                 'avaliacao_apresentacao_ativa' => $ativa,
                 'peso_apresentacao' => $dados['peso_apresentacao'],
-                'nota_minima_apresentacao' => $dados['nota_minima_apresentacao'],
                 'autor_ve_nota_apresentacao' => (bool) ($dados['autor_ve_nota_apresentacao'] ?? false),
                 'desempate_apresentacao' => (bool) ($dados['desempate_apresentacao'] ?? false),
             ]);

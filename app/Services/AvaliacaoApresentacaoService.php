@@ -237,12 +237,16 @@ class AvaliacaoApresentacaoService
         $notas = $this->concluidas($trabalho)->pluck('nota_final');
         $media = $notas->isEmpty() ? null : round($notas->avg(), 2);
 
-        // O resultado só sai quando não há mais avaliador pendente: média >= nota mínima => aprovado
+        // A apresentação não elimina sozinha: a nota entra na média final (texto + apresentação, com os pesos da configuração).
+        // O resultado só sai quando não há mais avaliador pendente; "reprovado" significa média final abaixo da nota mínima de aprovação.
         $pendentes = $trabalho->avaliacoesApresentacao()->whereIn('status', ['pendente', 'em_andamento'])->exists();
-        $minima = (float) ($trabalho->evento->trabalhoConfig?->nota_minima_apresentacao ?? 7);
-        $resultado = ($media === null || $pendentes) ? null : ($media >= $minima ? 'aprovado' : 'reprovado');
+        $trabalho->update(['nota_apresentacao' => $media]);
+        $trabalho->refresh()->load('evento.trabalhoConfig');
+        $geral = $trabalho->notaGeral();
+        $minima = (float) ($trabalho->evento->trabalhoConfig?->nota_minima_aprovacao ?? 7);
+        $resultado = ($media === null || $pendentes || $geral === null) ? null : ($geral >= $minima ? 'aprovado' : 'reprovado');
 
-        $trabalho->update(['nota_apresentacao' => $media, 'resultado_apresentacao' => $resultado]);
+        $trabalho->update(['resultado_apresentacao' => $resultado]);
 
         return $media;
     }

@@ -39,7 +39,7 @@ class CertificadoTrabalhoService
         // Com avaliação de apresentação ativa, certificado só para quem foi aprovado nas duas partes (texto + apresentação)
         if (!$trabalho->aprovadoCompleto()) {
             return $trabalho->resultado_apresentacao === 'reprovado'
-                ? 'trabalho não aprovado na apresentação'
+                ? 'trabalho não aprovado: média final abaixo da nota mínima'
                 : 'aguardando a aprovação na apresentação';
         }
 

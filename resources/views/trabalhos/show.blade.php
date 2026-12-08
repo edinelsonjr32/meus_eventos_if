@@ -147,7 +147,7 @@
                                 @if($trabalho->aprovadoCompleto())
                                     <i class="fa-solid fa-circle-check me-1"></i> <strong>Aprovado (parte escrita e apresentação).</strong> Seu trabalho entra nos Trabalhos Publicados, se houver autorização de publicação.
                                 @elseif($trabalho->resultado_apresentacao === 'reprovado')
-                                    <i class="fa-solid fa-circle-exclamation me-1"></i> Aprovado na <strong>parte escrita</strong>, mas não aprovado na apresentação.
+                                    <i class="fa-solid fa-circle-exclamation me-1"></i> Aprovado na <strong>parte escrita</strong>, mas a média final (texto e apresentação) ficou abaixo da nota mínima.
                                 @else
                                     <i class="fa-solid fa-circle-info me-1"></i> Aprovado na <strong>parte escrita</strong>. A aprovação completa depende da avaliação da sua apresentação.
                                 @endif

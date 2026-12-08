@@ -53,7 +53,7 @@
             </div>
 
             <div class="alert alert-light border small">
-                <strong>Regra de aprovação:</strong> o trabalho só é <strong>Aprovado (100%)</strong> quando é aprovado na <em>parte escrita</em> <u>e</u> na <em>apresentação</em> (média ≥ nota mínima). Aprovado só no texto aparece como <strong>Aprovado na parte escrita</strong>; só os aprovados nas duas partes entram nos Trabalhos Publicados.<br><strong>Como funciona:</strong> 1) o trabalho é <em>aprovado</em> (texto); 2) ele é apresentado na sessão/feira — marque <strong>Apresentado</strong> na linha do trabalho (ou deixe a frequência do autor marcar sozinha); 3) os avaliadores lançam a nota da <strong>apresentação</strong>; 4) o ranking soma texto e apresentação. Marcar "apresentado" só serve ao certificado; a nota da apresentação é separada.
+                <strong>Regra de aprovação:</strong> o trabalho só é <strong>Aprovado (100%)</strong> quando é aprovado na <em>parte escrita</em> <u>e</u> na <em>apresentação</em> A apresentação não elimina sozinha: a nota entra na <em>média final</em> (texto + apresentação, pelos pesos) e só fica abaixo do mínimo se a média final ficar abaixo da nota mínima de aprovação. Aprovado só no texto aparece como <strong>Aprovado na parte escrita</strong>; só os aprovados nas duas partes entram nos Trabalhos Publicados.<br><strong>Como funciona:</strong> 1) o trabalho é <em>aprovado</em> (texto); 2) ele é apresentado na sessão/feira — marque <strong>Apresentado</strong> na linha do trabalho (ou deixe a frequência do autor marcar sozinha); 3) os avaliadores lançam a nota da <strong>apresentação</strong>; 4) o ranking soma texto e apresentação. Marcar "apresentado" só serve ao certificado; a nota da apresentação é separada.
             </div>
 
             {{-- Configuração e critérios: recolhida para a tela principal focar nos trabalhos --}}
@@ -80,10 +80,6 @@
                             <input class="form-check-input" type="checkbox" name="autor_ve_nota_apresentacao" value="1" id="apVe" @checked(old('autor_ve_nota_apresentacao', $config->autor_ve_nota_apresentacao))>
                             <label class="form-check-label" for="apVe">Autor vê a nota e os pareceres da apresentação (anônimos)</label>
                         </div>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="small fw-bold text-secondary">Nota mínima para aprovar (0–10)</label>
-                        <input type="number" step="0.1" min="0" max="10" name="nota_minima_apresentacao" data-nome="Nota mínima da apresentação" class="form-control" value="{{ old('nota_minima_apresentacao', $config->nota_minima_apresentacao ?? 7) }}" required>
                     </div>
                     <div class="col-md-3">
                         <label class="small fw-bold text-secondary">Peso da apresentação na nota geral (%)</label>

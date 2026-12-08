@@ -265,7 +265,7 @@ class Trabalho extends Model
             return null;
         }
         if ($this->resultado_apresentacao === 'reprovado') {
-            return 'apresentação não aprovada';
+            return 'média final abaixo do mínimo';
         }
 
         return $this->apresentado ? 'aguardando resultado da apresentação' : 'aguardando apresentação';

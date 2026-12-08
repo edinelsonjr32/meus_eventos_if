@@ -28,7 +28,7 @@
     }
     if ($apAtiva) {
         $etapas[] = [($apAtiva ? '6' : '5') . '. Resultado final', $trabalho->aprovadoCompleto() && $aprovado ? 'ok' : ($aprovado && $trabalho->resultado_apresentacao === 'reprovado' ? 'atual' : 'futuro'),
-            $aprovado ? ($trabalho->aprovadoCompleto() ? 'Aprovado (texto + apresentação)' : ($trabalho->resultado_apresentacao === 'reprovado' ? 'apresentação não aprovada' : 'aprovado só na parte escrita')) : null];
+            $aprovado ? ($trabalho->aprovadoCompleto() ? 'Aprovado (texto + apresentação)' : ($trabalho->resultado_apresentacao === 'reprovado' ? 'média final abaixo do mínimo' : 'aprovado só na parte escrita')) : null];
     }
     $situ = $trabalho->statusFinal();
     $etapas[] = [($apAtiva ? '7' : '5') . '. Certificado', $situ === 'concluido' ? 'ok' : ($situ === 'aguardando_certificado' ? 'atual' : 'futuro'),
