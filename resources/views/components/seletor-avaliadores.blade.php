@@ -34,6 +34,9 @@
                 <input type="{{ $single ? 'radio' : 'checkbox' }}" class="form-check-input mt-1 flex-shrink-0" name="{{ $name }}" value="{{ $u->id }}" @disabled($tipo) @if($tipo) data-tipo="{{ $tipo }}" @endif>
                 <span class="min-w-0">
                     <span class="d-block fw-semibold texto-quebra">{{ $u->name }}</span>
+                    @if(!empty($u->previa))
+                        <span class="d-block small fw-semibold" style="color:#0f766e"><i class="fa-solid fa-clock-rotate-left me-1"></i>{{ $u->previa }}</span>
+                    @endif
                     @if($tipo)
                         <span class="d-block small" style="color:#b91c1c"><i class="fa-solid fa-ban me-1"></i>{{ $motivo }}</span>
                     @else

@@ -176,6 +176,12 @@
                                     <x-badge tipo="sim-nao" valor="nao_apresentado" />
                                 @endif
                             </div>
+                            @php $escritaAv = $t->avaliacoes->where('status', 'concluida')->sortBy('concluida_em'); @endphp
+                            @if($escritaAv->isNotEmpty())
+                                <div class="small mt-1" style="color:#0f766e" title="Quem avaliou a parte escrita (referência para escolher os avaliadores da apresentação)">
+                                    <i class="fa-solid fa-clock-rotate-left me-1"></i>Texto: {{ $escritaAv->map(fn ($a) => $a->avaliador->name . ' (' . number_format((float) $a->nota_final, 2, ',', '.') . ')')->implode(', ') }}
+                                </div>
+                            @endif
                             @if($avs->isNotEmpty())
                                 <details class="lt-avaliadores small mt-1">
                                     <summary><i class="fa-solid fa-user-check me-1"></i> Avaliadores ({{ $totalAv }})</summary>

@@ -161,12 +161,16 @@ class TrabalhoGestaoController extends Controller
         $trabalho->load('avaliacoesApresentacao');
         // Avaliadores com o impedimento específico da apresentação (já atribuído / conflito), para o cartão da apresentação
         $impAp = $this->workflow->restricoesAvaliadores(collect([$trabalho]), $avaliadores, 'apresentacao')[$trabalho->id] ?? [];
-        $avaliadoresAp = $avaliadores->map(function ($u) use ($impAp) {
+        // Prévia: quem avaliou a parte escrita (rodadas concluídas) e a nota dada, como referência para escolher a apresentação
+        $previaEscrita = $trabalho->avaliacoes()->where('status', 'concluida')->with('avaliador')->orderBy('concluida_em')->get()->groupBy('avaliador_id');
+        $avaliadoresAp = $avaliadores->map(function ($u) use ($impAp, $previaEscrita) {
             $c = clone $u;
             $c->impedimento = $impAp[$u->id] ?? null;
+            $avaliacoesEscrita = $previaEscrita->get($u->id, collect());
+            $c->previa = $avaliacoesEscrita->isEmpty() ? null : 'Avaliou o texto · nota ' . $avaliacoesEscrita->map(fn ($a) => number_format((float) $a->nota_final, 2, ',', '.'))->implode(' / ');
 
             return $c;
-        });
+        })->sortBy(fn ($u) => ($u->previa ? '0' : '1') . mb_strtolower($u->name))->values();
         $pendenciasTrabalho = $this->pendencias->calcular(collect([$trabalho]))[$trabalho->id] ?? [];
 
         $trabalho->load(['avaliacoes.notas.criterio', 'certificados.autor', 'sessao']);
