@@ -20,7 +20,7 @@ class AgendaApresentacoes
     {
         return $evento->trabalhos()->where('status', 'aprovado')
             ->when(!$todasModalidades, fn ($q) => $q->where('modalidade_apresentacao', 'oral'))
-            ->with(['sala', 'autores', 'avaliacoesApresentacao.avaliador'])
+            ->with(['sala', 'autores', 'avaliacoesApresentacao.avaliador', 'avaliacoes.avaliador'])
             ->orderByRaw('apresentacao_inicio is null')->orderBy('apresentacao_inicio')->orderBy('codigo');
     }
 

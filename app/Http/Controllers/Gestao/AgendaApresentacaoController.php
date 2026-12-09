@@ -9,6 +9,7 @@ use App\Models\Trabalho;
 use App\Services\AgendaApresentacoes;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -37,7 +38,10 @@ class AgendaApresentacaoController extends Controller
         ];
 
         $filtros = ['q' => trim((string) $request->input('q')), 'situacao' => (string) $request->input('situacao'), 'sala' => $request->integer('sala') ?: null];
-        $trabalhos = $todos->filter(fn (Trabalho $t) => $this->casaFiltro($t, $filtros, $conflitos))->values();
+        $filtrados = $todos->filter(fn (Trabalho $t) => $this->casaFiltro($t, $filtros, $conflitos))->values();
+        // Paginação como na gestão de trabalhos: 20 por página, mantendo os filtros na URL
+        $pagina = max(1, $request->integer('page', 1));
+        $trabalhos = new LengthAwarePaginator($filtrados->forPage($pagina, 20)->values(), $filtrados->count(), 20, $pagina, ['path' => $request->url(), 'query' => $request->query()]);
 
         return view('gestao.trabalhos.agenda', [
             'evento' => $evento,

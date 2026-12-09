@@ -31,7 +31,7 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
         $trabalhos = $evento->trabalhos()->where('status', 'aprovado')
             ->when($atividadeId, fn ($q) => $q->where('atividade_id', $atividadeId))
             ->with(['sessao', 'avaliacoesApresentacao.avaliador', 'avaliacoes.avaliador', 'autores', 'evento.trabalhoConfig', 'certificados'])
-            ->orderBy('atividade_id')->orderBy('codigo')->get();
+            ->orderBy('atividade_id')->orderBy('codigo')->paginate(20)->withQueryString();
 
         $criterios = $evento->criteriosApresentacao()->where('ativo', true)->get();
 
@@ -39,7 +39,7 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
 
         return view('gestao.trabalhos.apresentacoes', [
             'evento' => $evento,
-            'restricoes' => $this->workflow->restricoesAvaliadores($trabalhos->load('avaliacoesApresentacao'), $avaliadores, 'apresentacao'),
+            'restricoes' => $this->workflow->restricoesAvaliadores($trabalhos->getCollection()->load('avaliacoesApresentacao'), $avaliadores, 'apresentacao'),
             'config' => $config,
             'trabalhos' => $trabalhos,
             'atividades' => $evento->atividades()->sessoesDeTrabalhos()->orderBy('data_inicio')->get(),

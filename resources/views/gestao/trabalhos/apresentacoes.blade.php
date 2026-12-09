@@ -18,7 +18,7 @@
                 <div>
                     <h3 class="fw-bold m-0">Avaliação das apresentações</h3>
                     <small class="text-secondary">
-                        {{ $evento->titulo }} · <strong>{{ $trabalhos->count() }}</strong> trabalho(s) aprovado(s) na parte escrita
+                        {{ $evento->titulo }} · <strong>{{ $trabalhos->total() }}</strong> trabalho(s) aprovado(s) na parte escrita
                     </small>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
@@ -127,7 +127,7 @@
                 </div>
             </form>
 
-            @if($config->avaliacao_apresentacao_ativa && $trabalhos->isNotEmpty())
+            @if($config->avaliacao_apresentacao_ativa && $trabalhos->total() > 0)
                 <x-lote-avaliadores :action="route('gestao.trabalhos.apresentacoes.lote', $evento)" :avaliadores="$avaliadores" :restricoes="$restricoes" />
             @endif
 

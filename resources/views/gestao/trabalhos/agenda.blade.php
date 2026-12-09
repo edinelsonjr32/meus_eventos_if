@@ -204,6 +204,12 @@
 
                         <div class="lt-aval">
                             @php $avs = $t->avaliacoesApresentacao->where('status', '!=', 'recusada'); @endphp
+                            @php $escritaAv = $t->avaliacoes->where('status', 'concluida')->sortBy('concluida_em'); @endphp
+                            @if($escritaAv->isNotEmpty())
+                                <div class="small mb-1" style="color:#0f766e" title="Quem avaliou a parte escrita (referência para escolher os avaliadores da apresentação)">
+                                    <i class="fa-solid fa-clock-rotate-left me-1"></i>Texto: {{ $escritaAv->map(fn ($a) => $a->avaliador?->name . ' (' . number_format((float) $a->nota_final, 2, ',', '.') . ')')->implode(', ') }}
+                                </div>
+                            @endif
                             @if($avs->isEmpty())
                                 <span class="text-muted small">Sem avaliadores</span>
                             @else
@@ -235,6 +241,7 @@
                     </div>
                 @endforelse
             </div>
+            <div class="mt-3">{{ $trabalhos->links() }}</div>
 
             @foreach($trabalhos as $t)
                 <form id="av{{ $t->id }}" action="{{ route('gestao.trabalhos.agenda.notificar', $evento) }}" method="POST" class="d-none">@csrf <input type="hidden" name="trabalhos[]" value="{{ $t->id }}"></form>
