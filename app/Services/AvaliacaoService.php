@@ -505,6 +505,59 @@ class AvaliacaoService
         return $trabalho->fresh();
     }
 
+    /** Situações em que a gestão pode alterar manualmente o resultado de um trabalho. */
+    public const STATUS_ALTERACAO_MANUAL = ['em_avaliacao', 'avaliado', 'resubmetido', 'aprovado', 'aguardando_correcao', 'reprovado'];
+
+    /**
+     * Alteração manual do resultado pela gestão, com justificativa obrigatória (ex.: aprovar com ressalvas
+     * fora do fluxo normal). Diferente da decisão final, não exige a nota mínima de aprovação: a
+     * justificativa fica registrada no histórico e nas comunicações ao autor.
+     *
+     * @throws \DomainException
+     */
+    public function alterarStatusManual(Trabalho $trabalho, User $gestor, string $decisao, string $justificativa, ?Carbon $prazoCorrecao = null): Trabalho
+    {
+        if (!isset(self::DECISOES[$decisao])) {
+            throw new \DomainException('Resultado inválido.');
+        }
+        if (!in_array($trabalho->status, self::STATUS_ALTERACAO_MANUAL, true)) {
+            throw new \DomainException('O status atual (' . $trabalho->statusRotulo() . ') não permite alteração manual de resultado.');
+        }
+        $justificativa = trim($justificativa);
+        if (mb_strlen($justificativa) < 10) {
+            throw new \DomainException('Informe a justificativa da alteração (mínimo de 10 caracteres).');
+        }
+        if ($decisao === 'aprovado_com_ressalvas' && (!$prazoCorrecao || $prazoCorrecao->isPast())) {
+            throw new \DomainException('Para aprovar com ressalvas, informe um prazo de correção no futuro.');
+        }
+
+        $novoStatus = self::DECISOES[$decisao];
+        $de = $trabalho->status;
+        $dePara = Trabalho::STATUS[$de] ?? $de;
+
+        DB::transaction(function () use ($trabalho, $gestor, $decisao, $justificativa, $prazoCorrecao, $novoStatus, $de, $dePara) {
+            $trabalho->update([
+                'status' => $novoStatus,
+                'decisao' => $decisao,
+                'decisao_justificativa' => $justificativa,
+                'decisao_em' => now(),
+                'decidido_por' => $gestor->id,
+                'prazo_correcao' => $decisao === 'aprovado_com_ressalvas' ? $prazoCorrecao : null,
+                'versao_final_pendente' => $decisao === 'aprovado_com_ressalvas',
+                'versao_final_enviada_em' => null,
+            ]);
+            $this->workflow->registrar($trabalho, $gestor, $de, $novoStatus, "Alteração manual de \"{$dePara}\" para \"" . (Trabalho::STATUS[$novoStatus] ?? $novoStatus) . "\" ({$decisao}). Justificativa: {$justificativa}");
+        });
+
+        $trabalho->load(['autores', 'evento', 'submetente']);
+        $emails = $trabalho->autores->pluck('email')->filter()->push($trabalho->submetente->email)->map(fn ($e) => mb_strtolower($e))->unique();
+        foreach ($emails as $email) {
+            Mail::to($email)->queue(new TrabalhoDecisaoMail($trabalho, $decisao));
+        }
+
+        return $trabalho->fresh();
+    }
+
     public function prorrogarCorrecao(Trabalho $trabalho, User $gestor, Carbon $novoPrazo): void
     {
         if (!$trabalho->versao_final_pendente && $trabalho->status !== Trabalho::AGUARDANDO_CORRECAO) {

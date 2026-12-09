@@ -261,6 +261,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/{trabalho}/apresentador', [$c, 'definirApresentador'])->name('apresentador');
         Route::post('/{trabalho}/encerrar-avaliacao', [$c, 'encerrarAvaliacao'])->name('encerrar');
         Route::post('/{trabalho}/decisao', [$c, 'decisao'])->name('decisao');
+        Route::post('/{trabalho}/alterar-status', [$c, 'alterarStatus'])->name('alterar-status');
         Route::post('/{trabalho}/avaliacoes/{avaliacao}/edicao', [$c, 'edicaoAvaliacao'])->name('avaliacoes.edicao');
         Route::post('/{trabalho}/recursos/{recurso}/decidir', [\App\Http\Controllers\Gestao\TrabalhoRecursoGestaoController::class, 'decidir'])->name('recursos.decidir');
         Route::post('/{trabalho}/prorrogar-correcao', [$c, 'prorrogarCorrecao'])->name('prorrogar');

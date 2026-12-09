@@ -346,6 +346,32 @@ class TrabalhoGestaoController extends Controller
         return $this->atribuirVarios($trabalho, $request, $dados['avaliadores'], $dados['prazo'] ?? null)->aplicar(back(), 'atribuição(ões)');
     }
 
+    /** Alteração manual do resultado do trabalho pela gestão, com justificativa obrigatória. */
+    public function alterarStatus(Request $request, Trabalho $trabalho)
+    {
+        $this->authorize('gerirTrabalhos', $trabalho->evento);
+
+        $dados = $request->validate([
+            'decisao' => ['required', Rule::in(array_keys(AvaliacaoService::DECISOES))],
+            'justificativa' => ['required', 'string', 'min:10', 'max:5000'],
+            'prazo_correcao' => ['nullable', 'date', 'after:today'],
+        ], [
+            'justificativa.required' => 'Informe a justificativa da alteração.',
+            'justificativa.min' => 'A justificativa deve ter ao menos 10 caracteres.',
+        ]);
+
+        try {
+            $this->avaliacao->alterarStatusManual(
+                $trabalho, $request->user(), $dados['decisao'], $dados['justificativa'],
+                !empty($dados['prazo_correcao']) ? Carbon::parse($dados['prazo_correcao'])->endOfDay() : null
+            );
+        } catch (\DomainException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Resultado alterado e autores avisados por e-mail.');
+    }
+
     /** Libera (ou revoga) a alteração de uma avaliação concluída pelo avaliador. Individual, uma única vez. */
     public function edicaoAvaliacao(Request $request, Trabalho $trabalho, \App\Models\TrabalhoAvaliacao $avaliacao)
     {

@@ -302,6 +302,30 @@
 </div>
 @endif
 
+{{-- Alteração manual do resultado (justificativa obrigatória), fora do fluxo normal --}}
+@if(in_array($trabalho->status, \App\Services\AvaliacaoService::STATUS_ALTERACAO_MANUAL, true))
+<details class="glass-card bg-white mb-4">
+    <summary class="fw-bold text-secondary px-1"><i class="fa-solid fa-pen-to-square me-1"></i> Alterar resultado manualmente</summary>
+    <form action="{{ route('gestao.trabalhos.alterar-status', $trabalho) }}" method="POST" class="mt-3" x-data="{ d: 'aprovado_com_ressalvas' }">
+        @csrf
+        <label class="small fw-bold text-secondary">Novo resultado</label>
+        <select name="decisao" class="form-select form-select-sm mb-2" x-model="d">
+            <option value="aprovado">Aprovar</option>
+            <option value="aprovado_com_ressalvas">Aprovar com ressalvas</option>
+            <option value="reprovado">Reprovar</option>
+        </select>
+        <div class="mb-2" x-show="d === 'aprovado_com_ressalvas'" x-cloak>
+            <label class="small fw-bold text-secondary">Prazo para a versão final</label>
+            <input type="date" name="prazo_correcao" class="form-control form-control-sm" min="{{ now()->addDay()->format('Y-m-d') }}">
+        </div>
+        <label class="small fw-bold text-secondary">Justificativa <span class="fw-normal">(obrigatória, aparece para o autor)</span></label>
+        <textarea name="justificativa" rows="3" minlength="10" required class="form-control form-control-sm mb-2" placeholder="Ex.: Aprovado com ressalvas: o resumo precisa ser ajustado conforme a banca."></textarea>
+        <div class="small text-muted mb-2">Esta alteração não exige a nota mínima de aprovação e fica registrada no histórico.</div>
+        <button class="btn btn-sm btn-outline-primary w-100 fw-bold" onclick="return confirm('Alterar o resultado deste trabalho? Os autores serão avisados por e-mail.')">Registrar alteração</button>
+    </form>
+</details>
+@endif
+
 {{-- Decisão --}}
 @if($resultado['podeDecidir'])
 <div class="glass-card bg-white mb-4" x-data="{ decisao: '{{ old('decisao', $resultado['media'] !== null && $resultado['media'] >= $resultado['notaMinima'] ? 'aprovado' : 'reprovado') }}' }">
