@@ -346,6 +346,29 @@ class TrabalhoGestaoController extends Controller
         return $this->atribuirVarios($trabalho, $request, $dados['avaliadores'], $dados['prazo'] ?? null)->aplicar(back(), 'atribuição(ões)');
     }
 
+    /** Libera (ou revoga) a alteração de uma avaliação concluída pelo avaliador. Individual, uma única vez. */
+    public function edicaoAvaliacao(Request $request, Trabalho $trabalho, \App\Models\TrabalhoAvaliacao $avaliacao)
+    {
+        $this->authorize('gerirTrabalhos', $trabalho->evento);
+        abort_unless($avaliacao->trabalho_id === $trabalho->id, 404);
+
+        $dados = $request->validate(['acao' => ['required', Rule::in(['liberar', 'revogar'])]]);
+
+        try {
+            if ($dados['acao'] === 'liberar') {
+                $this->avaliacao->liberarEdicao($avaliacao, $request->user());
+            } else {
+                $this->avaliacao->revogarEdicao($avaliacao, $request->user());
+            }
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', $dados['acao'] === 'liberar'
+            ? 'Alteração liberada: o avaliador poderá alterar a avaliação uma vez.'
+            : 'Liberação revogada.');
+    }
+
     /** Adiciona um avaliador de desempate quando há divergência alta entre os avaliadores. */
     public function desempate(Request $request, Trabalho $trabalho)
     {
@@ -674,6 +697,9 @@ class TrabalhoGestaoController extends Controller
             'avaliadores_por_trabalho' => ['required', 'integer', 'min:1', 'max:10'],
             'nota_minima_aprovacao' => ['required', 'numeric', 'min:0', 'max:10'],
             'divergencia_maxima' => ['required', 'numeric', 'min:0', 'max:10'],
+            'recurso_inicio' => ['nullable', 'date'],
+            'recurso_fim' => ['nullable', 'date', 'after_or_equal:recurso_inicio'],
+            'nota_minima_recurso' => ['nullable', 'numeric', 'min:0', 'max:10'],
             'autor_ve_notas' => ['nullable', 'boolean'],
             'autor_ve_pareceres' => ['nullable', 'boolean'],
             'exige_apresentacao_para_certificado' => ['nullable', 'boolean'],
@@ -722,6 +748,10 @@ class TrabalhoGestaoController extends Controller
                 'avaliadores_por_trabalho' => $dados['avaliadores_por_trabalho'],
                 'nota_minima_aprovacao' => $dados['nota_minima_aprovacao'],
                 'divergencia_maxima' => $dados['divergencia_maxima'],
+                'recurso_inicio' => $dados['recurso_inicio'] ?? null,
+                'recurso_fim' => $dados['recurso_fim'] ?? null,
+                // sem o campo, mantém o valor atual (ou 6 numa chamada nova)
+                'nota_minima_recurso' => $dados['nota_minima_recurso'] ?? ($evento->trabalhoConfig?->nota_minima_recurso ?? 6),
                 'autor_ve_notas' => (bool) ($dados['autor_ve_notas'] ?? false),
                 'autor_ve_pareceres' => (bool) ($dados['autor_ve_pareceres'] ?? false),
                 // Padrão seguro: sem o campo, mantém o valor atual (ou "exigir" numa chamada nova), nunca "não exigir"

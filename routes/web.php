@@ -149,6 +149,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/trabalhos/{trabalho}/autorizacao-publicacao', [\App\Http\Controllers\TrabalhoController::class, 'autorizarPublicacao'])->name('trabalhos.autorizacao-publicacao');
     Route::post('/trabalhos/{trabalho}/versao-final', [\App\Http\Controllers\TrabalhoController::class, 'enviarVersaoFinal'])->name('trabalhos.versao-final');
     Route::post('/trabalhos/{trabalho}/retirar', [\App\Http\Controllers\TrabalhoController::class, 'retirar'])->name('trabalhos.retirar');
+    Route::post('/trabalhos/{trabalho}/recurso', [\App\Http\Controllers\TrabalhoRecursoController::class, 'store'])->name('trabalhos.recurso');
     Route::delete('/trabalhos/{trabalho}', [\App\Http\Controllers\TrabalhoController::class, 'excluir'])->name('trabalhos.excluir');
 
     // --- PROPOSTAS DE MINICURSO/OFICINA (proponente) ---
@@ -260,6 +261,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/{trabalho}/apresentador', [$c, 'definirApresentador'])->name('apresentador');
         Route::post('/{trabalho}/encerrar-avaliacao', [$c, 'encerrarAvaliacao'])->name('encerrar');
         Route::post('/{trabalho}/decisao', [$c, 'decisao'])->name('decisao');
+        Route::post('/{trabalho}/avaliacoes/{avaliacao}/edicao', [$c, 'edicaoAvaliacao'])->name('avaliacoes.edicao');
+        Route::post('/{trabalho}/recursos/{recurso}/decidir', [\App\Http\Controllers\Gestao\TrabalhoRecursoGestaoController::class, 'decidir'])->name('recursos.decidir');
         Route::post('/{trabalho}/prorrogar-correcao', [$c, 'prorrogarCorrecao'])->name('prorrogar');
         Route::post('/{trabalho}/reavaliar', [$c, 'reavaliar'])->name('reavaliar');
         Route::post('/{trabalho}/arquivo-final', [$n, 'arquivoFinal'])->name('arquivo-final');

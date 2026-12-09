@@ -14,10 +14,12 @@ class TrabalhoAvaliacaoPolicy
     }
 
     /** Alterar uma avaliação já concluída: própria, rodada vigente e ainda sem decisão final. */
+    /** Alterar avaliação concluída: só com liberação individual da gestão (uma vez). */
     public function editar(User $user, TrabalhoAvaliacao $avaliacao): bool
     {
         return $avaliacao->avaliador_id === $user->id
             && $avaliacao->status === 'concluida'
+            && $avaliacao->edicao_liberada_em !== null
             && in_array($avaliacao->trabalho->status, ['em_avaliacao', 'avaliado'], true)
             && $avaliacao->rodada === $avaliacao->trabalho->rodadaAtual();
     }

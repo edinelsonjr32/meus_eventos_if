@@ -246,6 +246,20 @@
                     <div class="fw-bold text-danger">Confidencial (só gestão)</div>
                     <p class="texto-quebra">{{ $av->parecer_confidencial }}</p>
                 @endif
+                <div class="border-top pt-2 mt-2">
+                    @if($av->edicao_liberada_em)
+                        <p class="mb-1 text-warning fw-bold"><i class="fa-solid fa-unlock me-1"></i> Alteração liberada em {{ $av->edicao_liberada_em->format('d/m/Y H:i') }} (uma vez)</p>
+                        <form action="{{ route('gestao.trabalhos.avaliacoes.edicao', [$trabalho, $av]) }}" method="POST">
+                            @csrf <input type="hidden" name="acao" value="revogar">
+                            <button class="btn btn-sm btn-outline-secondary">Revogar liberação</button>
+                        </form>
+                    @elseif(in_array($trabalho->status, ['em_avaliacao', 'avaliado'], true))
+                        <form action="{{ route('gestao.trabalhos.avaliacoes.edicao', [$trabalho, $av]) }}" method="POST">
+                            @csrf <input type="hidden" name="acao" value="liberar">
+                            <button class="btn btn-sm btn-outline-primary" onclick="return confirm('Permitir que {{ $av->avaliador->name }} altere esta avaliação uma vez?')">Permitir alteração pelo avaliador</button>
+                        </form>
+                    @endif
+                </div>
             @elseif($av->status === 'recusada')
                 <p class="mt-2 mb-0"><strong>Motivo da recusa:</strong> {{ $av->parecer_confidencial }}</p>
             @else

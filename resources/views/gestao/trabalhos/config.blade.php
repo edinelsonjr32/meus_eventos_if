@@ -66,6 +66,20 @@
                             <label class="small fw-bold text-secondary">Avaliadores por trabalho</label>
                             <input type="number" min="1" max="10" name="avaliadores_por_trabalho" data-mascara="inteiro" class="form-control" value="{{ old('avaliadores_por_trabalho', $config->avaliadores_por_trabalho ?? 2) }}" required>
                         </div>
+                        <div class="col-md-6">
+                            <label class="small fw-bold text-secondary">Período de recurso: início</label>
+                            <input type="datetime-local" name="recurso_inicio" class="form-control" value="{{ old('recurso_inicio', $config->recurso_inicio?->format('Y-m-d\TH:i')) }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="small fw-bold text-secondary">Período de recurso: fim</label>
+                            <input type="datetime-local" name="recurso_fim" class="form-control" value="{{ old('recurso_fim', $config->recurso_fim?->format('Y-m-d\TH:i')) }}">
+                            <div class="form-text">Deixe em branco para não aceitar recursos.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="small fw-bold text-secondary">Nota mínima para recorrer (acima de)</label>
+                            <input type="number" step="0.01" min="0" max="10" name="nota_minima_recurso" class="form-control" value="{{ old('nota_minima_recurso', $config->nota_minima_recurso ?? 6) }}" required>
+                            <div class="form-text">Recurso só para reprovados com nota acima deste valor e abaixo da nota mínima de aprovação.</div>
+                        </div>
                     </div>
                 </div>
 

@@ -17,8 +17,10 @@ beforeEach(function () {
     expect($this->a->fresh()->status)->toBe('concluida');
 });
 
-it('o avaliador altera a avaliação concluída e a média é recalculada', function () {
+it('o avaliador altera a avaliação concluída, com liberação da gestão, e a média é recalculada', function () {
     $antes = $this->a->fresh();
+    $this->get(route('avaliador.avaliacoes.show', $this->a))->assertDontSee('Salvar alterações');
+    app(\App\Services\AvaliacaoService::class)->liberarEdicao($this->a->fresh(), mkUser('admin'));
     $this->get(route('avaliador.avaliacoes.show', $this->a))->assertOk()->assertSee('Salvar alterações')->assertDontSee('não pode mais ser editada')->assertDontSee('Concluir avaliação');
     $this->get(route('avaliador.avaliacoes.index'))->assertSee('Ver / editar');
 
@@ -43,6 +45,7 @@ it('depois da decisão da comissão, ou para outra pessoa, não é possível alt
 
 it('exige recomendação e não grava nada quando falta', function () {
     $nota = $this->a->fresh()->nota_final;
+    app(\App\Services\AvaliacaoService::class)->liberarEdicao($this->a->fresh(), mkUser('admin'));
     $this->post(route('avaliador.avaliacoes.atualizar', $this->a), ($this->dados)(2, ['recomendacao' => '']))->assertSessionHas('error');
     expect($this->a->fresh()->nota_final)->toEqual($nota)->and($this->a->notas()->first()->nota)->toEqual(8);
 });

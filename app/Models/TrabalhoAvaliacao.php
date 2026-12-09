@@ -19,6 +19,7 @@ class TrabalhoAvaliacao extends Model
     protected $fillable = [
         'trabalho_id', 'avaliador_id', 'rodada', 'desempate', 'status', 'atribuido_por', 'prazo', 'nota_final', 'parecer',
         'parecer_confidencial', 'recomendacao', 'concluida_em', 'lembrete_enviado_em',
+        'edicao_liberada_em', 'edicao_liberada_por',
     ];
 
     protected $casts = [

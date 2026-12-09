@@ -96,7 +96,7 @@ class AvaliacaoService
     }
 
     /**
-     * Conclui a avaliação: exige todas as notas e a recomendação (o parecer escrito é opcional).
+     * Conclui a avaliação: exige todas as notas e a recomendação. O parecer é opcional só ao aprovar sem ressalvas.
      *
      * @throws \DomainException
      */
@@ -117,6 +117,7 @@ class AvaliacaoService
         if (!array_key_exists((string) $avaliacao->recomendacao, TrabalhoAvaliacao::RECOMENDACOES)) {
             throw new \DomainException('Selecione a recomendação final.');
         }
+        $this->garantirParecer($avaliacao->recomendacao, $avaliacao->parecer);
 
         DB::transaction(function () use ($avaliacao, $avaliador, $criterios, $notas) {
             $avaliacao->update([
@@ -144,6 +145,9 @@ class AvaliacaoService
         DB::transaction(function () use ($avaliacao, $avaliador, $dados) {
             // trava o trabalho: a decisão da gestão não pode acontecer no meio da alteração
             $trabalho = \App\Models\Trabalho::whereKey($avaliacao->trabalho_id)->lockForUpdate()->first();
+            if ($avaliacao->edicao_liberada_em === null) {
+                throw new \DomainException('A alteração desta avaliação não foi liberada pela gestão.');
+            }
             if ($avaliacao->status !== 'concluida' || !in_array($trabalho->status, ['em_avaliacao', 'avaliado'], true) || $avaliacao->rodada !== $trabalho->rodadaAtual()) {
                 throw new \DomainException('Esta avaliação não pode mais ser alterada: o trabalho já recebeu decisão ou entrou em outra rodada.');
             }
@@ -168,6 +172,7 @@ class AvaliacaoService
             if (!array_key_exists((string) $recomendacao, TrabalhoAvaliacao::RECOMENDACOES)) {
                 throw new \DomainException('Selecione a recomendação final.');
             }
+            $this->garantirParecer($recomendacao, $dados['parecer'] ?? null);
 
             // campo enviado em branco apaga o texto anterior
             $avaliacao->fill(collect($dados)->only(['parecer', 'parecer_confidencial'])->all() + [
@@ -175,6 +180,8 @@ class AvaliacaoService
                 'nota_final' => $this->calcularNota($notas, $criterios),
             ])->save();
 
+            // a liberação é de uma única alteração
+            $avaliacao->update(['edicao_liberada_em' => null, 'edicao_liberada_por' => null]);
             $this->workflow->registrar($trabalho, $avaliador, $trabalho->status, $trabalho->status, 'Avaliação alterada pelo avaliador');
             $this->atualizarTrabalho($trabalho);
         });
@@ -183,6 +190,45 @@ class AvaliacaoService
         if ($trabalho->status === 'avaliado') {
             \App\Services\Notificacoes::gestaoDoTrabalho($trabalho, 'escrita', 'Uma avaliação foi alterada', 'Um avaliador alterou a avaliação já concluída. Confira antes de registrar a decisão.', 'alerta');
         }
+
+        return $avaliacao->fresh();
+    }
+
+    /**
+     * Gestão libera, para uma avaliação concluída, a alteração pelo avaliador (texto ou notas). A liberação vale
+     * para uma única alteração e só enquanto a comissão não decidiu.
+     *
+     * @throws \DomainException
+     */
+    public function liberarEdicao(TrabalhoAvaliacao $avaliacao, User $gestor): TrabalhoAvaliacao
+    {
+        $trabalho = $avaliacao->trabalho;
+        if ($avaliacao->status !== 'concluida') {
+            throw new \DomainException('Só é possível liberar a alteração de uma avaliação concluída.');
+        }
+        if (!in_array($trabalho->status, ['em_avaliacao', 'avaliado'], true) || $avaliacao->rodada !== $trabalho->rodadaAtual()) {
+            throw new \DomainException('A alteração só pode ser liberada antes da decisão da comissão.');
+        }
+
+        DB::transaction(function () use ($avaliacao, $trabalho, $gestor) {
+            $avaliacao->update(['edicao_liberada_em' => now(), 'edicao_liberada_por' => $gestor->id]);
+            $this->workflow->registrar($trabalho, $gestor, $trabalho->status, $trabalho->status, "Alteração da avaliação liberada ao avaliador {$avaliacao->avaliador->name}");
+        });
+
+        \App\Services\Notificacoes::avaliador($trabalho, $avaliacao->avaliador, 'escrita', 'Alteração de avaliação liberada',
+            'A gestão liberou a alteração da sua avaliação. Você pode ajustar o parecer e as notas uma vez.', 'info');
+
+        return $avaliacao->fresh();
+    }
+
+    /** @throws \DomainException */
+    public function revogarEdicao(TrabalhoAvaliacao $avaliacao, User $gestor): TrabalhoAvaliacao
+    {
+        if ($avaliacao->edicao_liberada_em === null) {
+            throw new \DomainException('Esta avaliação não tem alteração liberada.');
+        }
+        $avaliacao->update(['edicao_liberada_em' => null, 'edicao_liberada_por' => null]);
+        $this->workflow->registrar($avaliacao->trabalho, $gestor, $avaliacao->trabalho->status, $avaliacao->trabalho->status, "Liberação de alteração revogada da avaliação de {$avaliacao->avaliador->name}");
 
         return $avaliacao->fresh();
     }
@@ -204,6 +250,18 @@ class AvaliacaoService
 
         \App\Services\Notificacoes::gestaoDoTrabalho($avaliacao->trabalho->fresh(), 'escrita', 'Avaliador recusou um trabalho',
             "{$avaliador->name} recusou a avaliação. Designe outra pessoa.", 'alerta', trim($motivo));
+    }
+
+    /**
+     * Parecer escrito: opcional ao aprovar sem ressalvas; obrigatório ao aprovar com ressalvas ou reprovar.
+     *
+     * @throws \DomainException
+     */
+    public function garantirParecer(?string $recomendacao, ?string $parecer): void
+    {
+        if (in_array($recomendacao, ['aprovar_com_ressalvas', 'reprovar'], true) && trim((string) $parecer) === '') {
+            throw new \DomainException('O parecer é obrigatório para aprovar com ressalvas ou reprovar.');
+        }
     }
 
     private function garantirEditavel(TrabalhoAvaliacao $avaliacao): void

@@ -160,6 +160,8 @@ it('calcula a nota ponderada (pesos 1 e 2: 10 e 5 → 6,67) e conclui', function
 it('depois de concluída não volta a rascunho; com decisão registrada não se altera mais', function () {
     concluirAvaliacao($this->a1);
     $this->actingAs($this->av1)->post(route('avaliador.avaliacoes.salvar', $this->a1), ['parecer' => 'mudei'])->assertForbidden();
+    $this->actingAs($this->av1)->get(route('avaliador.avaliacoes.show', $this->a1))->assertOk()->assertDontSee('Salvar alterações');
+    app(\App\Services\AvaliacaoService::class)->liberarEdicao($this->a1->fresh(), mkUser('admin'));
     $this->actingAs($this->av1)->get(route('avaliador.avaliacoes.show', $this->a1))->assertOk()->assertSee('Salvar alterações');
 
     Trabalho::whereKey($this->trabalho->id)->update(['status' => 'aprovado', 'decisao' => 'aprovado']);
