@@ -1,20 +1,43 @@
 @php
     $fmtData = fn ($d) => $d ? $d->format('d/m H:i') : null;
-    $pendentes = $trabalhos->filter(fn ($t) => $t->agendaPendenteDeAviso())->count();
-    $semHorario = $trabalhos->filter(fn ($t) => !$t->agendado())->count();
+    $filtrado = $filtros['q'] !== '' || $filtros['situacao'] !== '' || $filtros['sala'];
 @endphp
 <x-app-layout>
     <div class="row justify-content-center">
         <div class="col-xl-11">
 
-            <div class="d-flex align-items-center gap-3 mb-4">
-                <a href="{{ route('gestao.trabalhos.index', $evento) }}" class="btn btn-light rounded-circle shadow-sm" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-arrow-left"></i></a>
-                <div class="flex-grow-1">
+            @include('gestao.trabalhos._estilos-lista')
+
+            <style>
+                .lt-cab, .lt-item { grid-template-columns: 34px minmax(0, 1fr) 190px 150px 230px 124px; }
+                .lt-item > .lt-cat { grid-column: 3; }
+                .lt-item > .lt-status { grid-column: 4; }
+                .lt-item > .lt-aval { grid-column: 5; }
+                .lt-item > .lt-acoes { grid-column: 6; }
+                .lt-avaliadores summary { cursor: pointer; font-size: .78rem; font-weight: 700; color: #047857; list-style: none; }
+                .lt-avaliadores summary::-webkit-details-marker { display: none; }
+                .lt-avaliadores[open] summary { margin-bottom: .35rem; }
+                .lt-avaliador { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; font-size: .78rem; margin-bottom: .2rem; }
+                .lt-cat small { display: block; }
+                .lt-conflito { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+            </style>
+
+            <div class="d-flex align-items-start justify-content-between mb-3 flex-wrap gap-3">
+                <div>
                     <h3 class="fw-bold m-0">Agenda das apresentações orais</h3>
-                    <small class="text-secondary">{{ $evento->titulo }} · salas virtuais, horários e aviso aos autores e avaliadores</small>
+                    <small class="text-secondary">
+                        {{ $evento->titulo }} · <strong>{{ $contagens['total'] }}</strong> trabalho(s) na agenda
+                    </small>
                 </div>
-                <a href="{{ route('gestao.trabalhos.apresentacoes.index', $evento) }}" class="btn btn-outline-secondary btn-sm fw-bold"><i class="fa-solid fa-clipboard-check me-1"></i> Avaliação das apresentações</a>
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#salasAg" aria-expanded="{{ ($salas->isEmpty() || $errors->any()) ? 'true' : 'false' }}" aria-controls="salasAg">
+                        <i class="fa-solid fa-video me-1"></i> Salas virtuais ({{ $salas->count() }})
+                    </button>
+                    <a href="{{ route('gestao.trabalhos.apresentacoes.index', $evento) }}" class="btn btn-outline-secondary"><i class="fa-solid fa-clipboard-check me-1"></i> Avaliação das apresentações</a>
+                </div>
             </div>
+
+            @include('gestao.trabalhos._navegacao', ['ativa' => 'agenda'])
 
             @if(session('success')) <div class="alert alert-success">{{ session('success') }}</div> @endif
             @if(session('warning')) <div class="alert alert-warning">{{ session('warning') }}</div> @endif
@@ -26,8 +49,9 @@
                 Depois envie o aviso: autores e avaliadores recebem sala e horário por e-mail e ganham o botão <strong>Entrar na sala</strong> na plataforma. Um lembrete automático sai 30 minutos antes.
             </div>
 
-            {{-- ===== Salas ===== --}}
-            <div class="glass-card bg-white mb-4" x-data="{ nova: {{ $salas->isEmpty() || old('_form') === 'nova' ? 'true' : 'false' }} }">
+            {{-- ===== Salas (recolhidas, como a configuração das apresentações) ===== --}}
+            <div class="collapse{{ ($salas->isEmpty() || $errors->any()) ? ' show' : '' }} mb-4" id="salasAg">
+            <div class="glass-card bg-white" x-data="{ nova: {{ $salas->isEmpty() || old('_form') === 'nova' ? 'true' : 'false' }} }">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h6 class="fw-bold text-success m-0"><i class="fa-solid fa-video me-1"></i> Salas virtuais ({{ $salas->count() }})</h6>
                     <button type="button" class="btn btn-sm btn-primary-custom" @click="nova = !nova"><i class="fa-solid fa-plus"></i> Nova sala</button>
@@ -75,12 +99,13 @@
                     <p class="small text-muted mb-0">Cadastre as salas virtuais (Meet, Zoom, Teams). Um mesmo link atende a várias apresentações em horários diferentes.</p>
                 @endforelse
             </div>
+            </div>
 
-            {{-- ===== Programação ===== --}}
-            <form id="prog" action="{{ route('gestao.trabalhos.agenda.programar', $evento) }}" method="POST" class="glass-card bg-white mb-4">
+            {{-- ===== Programação em sequência ===== --}}
+            <form id="prog" action="{{ route('gestao.trabalhos.agenda.programar', $evento) }}" method="POST" class="glass-card bg-white mb-3">
                 @csrf
                 <h6 class="fw-bold text-success mb-1"><i class="fa-regular fa-calendar-check me-1"></i> Programar em sequência</h6>
-                <p class="small text-muted">Marque os trabalhos na tabela, escolha a sala e o horário da primeira apresentação: as demais seguem uma após a outra (ordem do protocolo), com a duração e o intervalo informados.</p>
+                <p class="small text-muted">Marque os trabalhos na lista abaixo, escolha a sala e o horário da primeira apresentação: as demais seguem uma após a outra (ordem do protocolo), com a duração e o intervalo informados.</p>
                 <div class="row g-2 align-items-end">
                     <div class="col-md-3"><label class="small fw-bold">Sala *</label>
                         <select name="sala_id" class="form-select form-select-sm" required>
@@ -90,61 +115,148 @@
                     <div class="col-md-3"><label class="small fw-bold">Primeira apresentação *</label><input type="datetime-local" name="inicio" class="form-control form-control-sm" value="{{ old('inicio') }}" required></div>
                     <div class="col-md-2"><label class="small fw-bold">Duração (min) *</label><input type="number" name="duracao" min="1" max="480" class="form-control form-control-sm" value="{{ old('duracao', $duracaoPadrao) }}" required></div>
                     <div class="col-md-2"><label class="small fw-bold">Intervalo (min)</label><input type="number" name="intervalo" min="0" max="240" class="form-control form-control-sm" value="{{ old('intervalo', 5) }}"></div>
-                    <div class="col-md-2"><button class="btn btn-primary-custom btn-sm fw-bold w-100" @disabled($salas->where('ativo', true)->isEmpty())><i class="fa-solid fa-wand-magic-sparkles me-1"></i> Programar marcados</button></div>
+                    <div class="col-md-2"><button class="btn btn-primary-custom btn-sm fw-bold w-100" data-exige-selecao @if($salas->where('ativo', true)->isEmpty()) data-sem-salas disabled @else disabled @endif><i class="fa-solid fa-wand-magic-sparkles me-1"></i> Programar marcados</button></div>
                     <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="ignorar_conflito" value="1" id="ign"><label class="form-check-label small" for="ign">Ignorar conflito de horário na sala</label></div></div>
                 </div>
             </form>
 
-            {{-- ===== Trabalhos ===== --}}
-            <div class="glass-card bg-white">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <h6 class="fw-bold text-success m-0">Apresentações ({{ $trabalhos->count() }}) <span class="text-muted fw-normal small">· {{ $semHorario }} sem horário · {{ $pendentes }} com aviso pendente</span></h6>
-                    <div class="d-flex flex-wrap gap-2">
-                        <a href="{{ route('gestao.trabalhos.agenda.index', [$evento, 'todas' => $todas ? 0 : 1]) }}" class="btn btn-sm btn-light border">{{ $todas ? 'Só orais' : 'Incluir pôsteres' }}</a>
-                        <button type="submit" form="prog" formaction="{{ route('gestao.trabalhos.agenda.notificar', $evento) }}" class="btn btn-sm btn-outline-success fw-bold" onclick="return confirm('Enviar sala e horário aos autores e avaliadores dos trabalhos marcados?')"><i class="fa-solid fa-paper-plane me-1"></i> Avisar marcados</button>
-                        <button type="submit" form="avisar-todos" class="btn btn-sm btn-success fw-bold" @disabled($pendentes === 0) onclick="return confirm('Enviar aviso a todas as apresentações com aviso pendente?')"><i class="fa-solid fa-bell me-1"></i> Avisar pendentes ({{ $pendentes }})</button>
+            {{-- ===== Indicadores ===== --}}
+            <div class="d-flex flex-wrap gap-2 mb-3 small">
+                <span class="sb sb-externo"><strong>{{ $contagens['semHorario'] }}</strong>&nbsp;sem horário</span>
+                <span class="sb sb-pend"><strong>{{ $contagens['pendentes'] }}</strong>&nbsp;com aviso pendente</span>
+                <span class="sb sb-ok"><strong>{{ $contagens['avisados'] }}</strong>&nbsp;avisados</span>
+                @if($contagens['conflitos'])<span class="sb lt-conflito"><strong>{{ $contagens['conflitos'] }}</strong>&nbsp;em conflito de sala</span>@endif
+            </div>
+
+            {{-- ===== Filtros ===== --}}
+            <form method="GET" class="glass-card bg-white mb-3" id="filtros-agenda">
+                <input type="hidden" name="todas" value="{{ $todas ? 1 : 0 }}">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-4">
+                        <input type="search" name="q" value="{{ $filtros['q'] }}" class="form-control form-control-sm" placeholder="Buscar por código, título ou autor" aria-label="Buscar trabalho">
+                    </div>
+                    <div class="col-md-3">
+                        <select name="situacao" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Situação do aviso">
+                            <option value="">Todas as situações</option>
+                            <option value="sem_horario" @selected($filtros['situacao'] === 'sem_horario')>Sem horário</option>
+                            <option value="pendente" @selected($filtros['situacao'] === 'pendente')>Aviso pendente</option>
+                            <option value="avisado" @selected($filtros['situacao'] === 'avisado')>Avisados</option>
+                            <option value="conflito" @selected($filtros['situacao'] === 'conflito')>Em conflito de sala</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <select name="sala" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Sala">
+                            <option value="">Todas as salas</option>
+                            @foreach($salas as $s)<option value="{{ $s->id }}" @selected($filtros['sala'] === $s->id)>{{ $s->nome }}</option>@endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-2 d-flex gap-2">
+                        <button class="btn btn-sm btn-outline-secondary w-100">Filtrar</button>
+                        @if($filtrado)<a href="{{ route('gestao.trabalhos.agenda.index', [$evento, 'todas' => $todas ? 1 : 0]) }}" class="btn btn-sm btn-light border" title="Limpar filtros">✕</a>@endif
                     </div>
                 </div>
-                <form id="avisar-todos" action="{{ route('gestao.trabalhos.agenda.notificar', $evento) }}" method="POST">@csrf</form>
+            </form>
 
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle small">
-                        <thead><tr><th style="width:30px"><input type="checkbox" onclick="document.querySelectorAll('.sel-ag').forEach(c => c.checked = this.checked)" title="Marcar todos"></th><th>Trabalho</th><th>Sala</th><th>Horário</th><th>Aviso</th><th>Avaliadores</th><th></th></tr></thead>
-                        <tbody>
-                        @forelse($trabalhos as $t)
-                            <tr>
-                                <td><input type="checkbox" form="prog" class="sel-ag" name="trabalhos[]" value="{{ $t->id }}"></td>
-                                <td>
-                                    <a href="{{ route('gestao.trabalhos.show', $t) }}" class="fw-bold text-decoration-none">{{ $t->codigo }}</a>
-                                    <span class="badge bg-light text-dark border">{{ \App\Models\Trabalho::MODALIDADES[$t->modalidade_apresentacao] ?? '—' }}</span>
-                                    <div class="text-muted">{{ \Illuminate\Support\Str::limit($t->titulo, 70) }}</div>
-                                </td>
-                                <td>@if($t->sala)<i class="fa-solid fa-video text-success me-1"></i>{{ $t->sala->nome }}@else <span class="text-muted">—</span>@endif</td>
-                                <td>
-                                    @if($t->agendado())
-                                        <strong>{{ $fmtData($t->apresentacao_inicio) }}</strong>@if($t->apresentacao_fim) – {{ $t->apresentacao_fim->format('H:i') }}@endif
-                                        @if(in_array($t->id, $conflitos, true)) <span class="badge bg-danger" title="Duas apresentações na mesma sala ao mesmo tempo">conflito</span>@endif
-                                    @else <span class="text-muted">Sem horário</span> @endif
-                                </td>
-                                <td>
-                                    @if(!$t->agendado()) <span class="text-muted">—</span>
-                                    @elseif($t->agendaPendenteDeAviso()) <span class="badge bg-warning text-dark">{{ $t->agenda_notificada_em ? 'alterado: reenviar' : 'não avisado' }}</span>
-                                    @else <span class="badge bg-success-subtle text-success-emphasis border">avisado {{ $t->agenda_notificada_em->format('d/m H:i') }}</span> @endif
-                                </td>
-                                <td>{{ $t->avaliacoesApresentacao->where('status', '!=', 'recusada')->map(fn ($a) => $a->avaliador?->name)->filter()->implode(', ') ?: '—' }}</td>
-                                <td class="text-end">
-                                    @if($t->agendado())
-                                        <form action="{{ route('gestao.trabalhos.agenda.limpar', [$evento, $t]) }}" method="POST" class="d-inline" onsubmit="return confirm('Remover sala e horário deste trabalho?')">@csrf @method('DELETE')<button class="btn btn-sm btn-link text-danger p-0" title="Remover horário"><i class="fa-solid fa-xmark"></i></button></form>
-                                    @endif
-                                </td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="7" class="text-center text-muted py-4">Nenhum trabalho aprovado {{ $todas ? '' : 'na modalidade oral ' }}ainda.</td></tr>
-                        @endforelse
-                        </tbody>
-                    </table>
+            {{-- ===== Ação em lote ===== --}}
+            <div class="glass-card bg-white mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="small">
+                    <span class="sb" style="background:#f1f5f9;color:#334155;border-color:#cbd5e1;"><i class="fa-regular fa-square-check"></i> <span id="ag-n">0</span> selecionado(s)</span>
+                    <a href="#" class="small ms-2 text-decoration-none" id="ag-limpar" onclick="event.preventDefault(); marcarAgenda(false);">Limpar seleção</a>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{{ route('gestao.trabalhos.agenda.index', [$evento, 'todas' => $todas ? 0 : 1]) }}" class="btn btn-sm btn-light border">{{ $todas ? 'Só orais' : 'Incluir pôsteres' }}</a>
+                    <button type="submit" form="prog" formaction="{{ route('gestao.trabalhos.agenda.notificar', $evento) }}" class="btn btn-sm btn-outline-success fw-bold" data-exige-selecao disabled onclick="return confirm('Enviar sala e horário aos autores e avaliadores dos trabalhos marcados?')"><i class="fa-solid fa-paper-plane me-1"></i> Avisar marcados</button>
+                    <button type="submit" form="avisar-todos" class="btn btn-sm btn-success fw-bold" @disabled($contagens['pendentes'] === 0) onclick="return confirm('Enviar aviso a todas as apresentações com aviso pendente?')"><i class="fa-solid fa-bell me-1"></i> Avisar pendentes ({{ $contagens['pendentes'] }})</button>
                 </div>
             </div>
+            <form id="avisar-todos" action="{{ route('gestao.trabalhos.agenda.notificar', $evento) }}" method="POST">@csrf</form>
+
+            {{-- ===== Lista ===== --}}
+            <div class="lt">
+                <div class="lt-cab" role="row">
+                    <div><input type="checkbox" class="form-check-input" title="Marcar todos desta lista" onclick="marcarAgenda(this.checked)"></div>
+                    <div>Trabalho</div><div>Sala e horário</div><div>Aviso</div><div>Avaliadores</div><div></div>
+                </div>
+                @forelse($trabalhos as $t)
+                    <div class="lt-item">
+                        <div class="lt-sel"><input type="checkbox" form="prog" class="form-check-input sel-ag" name="trabalhos[]" value="{{ $t->id }}" aria-label="Selecionar {{ $t->codigo }}"></div>
+
+                        <div class="lt-main">
+                            <span class="lt-proto">{{ $t->codigo }}</span>
+                            <span class="badge bg-light text-dark border">{{ \App\Models\Trabalho::MODALIDADES[$t->modalidade_apresentacao] ?? '—' }}</span>
+                            <a href="{{ route('gestao.trabalhos.show', $t) }}" class="lt-titulo" title="{{ $t->titulo }}">{{ $t->titulo }}</a>
+                            <span class="lt-autores" title="{{ $t->autores->pluck('nome_completo')->implode(', ') }}">{{ $t->autores->pluck('nome_completo')->take(3)->implode(', ') ?: '—' }}</span>
+                        </div>
+
+                        <div class="lt-cat">
+                            @if($t->sala)<span><i class="fa-solid fa-video text-success me-1"></i>{{ $t->sala->nome }}</span>@else <span class="text-muted">Sem sala</span>@endif
+                            @if($t->agendado())
+                                <strong>{{ $fmtData($t->apresentacao_inicio) }}</strong>@if($t->apresentacao_fim) – {{ $t->apresentacao_fim->format('H:i') }}@endif
+                            @else <small class="text-muted">Sem horário</small> @endif
+                            @if(in_array($t->id, $conflitos, true)) <span class="sb lt-conflito mt-1">conflito de sala</span>@endif
+                        </div>
+
+                        <div class="lt-status">
+                            @if(!$t->agendado()) <span class="sb sb-externo">Sem horário</span>
+                            @elseif($t->agendaPendenteDeAviso()) <span class="sb sb-pend">{{ $t->agenda_notificada_em ? 'Alterado: reenviar' : 'Não avisado' }}</span>
+                            @else <span class="sb sb-ok">Avisado {{ $t->agenda_notificada_em->format('d/m H:i') }}</span> @endif
+                        </div>
+
+                        <div class="lt-aval">
+                            @php $avs = $t->avaliacoesApresentacao->where('status', '!=', 'recusada'); @endphp
+                            @if($avs->isEmpty())
+                                <span class="text-muted small">Sem avaliadores</span>
+                            @else
+                                <details class="lt-avaliadores small">
+                                    <summary><i class="fa-solid fa-user-check me-1"></i> Avaliadores ({{ $avs->count() }})</summary>
+                                    @foreach($avs as $av)
+                                        <div class="lt-avaliador">
+                                            <span>{{ $av->avaliador?->name ?? '—' }}</span>
+                                            <x-badge tipo="avaliacao" :valor="$av->status" />
+                                        </div>
+                                    @endforeach
+                                </details>
+                            @endif
+                        </div>
+
+                        <div class="lt-acoes">
+                            @if($t->agendado() && $t->agendaPendenteDeAviso())
+                                <button type="submit" form="av{{ $t->id }}" class="btn btn-sm btn-outline-success fw-bold" title="Enviar sala e horário a autores e avaliadores"><i class="fa-solid fa-paper-plane"></i> Avisar</button>
+                            @endif
+                            @if($t->agendado())
+                                <button type="submit" form="lp{{ $t->id }}" class="btn btn-sm btn-light border text-danger" title="Remover sala e horário" data-confirmar="Remover sala e horário de {{ $t->codigo }}?"><i class="fa-solid fa-xmark"></i></button>
+                            @endif
+                            <a href="{{ route('gestao.trabalhos.show', $t) }}" class="btn btn-sm btn-outline-primary" title="Abrir trabalho"><i class="fa-solid fa-folder-open"></i></a>
+                        </div>
+                    </div>
+                @empty
+                    <div class="text-center text-muted py-5"><i class="fa-regular fa-folder-open fs-3 d-block mb-2 opacity-50"></i>
+                        @if($filtrado) Nenhum trabalho encontrado com esses filtros. @else Nenhum trabalho aprovado {{ $todas ? '' : 'na modalidade oral ' }}ainda. @endif
+                    </div>
+                @endforelse
+            </div>
+
+            @foreach($trabalhos as $t)
+                <form id="av{{ $t->id }}" action="{{ route('gestao.trabalhos.agenda.notificar', $evento) }}" method="POST" class="d-none">@csrf <input type="hidden" name="trabalhos[]" value="{{ $t->id }}"></form>
+                <form id="lp{{ $t->id }}" action="{{ route('gestao.trabalhos.agenda.limpar', [$evento, $t]) }}" method="POST" class="d-none">@csrf @method('DELETE')</form>
+            @endforeach
         </div>
     </div>
+
+    <script>
+        function atualizaAgenda() {
+            const n = document.querySelectorAll('.sel-ag:checked').length;
+            const cont = document.getElementById('ag-n');
+            if (cont) cont.textContent = n;
+            document.querySelectorAll('[data-exige-selecao]').forEach(b => { b.disabled = n === 0 || b.hasAttribute('data-sem-salas'); });
+        }
+        function marcarAgenda(marcar) {
+            document.querySelectorAll('.sel-ag').forEach(c => { c.checked = marcar; });
+            const topo = document.querySelector('.lt-cab input[type=checkbox]');
+            if (topo) topo.checked = marcar;
+            atualizaAgenda();
+        }
+        document.addEventListener('change', e => { if (e.target.classList && e.target.classList.contains('sel-ag')) atualizaAgenda(); });
+        document.addEventListener('DOMContentLoaded', atualizaAgenda);
+    </script>
 </x-app-layout>

@@ -24,16 +24,54 @@ class AgendaApresentacaoController extends Controller
         $this->authorize('gerirTrabalhos', $evento);
 
         $todas = $request->boolean('todas');
-        $trabalhos = $this->agenda->trabalhosDaAgenda($evento, $todas)->get();
+        $todos = $this->agenda->trabalhosDaAgenda($evento, $todas)->get();
+        $conflitos = $this->agenda->idsEmConflito($todos);
+
+        // Contadores sempre sobre o conjunto completo; a lista respeita os filtros
+        $contagens = [
+            'total' => $todos->count(),
+            'semHorario' => $todos->filter(fn (Trabalho $t) => !$t->agendado())->count(),
+            'pendentes' => $todos->filter(fn (Trabalho $t) => $t->agendaPendenteDeAviso())->count(),
+            'avisados' => $todos->filter(fn (Trabalho $t) => $t->agendado() && !$t->agendaPendenteDeAviso())->count(),
+            'conflitos' => count($conflitos),
+        ];
+
+        $filtros = ['q' => trim((string) $request->input('q')), 'situacao' => (string) $request->input('situacao'), 'sala' => $request->integer('sala') ?: null];
+        $trabalhos = $todos->filter(fn (Trabalho $t) => $this->casaFiltro($t, $filtros, $conflitos))->values();
 
         return view('gestao.trabalhos.agenda', [
             'evento' => $evento,
             'salas' => $evento->salasApresentacao()->withCount('trabalhos')->orderBy('nome')->get(),
             'trabalhos' => $trabalhos,
-            'conflitos' => $this->agenda->idsEmConflito($trabalhos),
+            'conflitos' => $conflitos,
+            'contagens' => $contagens,
+            'filtros' => $filtros,
             'todas' => $todas,
             'duracaoPadrao' => 15,
         ]);
+    }
+
+    /** Filtros da lista: busca por código/título/autor, situação do aviso e sala. */
+    private function casaFiltro(Trabalho $t, array $f, array $conflitos): bool
+    {
+        if ($f['q'] !== '') {
+            $termo = mb_strtolower($f['q']);
+            $texto = mb_strtolower($t->codigo . ' ' . $t->titulo . ' ' . $t->autores->pluck('nome_completo')->implode(' '));
+            if (!str_contains($texto, $termo)) {
+                return false;
+            }
+        }
+        if ($f['sala'] && (int) $t->sala_apresentacao_id !== $f['sala']) {
+            return false;
+        }
+
+        return match ($f['situacao']) {
+            'sem_horario' => !$t->agendado(),
+            'pendente' => $t->agendaPendenteDeAviso(),
+            'avisado' => $t->agendado() && !$t->agendaPendenteDeAviso(),
+            'conflito' => in_array($t->id, $conflitos, true),
+            default => true,
+        };
     }
 
     // ---------- Salas ----------
