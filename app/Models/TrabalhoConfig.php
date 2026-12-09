@@ -51,6 +51,7 @@ class TrabalhoConfig extends Model
         'tipos_permitidos', 'regras_texto', 'chamada_tema', 'chamada_intro', 'template_url', 'template_anonimo_url', 'exige_resumo',
         'exige_palavras_chave', 'exige_cpf_apresentador',
         'avaliacao_apresentacao_ativa', 'peso_apresentacao', 'nota_minima_apresentacao', 'premiacao_divulgada_em', 'cert_premio_cabecalho', 'cert_premio_corpo', 'cert_premio_rodape', 'autor_ve_nota_apresentacao', 'desempate_apresentacao',
+        'recurso_inicio', 'recurso_fim', 'nota_minima_recurso',
     ];
 
     protected $casts = [
@@ -60,6 +61,9 @@ class TrabalhoConfig extends Model
         'nota_minima_apresentacao' => 'float',
         'autor_ve_nota_apresentacao' => 'boolean',
         'desempate_apresentacao' => 'boolean',
+        'recurso_inicio' => 'datetime',
+        'recurso_fim' => 'datetime',
+        'nota_minima_recurso' => 'float',
         'avaliacao_cega' => 'boolean',
         'autor_ve_notas' => 'boolean',
         'autor_ve_pareceres' => 'boolean',
@@ -128,5 +132,14 @@ class TrabalhoConfig extends Model
         $chaves = $this->tipos_permitidos ?: array_keys(self::TIPOS);
 
         return array_intersect_key(self::TIPOS, array_flip($chaves));
+    }
+
+    /** Período de recurso aberto agora (início e fim definidos pela gestão). */
+    public function recursoAberto(?\Carbon\CarbonInterface $agora = null): bool
+    {
+        $agora ??= now();
+
+        return $this->recurso_inicio !== null && $this->recurso_fim !== null
+            && $agora->between($this->recurso_inicio, $this->recurso_fim);
     }
 }

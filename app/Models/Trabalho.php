@@ -203,6 +203,12 @@ class Trabalho extends Model
         return (bool) $this->evento?->trabalhoConfig?->avaliacao_cega && $this->arquivoAtual && !$this->arquivoAnonimoVigente();
     }
 
+    /** Recursos contra a reprovação (no máximo um por trabalho, ver RecursoTrabalhoService). */
+    public function recursos(): HasMany
+    {
+        return $this->hasMany(TrabalhoRecurso::class)->orderByDesc('id');
+    }
+
     public function avaliacoes(): HasMany
     {
         return $this->hasMany(TrabalhoAvaliacao::class)->orderBy('id');
