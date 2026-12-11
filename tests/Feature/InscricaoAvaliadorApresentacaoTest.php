@@ -302,3 +302,29 @@ it('a página pública mostra o botão visível (verde) para se inscrever, e lev
     $this->evento->trabalhoConfig->update(['inscricao_avaliadores_ativa' => false]);
     $this->get($url)->assertDontSee('Seja avaliador(a) de apresentações');
 });
+
+it('identifica conflito também como coautor, orientador e coorientador (por e-mail, CPF ou só pelo nome)', function (array $autor, ?string $esperado) {
+    $t = trabalhoNaSessao($this->evento, mkUser('user', 'dono-' . uniqid() . '@gmail.com'), $this->s3);
+    $t->autores()->create($autor + ['ordem' => 5, 'instituicao' => 'IFPA']);
+    $workflow = app(App\Services\TrabalhoWorkflow::class);
+
+    $motivo = $workflow->conflitoDeInteresse($t->fresh(), $this->cand);
+    if ($esperado === null) {
+        expect($motivo)->toBeNull();
+
+        return;
+    }
+    expect($motivo)->toContain($esperado);
+
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$t->id]])->assertSessionHas('error');
+    expect(session('error'))->toContain('Conflito de interesse')->and(AvaliadorInscricaoTrabalho::count())->toBe(0);
+})->with([
+    'coautor por e-mail' => [['nome_completo' => 'Outro Nome', 'email' => 'cand@gmail.com', 'tipo_autor' => 'coautor'], 'coautor'],
+    'orientador por CPF' => [['nome_completo' => 'Outro Nome', 'cpf' => '935.411.347-80', 'tipo_autor' => 'orientador'], 'orientador'],
+    'coorientador só pelo nome' => [['nome_completo' => 'DIANA candidata', 'tipo_autor' => 'coorientador'], 'coorientador'],
+    'coautor só pelo nome, sem acento e em outra ordem' => [['nome_completo' => 'Candidata, Diana', 'tipo_autor' => 'coautor'], 'nome coincide'],
+    'nome com "de/da" a mais continua batendo' => [['nome_completo' => 'Diana da Candidata', 'tipo_autor' => 'orientador'], 'orientador'],
+    'mesmo nome mas com e-mail de outra pessoa: vale o e-mail, não o nome' => [['nome_completo' => 'Diana Candidata', 'email' => 'homonima@gmail.com', 'tipo_autor' => 'coautor'], null],
+    'nome de uma palavra só não basta' => [['nome_completo' => 'Diana', 'tipo_autor' => 'coautor'], null],
+    'nome parecido, mas diferente' => [['nome_completo' => 'Diana Candidato Souza', 'tipo_autor' => 'coautor'], null],
+]);

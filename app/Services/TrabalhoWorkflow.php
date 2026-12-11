@@ -540,7 +540,8 @@ class TrabalhoWorkflow
             return 'é o responsável pela submissão do trabalho';
         }
 
-        $autor = $trabalho->autores->first(fn ($a) => $a->pertenceA($avaliador));
+        // autor, coautor, orientador ou coorientador: pelos dados (e-mail, cadastro, CPF) ou, se só há o nome, pelo nome completo
+        $autor = $trabalho->autores->first(fn ($a) => $a->pertenceA($avaliador) || $a->coincidePorNome($avaliador));
 
         return $autor
             ? 'consta como ' . mb_strtolower($autor->tipoRotulo()) . ' do trabalho (' . $this->criterioDeAutoria($autor, $avaliador) . ')'
@@ -550,6 +551,10 @@ class TrabalhoWorkflow
     /** Qual dado identificou a pessoa como autor: e-mail, vínculo com o cadastro ou CPF. */
     private function criterioDeAutoria(\App\Models\TrabalhoAutor $autor, User $usuario): string
     {
+        if ($autor->coincidePorNome($usuario)) {
+            return 'nome coincide; confirme se é a mesma pessoa';
+        }
+
         if ($autor->email && mb_strtolower($autor->email) === mb_strtolower($usuario->email)) {
             return 'e-mail';
         }
