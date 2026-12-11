@@ -52,7 +52,7 @@
                         </div>
                         <div class="col-md-7" x-show="tipoVinculo === 'aluno'">
                             <label class="small fw-bold text-secondary" for="turma">Turma / curso *</label>
-                            <select id="turma" name="turma_id" class="form-select" data-nome="Turma" :required="tipoVinculo === 'aluno'" :disabled="tipoVinculo !== 'aluno'">
+                            <select id="turma" name="turma_id" class="form-select js-select-busca" data-placeholder="Digite para buscar a turma ou o curso…" data-nome="Turma" :required="tipoVinculo === 'aluno'" :disabled="tipoVinculo !== 'aluno'">
                                 <option value="">Selecione a turma…</option>
                                 @foreach($turmas as $turma)
                                     <option value="{{ $turma->id }}" @selected(old('turma_id') == $turma->id)>{{ $turma->nome_completo }} ({{ $turma->curso->nome ?? 'Sem curso' }})</option>
@@ -61,6 +61,8 @@
                         </div>
                     </div>
                 </div>
+
+                <x-select2-assets />
 
                 <div class="d-flex flex-wrap justify-content-end gap-2 mb-5">
                     <a href="{{ route('admin.eventos.credenciamento.index', $evento->id) }}" class="btn btn-outline-secondary"><i class="fa-solid fa-xmark"></i> Cancelar</a>

@@ -246,3 +246,14 @@ it('o criador do evento e o co-administrador veem "Recepção" no menu e abrem a
     // administrador sem evento próprio e sem papel de recepção continua sem o item
     $this->actingAs(mkUser('admin', 'sem-evento@x.com'))->get(route('notificacoes.index'))->assertDontSee('href="' . route('recepcao.index') . '"', false);
 });
+
+it('o select de turma/curso do cadastro manual usa a busca (select2) e o envio continua exigindo a turma do aluno', function () {
+    $curso = \App\Models\Curso::create(['nome' => 'Informática para Internet']);
+    $turma = \App\Models\Turma::create(['curso_id' => $curso->id, 'ano' => 2025]);
+
+    $this->actingAs($this->dono)->get(route('admin.eventos.credenciamento.create', $this->evento))->assertOk()
+        ->assertSee('id="turma"', false)->assertSee('js-select-busca', false)->assertSee('select2.min.js', false)->assertSee($turma->nome_completo)->assertSee('Informática para Internet');
+
+    // sem turma, aluno não é cadastrado (a regra do servidor não mudou)
+    $this->post(route('admin.eventos.credenciamento.storeManual', $this->evento), ['nome_completo' => 'Aluno Sem Turma', 'cpf' => '529.982.247-25', 'email' => 'al@x.com', 'tipo_vinculo' => 'aluno', 'matricula' => '123'])->assertSessionHasErrors('turma_id');
+});
