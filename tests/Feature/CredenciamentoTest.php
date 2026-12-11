@@ -233,3 +233,16 @@ it('o item "Recepção" do menu aparece para quem foi designado, inclusive admin
 
     $this->actingAs(mkUser('user', 'sem-papel@x.com'))->get(route('notificacoes.index'))->assertDontSee('href="' . route('recepcao.index') . '"', false);
 });
+
+it('o criador do evento e o co-administrador veem "Recepção" no menu e abrem a tela com seus eventos', function () {
+    $this->actingAs($this->dono)->get(route('notificacoes.index'))->assertOk()->assertSee('href="' . route('recepcao.index') . '"', false);
+    $this->get(route('recepcao.index'))->assertOk()->assertSee($this->evento->titulo);
+
+    $co = mkUser('admin', 'co-admin@x.com');
+    mkPapel($co, $this->evento, 'editor');
+    $this->actingAs($co)->get(route('notificacoes.index'))->assertSee('href="' . route('recepcao.index') . '"', false);
+    $this->get(route('recepcao.index'))->assertOk()->assertSee($this->evento->titulo);
+
+    // administrador sem evento próprio e sem papel de recepção continua sem o item
+    $this->actingAs(mkUser('admin', 'sem-evento@x.com'))->get(route('notificacoes.index'))->assertDontSee('href="' . route('recepcao.index') . '"', false);
+});
