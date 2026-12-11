@@ -220,9 +220,9 @@ it('a tela da gestão lista candidatos, escolhas, avisos de conflito e a visão 
     $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]]);
 
     $this->actingAs($this->dono)->get(route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento))->assertOk()
-        ->assertSee('Diana Maria Candidata')->assertSee($this->t1->codigo)->assertSee('Aprovar e vincular')->assertSee('1 inscrito(s)');
+        ->assertSee('Diana Maria Candidata')->assertSee($this->t1->codigo)->assertSee('Aprovar e vincular')->assertSee('Pessoas inscritas');
     $this->get(route('gestao.trabalhos.inscricoes-avaliadores.index', [$this->evento, 'visao' => 'trabalhos']))->assertOk()
-        ->assertSee($this->t1->codigo)->assertSee('1 interessado(s)');
+        ->assertSee($this->t1->codigo)->assertSee('1 aguardando')->assertSee('Avaliadores atuais');
     $this->get(route('gestao.trabalhos.inscricoes-avaliadores.index', [$this->evento, 'q' => 'inexistente']))->assertOk()->assertSee('Nenhuma inscrição encontrada');
 });
 
@@ -426,4 +426,114 @@ it('caso real: orientador escrito "Souza Júnior" sem e-mail nem CPF é reconhec
     $outra = mkUser('user', 'outra-pessoa@gmail.com');
     $outra->update(['name' => 'Edinelson Teste']);
     expect(app(App\Services\TrabalhoWorkflow::class)->conflitoDeInteresse($t->fresh(), $outra))->toBeNull();
+});
+
+
+// ---------------------------------------------------------------- meta de avaliadores por apresentação
+
+function avaliadorDireto($trabalho, string $email, string $status = 'pendente', bool $desempate = false): ApresentacaoAvaliacao
+{
+    $u = mkUser('user', $email);
+
+    return ApresentacaoAvaliacao::create(['trabalho_id' => $trabalho->id, 'avaliador_id' => $u->id, 'status' => $status, 'desempate' => $desempate, 'atribuido_por' => $trabalho->submetido_por]);
+}
+
+it('conta os avaliadores de cada apresentação: recusas e desempate não entram, e a situação segue a meta', function () {
+    $this->evento->trabalhoConfig->update(['avaliadores_por_apresentacao' => 2]);
+    avaliadorDireto($this->t1, 'v1@gmail.com');
+    avaliadorDireto($this->t1, 'v2@gmail.com', 'recusada');
+    avaliadorDireto($this->t1, 'v3@gmail.com', 'pendente', true);
+    avaliadorDireto($this->t3, 'v4@gmail.com');
+    avaliadorDireto($this->t3, 'v5@gmail.com', 'concluida');
+
+    $o = $this->servico->ocupacao($this->evento->fresh('trabalhoConfig'), [$this->t1->id, $this->t3->id, $this->t2->id]);
+    expect($o[$this->t1->id])->toMatchArray(['vinculados' => 1, 'meta' => 2, 'situacao' => 'parcial'])
+        ->and($o[$this->t3->id])->toMatchArray(['vinculados' => 2, 'situacao' => 'completo'])
+        ->and($o[$this->t2->id])->toMatchArray(['vinculados' => 0, 'situacao' => 'vazio']);
+
+    $r = $this->servico->resumo($this->evento->fresh('trabalhoConfig'));
+    expect($r)->toMatchArray(['trabalhos' => 4, 'sem_avaliador' => 2, 'abaixo_meta' => 1, 'completos' => 1, 'meta' => 2]);
+});
+
+it('a gestão é avisada e a aprovação é recusada quando o trabalho já tem a meta de avaliadores', function () {
+    $this->evento->trabalhoConfig->update(['avaliadores_por_apresentacao' => 1]);
+    avaliadorDireto($this->t3, 'ja@gmail.com');
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]]);
+    $item = AvaliadorInscricaoTrabalho::sole();
+
+    $this->actingAs($this->dono)->get(route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento))->assertOk()
+        ->assertSee('já tem 1 avaliador(es) (meta: 1)')->assertSee('Meta atingida');
+
+    $this->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [$item->id]])
+        ->assertSessionHas('error');
+    expect($item->fresh()->status)->toBe('aguardando')
+        ->and(ApresentacaoAvaliacao::where('avaliador_id', $this->cand->id)->exists())->toBeFalse();
+});
+
+it('marcando "ultrapassar a meta" a gestão vincula mesmo assim', function () {
+    $this->evento->trabalhoConfig->update(['avaliadores_por_apresentacao' => 1]);
+    avaliadorDireto($this->t3, 'ja@gmail.com');
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]]);
+    $item = AvaliadorInscricaoTrabalho::sole();
+
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [$item->id], 'forcar' => 1])
+        ->assertSessionHas('success');
+    expect($item->fresh()->status)->toBe('aprovada')
+        ->and(ApresentacaoAvaliacao::where('trabalho_id', $this->t3->id)->where('status', '!=', 'recusada')->count())->toBe(2);
+});
+
+it('abaixo da meta aprova normalmente, sem precisar ultrapassar nada', function () {
+    $this->evento->trabalhoConfig->update(['avaliadores_por_apresentacao' => 2]);
+    avaliadorDireto($this->t3, 'ja@gmail.com');
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]]);
+
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [AvaliadorInscricaoTrabalho::sole()->id]])
+        ->assertSessionHas('success');
+    expect(ApresentacaoAvaliacao::where('trabalho_id', $this->t3->id)->where('status', '!=', 'recusada')->count())->toBe(2);
+});
+
+it('quem já avalia o trabalho por atribuição direta não é barrado pela meta ao registrar a aprovação', function () {
+    $this->evento->trabalhoConfig->update(['avaliadores_por_apresentacao' => 1]);
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]]);
+    ApresentacaoAvaliacao::create(['trabalho_id' => $this->t3->id, 'avaliador_id' => $this->cand->id, 'status' => 'pendente', 'atribuido_por' => $this->dono->id]);
+
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [AvaliadorInscricaoTrabalho::sole()->id]])
+        ->assertSessionHas('success');
+    expect(ApresentacaoAvaliacao::where('trabalho_id', $this->t3->id)->count())->toBe(1);
+});
+
+it('a visão por trabalho filtra por situação e mostra os avaliadores atuais e os interessados', function () {
+    $this->evento->trabalhoConfig->update(['avaliadores_por_apresentacao' => 2]);
+    avaliadorDireto($this->t1, 'cheio1@gmail.com');
+    avaliadorDireto($this->t1, 'cheio2@gmail.com');
+    avaliadorDireto($this->t3, 'parcial@gmail.com');
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]]);
+    $rota = fn ($f) => route('gestao.trabalhos.inscricoes-avaliadores.index', [$this->evento, 'visao' => 'trabalhos'] + $f);
+
+    $this->actingAs($this->dono)->get($rota(['situacao' => 'sem_avaliador']))->assertOk()->assertSee($this->t2->codigo)->assertSee($this->t1b->codigo)
+        ->assertDontSee($this->t1->codigo)->assertDontSee($this->t3->codigo);
+    $this->get($rota(['situacao' => 'abaixo_meta']))->assertSee($this->t3->codigo)->assertDontSee($this->t1->codigo)->assertDontSee($this->t2->codigo);
+    $this->get($rota(['situacao' => 'completo']))->assertSee($this->t1->codigo)->assertDontSee($this->t3->codigo);
+    $this->get($rota(['situacao' => 'com_interessados']))->assertSee($this->t3->codigo)->assertSee('Diana Maria Candidata')->assertDontSee($this->t1->codigo);
+});
+
+it('a gestão muda a meta na configuração e o valor é validado', function () {
+    $rota = route('gestao.trabalhos.inscricoes-avaliadores.config', $this->evento);
+    $this->actingAs($this->dono)->put($rota, ['limite_trabalhos_avaliador' => 2, 'avaliadores_por_apresentacao' => 3])->assertSessionHas('success');
+    expect($this->evento->fresh('trabalhoConfig')->trabalhoConfig->avaliadores_por_apresentacao)->toBe(3);
+
+    $this->put($rota, ['limite_trabalhos_avaliador' => 2, 'avaliadores_por_apresentacao' => 0])->assertSessionHasErrors('avaliadores_por_apresentacao');
+    $this->put($rota, ['limite_trabalhos_avaliador' => 2, 'avaliadores_por_apresentacao' => 11])->assertSessionHasErrors('avaliadores_por_apresentacao');
+
+    // sem informar, a meta atual é mantida
+    $this->put($rota, ['limite_trabalhos_avaliador' => 2])->assertSessionHas('success');
+    expect($this->evento->fresh('trabalhoConfig')->trabalhoConfig->avaliadores_por_apresentacao)->toBe(3);
+});
+
+it('os cartões do topo mostram a cobertura das apresentações', function () {
+    $this->evento->trabalhoConfig->update(['avaliadores_por_apresentacao' => 1]);
+    avaliadorDireto($this->t1, 'c1@gmail.com');
+
+    $this->actingAs($this->dono)->get(route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento))->assertOk()
+        ->assertSee('Trabalhos sem avaliador')->assertSee('Cobertura das apresentações: 1 de 4 trabalho(s) com 1 avaliador(es)')->assertSee('25%');
 });

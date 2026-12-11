@@ -34,6 +34,40 @@ class InscricaoAvaliadorApresentacaoService
         return max(1, (int) ($evento->trabalhoConfig?->limite_trabalhos_avaliador ?: 5));
     }
 
+    /** Meta de avaliadores por apresentação (ao atingi-la, novos vínculos exigem confirmação da gestão). */
+    public function meta(Evento $evento): int
+    {
+        return max(1, (int) ($evento->trabalhoConfig?->avaliadores_por_apresentacao ?: 2));
+    }
+
+    /**
+     * Quantos avaliadores cada apresentação já tem (sem contar recusas nem desempate) e quantas escolhas aguardam análise.
+     * @return array<int, array{vinculados:int, aguardando:int, meta:int, situacao:string}>
+     */
+    public function ocupacao(Evento $evento, iterable $trabalhoIds): array
+    {
+        $ids = collect($trabalhoIds)->unique()->values();
+        $meta = $this->meta($evento);
+        $vinc = ApresentacaoAvaliacao::whereIn('trabalho_id', $ids)->where('status', '!=', 'recusada')->where('desempate', false)
+            ->selectRaw('trabalho_id, count(*) n')->groupBy('trabalho_id')->pluck('n', 'trabalho_id');
+        $aguard = AvaliadorInscricaoTrabalho::whereIn('trabalho_id', $ids)->where('status', 'aguardando')
+            ->selectRaw('trabalho_id, count(*) n')->groupBy('trabalho_id')->pluck('n', 'trabalho_id');
+
+        $saida = [];
+        foreach ($ids as $id) {
+            $v = (int) ($vinc[$id] ?? 0);
+            $saida[$id] = ['vinculados' => $v, 'aguardando' => (int) ($aguard[$id] ?? 0), 'meta' => $meta, 'situacao' => self::situacao($v, $meta)];
+        }
+
+        return $saida;
+    }
+
+    /** vazio (nenhum avaliador), parcial (abaixo da meta) ou completo (meta atingida ou superada). */
+    public static function situacao(int $vinculados, int $meta): string
+    {
+        return $vinculados <= 0 ? 'vazio' : ($vinculados < $meta ? 'parcial' : 'completo');
+    }
+
     // ------------------------------------------------------------------ link secreto e público-alvo
 
     /** Código secreto do link de inscrição (criado na primeira vez que é pedido). */
@@ -309,6 +343,12 @@ class InscricaoAvaliadorApresentacaoService
         if ($ctx->itens->where('status', 'aprovada')->count() >= $limite) {
             $avisos[] = "Limite de {$limite} trabalho(s) já atingido por esta pessoa.";
         }
+        if (!isset($ctx->avaliando[$t->id])) {
+            $o = $this->ocupacao($inscricao->evento, [$t->id])[$t->id];
+            if ($o['situacao'] === 'completo') {
+                $avisos[] = "Este trabalho já tem {$o['vinculados']} avaliador(es) (meta: {$o['meta']}). Para vincular mais um, marque \"ultrapassar a meta\".";
+            }
+        }
 
         return $avisos;
     }
@@ -318,16 +358,16 @@ class InscricaoAvaliadorApresentacaoService
      *
      * @throws \DomainException
      */
-    public function decidir(AvaliadorInscricaoTrabalho $item, string $acao, User $gestor, ?string $parecer = null): void
+    public function decidir(AvaliadorInscricaoTrabalho $item, string $acao, User $gestor, ?string $parecer = null, bool $forcar = false): void
     {
-        DB::transaction(function () use ($item, $acao, $gestor, $parecer) {
+        DB::transaction(function () use ($item, $acao, $gestor, $parecer, $forcar) {
             $item = AvaliadorInscricaoTrabalho::with(['inscricao.evento.trabalhoConfig', 'inscricao.usuario'])->lockForUpdate()->findOrFail($item->id);
             if ($item->status !== 'aguardando') {
                 throw new \DomainException('Esta escolha já foi decidida.');
             }
 
             if ($acao === 'aprovar') {
-                $this->vincular($item, $gestor);
+                $this->vincular($item, $gestor, $forcar);
             }
 
             $item->update([
@@ -338,7 +378,7 @@ class InscricaoAvaliadorApresentacaoService
     }
 
     /** @throws \DomainException */
-    private function vincular(AvaliadorInscricaoTrabalho $item, User $gestor): void
+    private function vincular(AvaliadorInscricaoTrabalho $item, User $gestor, bool $forcar = false): void
     {
         $inscricao = $item->inscricao;
         $user = $inscricao->usuario;
@@ -362,6 +402,14 @@ class InscricaoAvaliadorApresentacaoService
             throw new \DomainException("{$t->codigo}: conflito de horário com {$com}.");
         }
 
+        // meta de avaliadores por apresentação: evita acumular gente no mesmo trabalho sem a gestão perceber
+        if (!$forcar && !isset($ctx->avaliando[$t->id])) {
+            $o = $this->ocupacao($evento, [$t->id])[$t->id];
+            if ($o['situacao'] === 'completo') {
+                throw new \DomainException("{$t->codigo}: já tem {$o['vinculados']} avaliador(es) (meta: {$o['meta']}). Marque \"ultrapassar a meta\" para vincular mesmo assim.");
+            }
+        }
+
         // quem ainda não é avaliador do evento passa a ser, para poder receber a avaliação
         $jaEh = DB::table('evento_user')->where(['evento_id' => $evento->id, 'user_id' => $user->id, 'role' => Evento::PAPEL_AVALIADOR])->exists();
         if (!$jaEh) {
@@ -380,14 +428,14 @@ class InscricaoAvaliadorApresentacaoService
      *
      * @param  Collection<int,AvaliadorInscricaoTrabalho>  $itens
      */
-    public function decidirLote(Collection $itens, string $acao, User $gestor, ?string $parecer = null): ResultadoLote
+    public function decidirLote(Collection $itens, string $acao, User $gestor, ?string $parecer = null, bool $forcar = false): ResultadoLote
     {
         $resultado = new ResultadoLote();
         $porInscricao = [];
 
         foreach ($itens->load(['inscricao.usuario', 'trabalho']) as $item) {
             try {
-                $this->decidir($item, $acao, $gestor, $parecer);
+                $this->decidir($item, $acao, $gestor, $parecer, $forcar);
                 $resultado->ok();
                 $porInscricao[$item->inscricao_id][] = $item->trabalho?->codigo ?? '#' . $item->trabalho_id;
             } catch (\DomainException $e) {
@@ -439,12 +487,19 @@ class InscricaoAvaliadorApresentacaoService
     public function resumo(Evento $evento): array
     {
         $itens = AvaliadorInscricaoTrabalho::whereHas('inscricao', fn ($q) => $q->where('evento_id', $evento->id));
+        $ids = Trabalho::where('evento_id', $evento->id)->where('status', 'aprovado')->pluck('id');
+        $ocup = collect($this->ocupacao($evento, $ids))->countBy('situacao');
 
         return [
             'inscritos' => AvaliadorInscricao::where('evento_id', $evento->id)->count(),
             'aguardando' => (clone $itens)->where('status', 'aguardando')->count(),
             'aprovadas' => (clone $itens)->where('status', 'aprovada')->count(),
             'recusadas' => (clone $itens)->where('status', 'recusada')->count(),
+            'trabalhos' => $ids->count(),
+            'sem_avaliador' => (int) ($ocup['vazio'] ?? 0),
+            'abaixo_meta' => (int) ($ocup['parcial'] ?? 0),
+            'completos' => (int) ($ocup['completo'] ?? 0),
+            'meta' => $this->meta($evento),
         ];
     }
 }

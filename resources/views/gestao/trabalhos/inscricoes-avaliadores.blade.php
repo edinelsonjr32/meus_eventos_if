@@ -16,11 +16,33 @@
             @if(session('error'))   <div class="alert alert-danger">{{ session('error') }}</div> @endif
             @if($errors->any()) <div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div> @endif
 
-            <div class="d-flex flex-wrap gap-2 mb-3">
-                <span class="sb" style="background:#f1f5f9;color:#334155;border-color:#cbd5e1;"><i class="fa-solid fa-users"></i> {{ $resumo['inscritos'] }} inscrito(s)</span>
-                <span class="sb" style="background:#fef3c7;color:#b45309;border-color:#fcd34d;"><i class="fa-regular fa-hourglass-half"></i> {{ $resumo['aguardando'] }} escolha(s) aguardando</span>
-                <span class="sb" style="background:#dcfce7;color:#166534;border-color:#86efac;"><i class="fa-solid fa-link"></i> {{ $resumo['aprovadas'] }} vinculada(s)</span>
-                <span class="sb" style="background:#f1f5f9;color:#475569;border-color:#cbd5e1;"><i class="fa-solid fa-ban"></i> {{ $resumo['recusadas'] }} recusada(s)</span>
+            @php
+                $pct = $resumo['trabalhos'] > 0 ? round($resumo['completos'] / $resumo['trabalhos'] * 100) : 0;
+                $cards = [
+                    ['n' => $resumo['inscritos'], 't' => 'Pessoas inscritas', 'i' => 'fa-users', 'c' => '#334155', 'bg' => '#f1f5f9', 'href' => route('gestao.trabalhos.inscricoes-avaliadores.index', [$evento, 'visao' => 'candidatos', 'status' => 'todas'])],
+                    ['n' => $resumo['aguardando'], 't' => 'Escolhas para analisar', 'i' => 'fa-hourglass-half', 'c' => '#b45309', 'bg' => '#fef3c7', 'href' => route('gestao.trabalhos.inscricoes-avaliadores.index', [$evento, 'visao' => 'candidatos', 'status' => 'aguardando'])],
+                    ['n' => $resumo['aprovadas'], 't' => 'Vínculos aprovados', 'i' => 'fa-link', 'c' => '#166534', 'bg' => '#dcfce7', 'href' => route('gestao.trabalhos.inscricoes-avaliadores.index', [$evento, 'visao' => 'candidatos', 'status' => 'aprovada'])],
+                    ['n' => $resumo['sem_avaliador'], 't' => 'Trabalhos sem avaliador', 'i' => 'fa-circle-exclamation', 'c' => '#b91c1c', 'bg' => '#fee2e2', 'href' => route('gestao.trabalhos.inscricoes-avaliadores.index', [$evento, 'visao' => 'trabalhos', 'situacao' => 'sem_avaliador'])],
+                    ['n' => $resumo['abaixo_meta'], 't' => 'Abaixo da meta (' . $resumo['meta'] . ')', 'i' => 'fa-battery-half', 'c' => '#b45309', 'bg' => '#fef3c7', 'href' => route('gestao.trabalhos.inscricoes-avaliadores.index', [$evento, 'visao' => 'trabalhos', 'situacao' => 'abaixo_meta'])],
+                    ['n' => $resumo['completos'], 't' => 'Com a meta atingida', 'i' => 'fa-circle-check', 'c' => '#166534', 'bg' => '#dcfce7', 'href' => route('gestao.trabalhos.inscricoes-avaliadores.index', [$evento, 'visao' => 'trabalhos', 'situacao' => 'completo'])],
+                ];
+            @endphp
+            <div class="row g-2 mb-2">
+                @foreach($cards as $c)
+                    <div class="col-6 col-md-4 col-xl-2">
+                        <a href="{{ $c['href'] }}" class="d-block text-decoration-none rounded-3 p-2 h-100" style="background:{{ $c['bg'] }};color:{{ $c['c'] }};border:1px solid {{ $c['c'] }}33;">
+                            <div class="d-flex align-items-center gap-2"><i class="fa-solid {{ $c['i'] }}"></i><span class="fw-bold" style="font-size:1.5rem;line-height:1">{{ $c['n'] }}</span></div>
+                            <div class="small fw-semibold mt-1">{{ $c['t'] }}</div>
+                        </a>
+                    </div>
+                @endforeach
+            </div>
+            <div class="glass-card bg-white mb-3 py-2">
+                <div class="d-flex justify-content-between small fw-bold mb-1">
+                    <span><i class="fa-solid fa-bullseye me-1 text-success"></i> Cobertura das apresentações: {{ $resumo['completos'] }} de {{ $resumo['trabalhos'] }} trabalho(s) com {{ $resumo['meta'] }} avaliador(es) vinculado(s)</span>
+                    <span>{{ $pct }}%</span>
+                </div>
+                <div class="progress" style="height:8px"><div class="progress-bar bg-success" style="width:{{ $pct }}%"></div></div>
             </div>
 
             {{-- Link para divulgar nos grupos --}}
@@ -73,13 +95,19 @@
                     <div class="col-md-3"><label class="small fw-bold text-secondary">Limite de trabalhos por avaliador *</label>
                         <input type="number" name="limite_trabalhos_avaliador" min="1" max="100" required class="form-control" value="{{ old('limite_trabalhos_avaliador', $limite) }}"></div>
                 </div>
-                <div class="form-check form-switch mt-3">
-                    <input type="hidden" name="inscricao_avaliadores_aceita_alunos" value="0">
-                    <input class="form-check-input" type="checkbox" name="inscricao_avaliadores_aceita_alunos" value="1" id="inscAlunos" @checked(old('inscricao_avaliadores_aceita_alunos', $config->inscricao_avaliadores_aceita_alunos))>
-                    <label class="form-check-label fw-bold" for="inscAlunos">Permitir inscrição de alunos</label>
-                    <div class="small text-secondary">Desligado (recomendado): contas de aluno não conseguem se inscrever, mesmo que recebam o link.</div>
+                <div class="row g-3 align-items-end mt-1">
+                    <div class="col-md-3"><label class="small fw-bold text-secondary">Avaliadores por apresentação (meta)</label>
+                        <input type="number" name="avaliadores_por_apresentacao" min="1" max="10" class="form-control" value="{{ old('avaliadores_por_apresentacao', $meta) }}"></div>
+                    <div class="col-md-9">
+                        <div class="form-check form-switch">
+                            <input type="hidden" name="inscricao_avaliadores_aceita_alunos" value="0">
+                            <input class="form-check-input" type="checkbox" name="inscricao_avaliadores_aceita_alunos" value="1" id="inscAlunos" @checked(old('inscricao_avaliadores_aceita_alunos', $config->inscricao_avaliadores_aceita_alunos))>
+                            <label class="form-check-label fw-bold" for="inscAlunos">Permitir inscrição de alunos</label>
+                            <div class="small text-secondary">Desligado (recomendado): contas de aluno não conseguem se inscrever, mesmo que recebam o link.</div>
+                        </div>
+                    </div>
                 </div>
-                <div class="form-text mt-2">O limite vale para o que a pessoa pode escolher e para o que a gestão pode vincular a ela. Dá para mudar a qualquer momento: vínculos já feitos não são desfeitos se o limite for reduzido.</div>
+                <div class="form-text mt-2">O <strong>limite por avaliador</strong> vale para o que a pessoa pode escolher e para o que a gestão pode vincular a ela. A <strong>meta por apresentação</strong> avisa quando um trabalho já tem avaliadores suficientes: ao atingi-la, novos vínculos só são feitos se a gestão marcar "ultrapassar a meta". Os dois valores podem mudar a qualquer momento; vínculos já feitos não são desfeitos.</div>
                 <div class="text-end mt-2"><button class="btn btn-primary-custom btn-sm fw-bold"><i class="fa-solid fa-floppy-disk me-1"></i> Salvar</button></div>
             </form>
 
@@ -97,72 +125,112 @@
             @endif
 
             {{-- Visões --}}
+            @php $rota = fn ($extra = []) => route('gestao.trabalhos.inscricoes-avaliadores.index', [$evento] + $extra); @endphp
             <ul class="nav nav-pills mb-3 gap-1">
-                <li class="nav-item"><a class="nav-link py-1 {{ $visao === 'candidatos' ? 'active' : '' }}" href="{{ route('gestao.trabalhos.inscricoes-avaliadores.index', [$evento, 'visao' => 'candidatos']) }}">Por candidato</a></li>
-                <li class="nav-item"><a class="nav-link py-1 {{ $visao === 'trabalhos' ? 'active' : '' }}" href="{{ route('gestao.trabalhos.inscricoes-avaliadores.index', [$evento, 'visao' => 'trabalhos']) }}">Por trabalho</a></li>
+                <li class="nav-item"><a class="nav-link py-1 {{ $visao === 'candidatos' ? 'active' : '' }}" href="{{ $rota(['visao' => 'candidatos']) }}"><i class="fa-solid fa-user-check me-1"></i> Por candidato @if($resumo['aguardando'])<span class="badge bg-warning text-dark ms-1">{{ $resumo['aguardando'] }}</span>@endif</a></li>
+                <li class="nav-item"><a class="nav-link py-1 {{ $visao === 'trabalhos' ? 'active' : '' }}" href="{{ $rota(['visao' => 'trabalhos']) }}"><i class="fa-solid fa-file-lines me-1"></i> Por trabalho @if($resumo['sem_avaliador'])<span class="badge bg-danger ms-1" title="trabalhos sem avaliador">{{ $resumo['sem_avaliador'] }}</span>@endif</a></li>
             </ul>
             <form method="GET" class="row g-2 mb-3">
                 <input type="hidden" name="visao" value="{{ $visao }}">
                 <div class="col-md-5"><input type="search" name="q" value="{{ $q }}" class="form-control form-control-sm" placeholder="{{ $visao === 'candidatos' ? 'Buscar por nome, e-mail, instituição ou área...' : 'Buscar por código ou título...' }}"></div>
-                @if($visao === 'candidatos')
-                    <div class="col-md-3">
+                <div class="col-md-3">
+                    @if($visao === 'candidatos')
                         <select name="status" class="form-select form-select-sm">
                             @foreach(['aguardando' => 'Com escolhas aguardando', 'aprovada' => 'Com vínculos aprovados', 'recusada' => 'Com escolhas recusadas', 'todas' => 'Todas as inscrições'] as $k => $r)
                                 <option value="{{ $k }}" @selected($status === $k)>{{ $r }}</option>
                             @endforeach
                         </select>
-                    </div>
-                @endif
+                    @else
+                        <select name="situacao" class="form-select form-select-sm">
+                            @foreach(['' => 'Todos os trabalhos', 'sem_avaliador' => 'Sem avaliador', 'abaixo_meta' => 'Abaixo da meta', 'completo' => 'Meta atingida', 'com_interessados' => 'Com interessados aguardando'] as $k => $r)
+                                <option value="{{ $k }}" @selected($situacao === $k)>{{ $r }}</option>
+                            @endforeach
+                        </select>
+                    @endif
+                </div>
                 <div class="col-auto"><button class="btn btn-sm btn-primary-custom fw-bold">Filtrar</button>
-                    <a href="{{ route('gestao.trabalhos.inscricoes-avaliadores.index', [$evento, 'visao' => $visao]) }}" class="btn btn-sm btn-outline-secondary">Limpar</a></div>
+                    <a href="{{ $rota(['visao' => $visao]) }}" class="btn btn-sm btn-outline-secondary">Limpar</a></div>
             </form>
 
-            @if($visao === 'candidatos')
-                <form method="POST" action="{{ route('gestao.trabalhos.inscricoes-avaliadores.decidir', $evento) }}" x-data="{ n: 0, conta() { this.n = document.querySelectorAll('input.sel-item:checked').length }, todos(m) { document.querySelectorAll('input.sel-item:not(:disabled)').forEach(c => c.checked = m); this.conta() } }">
-                    @csrf
-                    <div class="glass-card bg-white mb-3 d-flex flex-wrap align-items-center gap-2" style="position:sticky;top:.5rem;z-index:5;">
+            @php $lista = $visao === 'candidatos' ? $inscricoes : $trabalhos; @endphp
+            <form method="POST" action="{{ route('gestao.trabalhos.inscricoes-avaliadores.decidir', $evento) }}"
+                  x-data="{ n: 0, conta() { this.n = document.querySelectorAll('input.sel-item:checked').length }, todos(m) { document.querySelectorAll('input.sel-item:not(:disabled)').forEach(c => c.checked = m); this.conta() }, pessoa(id, m) { document.querySelectorAll('input.sel-item[data-pessoa=\'' + id + '\']').forEach(c => c.checked = m); this.conta() }, semAviso() { document.querySelectorAll('input.sel-item').forEach(c => c.checked = c.dataset.ok === '1'); this.conta() } }">
+                @csrf
+                <div class="glass-card bg-white mb-3" style="position:sticky;top:.5rem;z-index:5;">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
                         <span class="small fw-bold"><span x-text="n"></span> escolha(s) marcada(s)</span>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" @click="todos(true)">Marcar todas em análise</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @click="semAviso()" title="Marca só as escolhas sem nenhum impedimento"><i class="fa-solid fa-wand-magic-sparkles me-1"></i> Marcar as sem impedimento</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @click="todos(true)">Marcar todas</button>
                         <button type="button" class="btn btn-sm btn-outline-secondary" @click="todos(false)">Limpar</button>
-                        <input type="text" name="parecer" class="form-control form-control-sm" style="max-width:260px" maxlength="1000" placeholder="Motivo (usado ao recusar)">
+                        <input type="text" name="parecer" class="form-control form-control-sm" style="max-width:240px" maxlength="1000" placeholder="Motivo (usado ao recusar)">
                         <button name="acao" value="aprovar" class="btn btn-sm btn-success fw-bold" :disabled="n === 0" onclick="return confirm('Aprovar e vincular as escolhas marcadas? Cada pessoa será avisada por e-mail.')"><i class="fa-solid fa-link me-1"></i> Aprovar e vincular</button>
                         <button name="acao" value="recusar" class="btn btn-sm btn-outline-danger fw-bold" :disabled="n === 0" onclick="return confirm('Recusar as escolhas marcadas?')"><i class="fa-solid fa-ban me-1"></i> Recusar</button>
                     </div>
+                    <div class="form-check mt-2 small">
+                        <input type="checkbox" class="form-check-input" name="forcar" value="1" id="forcarMeta">
+                        <label for="forcarMeta" class="form-check-label">Ultrapassar a meta de {{ $meta }} avaliador(es) por apresentação (use só quando quiser mais de {{ $meta }} num mesmo trabalho)</label>
+                    </div>
+                </div>
 
+                @if($visao === 'candidatos')
                     @forelse($inscricoes as $i)
+                        @php
+                            $vinc = $i->itens->where('status', 'aprovada')->count();
+                            $espera = $i->itens->where('status', 'aguardando')->count();
+                            $carga = $limite > 0 ? min(100, round($vinc / $limite * 100)) : 0;
+                        @endphp
                         <div class="glass-card bg-white mb-3">
-                            <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
-                                <div>
-                                    <div class="fw-bold">{{ $i->usuario?->name }} <small class="text-muted fw-normal">· {{ $i->usuario?->email }}</small></div>
-                                    <div class="small text-secondary">{{ $i->instituicao }} · {{ $i->area_atuacao }}@if($i->titulacao) · {{ $i->titulacao }}@endif @if($i->telefone) · {{ $i->telefone }}@endif</div>
-                                    @if($i->curriculo_url)<div class="small"><a href="{{ $i->curriculo_url }}" target="_blank" rel="noopener noreferrer">Currículo <i class="fa-solid fa-arrow-up-right-from-square small"></i></a></div>@endif
-                                    @if($i->motivacao)<div class="small text-muted fst-italic mt-1">“{{ $i->motivacao }}”</div>@endif
+                            <div class="d-flex justify-content-between flex-wrap gap-3 mb-2">
+                                <div class="d-flex gap-2">
+                                    <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold text-white flex-shrink-0" style="width:42px;height:42px;background:#0f766e;">{{ mb_strtoupper(mb_substr($i->usuario?->name ?? '?', 0, 1)) }}</div>
+                                    <div>
+                                        <div class="fw-bold">{{ $i->usuario?->name }} <small class="text-muted fw-normal">· {{ $i->usuario?->email }}</small></div>
+                                        <div class="small text-secondary">{{ $i->instituicao }} · {{ $i->area_atuacao }}@if($i->titulacao) · {{ $i->titulacao }}@endif @if($i->telefone) · {{ $i->telefone }}@endif</div>
+                                        @if($i->curriculo_url)<div class="small"><a href="{{ $i->curriculo_url }}" target="_blank" rel="noopener noreferrer">Currículo <i class="fa-solid fa-arrow-up-right-from-square small"></i></a></div>@endif
+                                        @if($i->motivacao)<div class="small text-muted fst-italic mt-1">“{{ $i->motivacao }}”</div>@endif
+                                    </div>
                                 </div>
-                                <div class="small text-end text-secondary">
-                                    {{ $i->itens->where('status', 'aprovada')->count() }} / {{ $limite }} vinculado(s)<br>
-                                    inscrito em {{ $i->created_at->format('d/m/Y') }}
+                                <div class="small text-end" style="min-width:170px">
+                                    <div class="fw-bold {{ $vinc >= $limite ? 'text-danger' : 'text-success' }}">{{ $vinc }} / {{ $limite }} vinculado(s)</div>
+                                    <div class="progress my-1" style="height:6px"><div class="progress-bar {{ $vinc >= $limite ? 'bg-danger' : 'bg-success' }}" style="width:{{ $carga }}%"></div></div>
+                                    <span class="text-secondary">inscrito em {{ $i->created_at->format('d/m/Y') }}</span>
+                                    @if($espera > 0)
+                                        <div class="mt-1">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary py-0" @click="pessoa({{ $i->id }}, true)">Marcar as {{ $espera }} desta pessoa</button>
+                                        </div>
+                                    @endif
                                 </div>
                             </div>
                             <div class="table-responsive">
                                 <table class="table table-sm align-middle mb-0">
                                     <tbody>
                                     @foreach($i->itens->sortBy('trabalho_id') as $item)
-                                        @php $t = $item->trabalho; $iv = $t ? app(\App\Services\InscricaoAvaliadorApresentacaoService::class)->intervalo($t) : null; @endphp
-                                        <tr>
+                                        @php
+                                            $t = $item->trabalho;
+                                            $iv = $t ? app(\App\Services\InscricaoAvaliadorApresentacaoService::class)->intervalo($t) : null;
+                                            $av = $avisos[$item->id] ?? [];
+                                            $o = $ocupacao[$item->trabalho_id] ?? null;
+                                        @endphp
+                                        <tr style="border-left:4px solid {{ $item->status === 'aguardando' ? (count($av) ? '#dc2626' : '#16a34a') : 'transparent' }};">
                                             <td style="width:30px">
                                                 @if($item->status === 'aguardando')
-                                                    <input type="checkbox" class="form-check-input sel-item" name="itens[]" value="{{ $item->id }}" @change="conta()">
+                                                    <input type="checkbox" class="form-check-input sel-item" name="itens[]" value="{{ $item->id }}" data-pessoa="{{ $i->id }}" data-ok="{{ count($av) ? 0 : 1 }}" @change="conta()">
                                                 @endif
                                             </td>
                                             <td>
                                                 <span class="fw-semibold">{{ $t?->codigo }}</span> · {{ $t?->titulo }}
                                                 <div class="small text-muted">
-                                                    {{ $t?->area?->nome }}@if($t?->sessao) · {{ $t->sessao->titulo }}@endif
-                                                    @if($iv) · {{ $iv[0]->format('d/m H:i') }}–{{ $iv[1]->format('H:i') }}@endif
+                                                    {{ collect([$t?->area?->nome, $t?->sessao?->titulo, $iv ? $iv[0]->format('d/m H:i') . '–' . $iv[1]->format('H:i') : null])->filter()->implode(' · ') }}
                                                 </div>
-                                                @foreach($avisos[$item->id] ?? [] as $aviso)
+                                                @if($o)
+                                                    <div class="mt-1">@include('gestao.trabalhos._chip-ocupacao', ['o' => $o])
+                                                        @if($o['aguardando'] > ($item->status === 'aguardando' ? 1 : 0))<span class="small text-muted ms-1"><i class="fa-regular fa-hourglass-half"></i> {{ $o['aguardando'] - ($item->status === 'aguardando' ? 1 : 0) }} outra(s) pessoa(s) também escolheu(ram)</span>@endif
+                                                    </div>
+                                                @endif
+                                                @foreach($av as $aviso)
                                                     <div class="small text-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ $aviso }}</div>
                                                 @endforeach
+                                                @if($item->status === 'aguardando' && !count($av))<div class="small text-success"><i class="fa-solid fa-circle-check me-1"></i> Sem impedimentos para vincular.</div>@endif
                                                 @if($item->status === 'recusada' && $item->parecer)<div class="small text-muted">Motivo: {{ $item->parecer }}</div>@endif
                                             </td>
                                             <td class="text-end" style="width:210px">
@@ -184,37 +252,76 @@
                     @empty
                         <div class="glass-card bg-white text-center text-muted py-4">Nenhuma inscrição encontrada com esses filtros.</div>
                     @endforelse
-                    {{ $inscricoes->links() }}
-                </form>
+                @else
+                    @forelse($trabalhos as $t)
+                        @php
+                            $o = ['vinculados' => $t->vinculados_count, 'aguardando' => $t->aguardando_count, 'meta' => $meta, 'situacao' => \App\Services\InscricaoAvaliadorApresentacaoService::situacao($t->vinculados_count, $meta)];
+                            $cor = ['vazio' => '#dc2626', 'parcial' => '#d97706', 'completo' => '#16a34a'][$o['situacao']];
+                            $its = $interessados[$t->id] ?? collect();
+                            $atuais = $t->avaliacoesApresentacao->where('status', '!=', 'recusada');
+                        @endphp
+                        <div class="glass-card bg-white mb-2" style="border-left:5px solid {{ $cor }};">
+                            <div class="d-flex justify-content-between flex-wrap gap-2">
+                                <div>
+                                    <span class="fw-bold">{{ $t->codigo }}</span> · {{ $t->titulo }}
+                                    <div class="small text-muted">{{ collect([$t->area?->nome, $t->sessao?->titulo])->filter()->implode(' · ') }}</div>
+                                </div>
+                                <div class="small text-end">
+                                    @include('gestao.trabalhos._chip-ocupacao', ['o' => $o])
+                                    @if($t->aguardando_count)<span class="badge bg-warning text-dark ms-1">{{ $t->aguardando_count }} aguardando</span>@endif
+                                </div>
+                            </div>
+                            <div class="small mt-2">
+                                <span class="fw-bold text-secondary">Avaliadores atuais:</span>
+                                @forelse($atuais as $a)
+                                    <span class="badge rounded-pill text-bg-light border me-1" title="{{ $a->statusRotulo() }}{{ $a->desempate ? ' · desempate' : '' }}"><i class="fa-solid {{ $a->status === 'concluida' ? 'fa-circle-check text-success' : 'fa-user' }} me-1"></i>{{ $a->avaliador?->name }}@if($a->desempate) (desempate)@endif</span>
+                                @empty
+                                    <span class="text-danger">nenhum ainda</span>
+                                @endforelse
+                            </div>
+                            @if($its->isNotEmpty())
+                                <div class="table-responsive mt-2">
+                                    <table class="table table-sm align-middle mb-0">
+                                        <tbody>
+                                        @foreach($its as $it)
+                                            @php $av = $avisos[$it->id] ?? []; @endphp
+                                            <tr style="border-left:4px solid {{ $it->status === 'aguardando' ? (count($av) ? '#dc2626' : '#16a34a') : 'transparent' }};">
+                                                <td style="width:30px">
+                                                    @if($it->status === 'aguardando')
+                                                        <input type="checkbox" class="form-check-input sel-item" name="itens[]" value="{{ $it->id }}" data-pessoa="{{ $it->inscricao_id }}" data-ok="{{ count($av) ? 0 : 1 }}" @change="conta()">
+                                                    @endif
+                                                </td>
+                                                <td>
+                                                    <span class="fw-semibold">{{ $it->inscricao->usuario?->name }}</span>
+                                                    <span class="small text-muted">· {{ $it->inscricao->instituicao }} · {{ $it->inscricao->area_atuacao }}</span>
+                                                    <div class="small text-muted">{{ $cargas[$it->inscricao_id] ?? 0 }} / {{ $limite }} vinculado(s) em outros trabalhos</div>
+                                                    @foreach($av as $aviso)
+                                                        <div class="small text-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ $aviso }}</div>
+                                                    @endforeach
+                                                    @if($it->status === 'aguardando' && !count($av))<div class="small text-success"><i class="fa-solid fa-circle-check me-1"></i> Sem impedimentos para vincular.</div>@endif
+                                                </td>
+                                                <td class="text-end" style="width:130px">
+                                                    @if($it->status === 'aprovada')<span class="badge bg-success">Vinculada</span>@else<span class="badge bg-warning text-dark">Aguardando</span>@endif
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @endif
+                        </div>
+                    @empty
+                        <div class="glass-card bg-white text-center text-muted py-4">Nenhum trabalho encontrado com esses filtros.</div>
+                    @endforelse
+                @endif
+                {{ $lista->links() }}
+            </form>
+
+            @if($visao === 'candidatos')
                 {{-- formulários de "desfazer" ficam fora do formulário principal (não se aninham) --}}
                 @foreach($inscricoes as $i) @foreach($i->itens->where('status', 'aprovada') as $item)
                     <form id="desfazer-{{ $item->id }}" method="POST" action="{{ route('gestao.trabalhos.inscricoes-avaliadores.desfazer', [$evento, $item]) }}">@csrf</form>
                 @endforeach @endforeach
-            @else
-                @forelse($trabalhos as $t)
-                    <div class="glass-card bg-white mb-2">
-                        <div class="d-flex justify-content-between flex-wrap gap-2">
-                            <div>
-                                <span class="fw-bold">{{ $t->codigo }}</span> · {{ $t->titulo }}
-                                <div class="small text-muted">{{ $t->area?->nome }}@if($t->sessao) · {{ $t->sessao->titulo }}@endif</div>
-                            </div>
-                            <div class="small text-end">
-                                <span class="badge bg-warning text-dark">{{ $t->aguardando_count }} interessado(s)</span>
-                                <span class="badge bg-success">{{ $t->aprovadas_count }} vinculado(s)</span>
-                            </div>
-                        </div>
-                        @if(($interessados[$t->id] ?? collect())->isNotEmpty())
-                            <div class="small mt-1 text-secondary">
-                                @foreach($interessados[$t->id] as $it)
-                                    <span class="me-2"><i class="fa-solid {{ $it->status === 'aprovada' ? 'fa-link text-success' : 'fa-hourglass-half text-warning' }}"></i> {{ $it->inscricao->usuario?->name }}</span>
-                                @endforeach
-                            </div>
-                        @endif
-                    </div>
-                @empty
-                    <div class="glass-card bg-white text-center text-muted py-4">Nenhum trabalho aprovado encontrado.</div>
-                @endforelse
-                {{ $trabalhos->links() }}
             @endif
         </div>
     </div>

@@ -24,7 +24,9 @@ class InscricaoAvaliadorGestaoController extends Controller
 
         $visao = $request->query('visao') === 'trabalhos' ? 'trabalhos' : 'candidatos';
         $status = in_array($request->query('status'), ['aguardando', 'aprovada', 'recusada', 'todas'], true) ? $request->query('status') : 'aguardando';
+        $situacao = in_array($request->query('situacao'), ['sem_avaliador', 'abaixo_meta', 'completo', 'com_interessados'], true) ? $request->query('situacao') : '';
         $q = trim((string) $request->query('q'));
+        $meta = $this->servico->meta($evento);
 
         $dados = [];
         if ($visao === 'candidatos') {
@@ -35,7 +37,7 @@ class InscricaoAvaliadorGestaoController extends Controller
                     ->orWhereHas('usuario', fn ($u) => $u->where('name', 'like', "%{$q}%")->orWhere('email', 'like', "%{$q}%"))))
                 ->latest('id')->paginate(15)->withQueryString();
 
-            // avisos de conflito/limite por escolha em análise (um contexto por pessoa)
+            // avisos de conflito/limite/meta por escolha em análise (um contexto por pessoa)
             $avisos = [];
             foreach ($inscricoes as $i) {
                 $ctx = $this->servico->contexto($evento, $i->usuario);
@@ -43,20 +45,39 @@ class InscricaoAvaliadorGestaoController extends Controller
                     $avisos[$item->id] = $this->servico->avisos($item, $ctx);
                 }
             }
-            $dados = ['inscricoes' => $inscricoes, 'avisos' => $avisos];
+            $ocupacao = $this->servico->ocupacao($evento, $inscricoes->getCollection()->flatMap(fn ($i) => $i->itens->pluck('trabalho_id')));
+            $dados = ['inscricoes' => $inscricoes, 'avisos' => $avisos, 'ocupacao' => $ocupacao];
         } else {
-            $trabalhos = Trabalho::with(['area', 'sessao'])->withCount([
+            $vinc = fn ($r) => $r->where('status', '!=', 'recusada')->where('desempate', false);
+            $trabalhos = Trabalho::with(['area', 'sessao', 'avaliacoesApresentacao.avaliador'])->withCount([
+                'avaliacoesApresentacao as vinculados_count' => $vinc,
                 'inscricoesAvaliadores as aguardando_count' => fn ($i) => $i->where('status', 'aguardando'),
                 'inscricoesAvaliadores as aprovadas_count' => fn ($i) => $i->where('status', 'aprovada'),
             ])->where('evento_id', $evento->id)->where('status', 'aprovado')
                 ->when($q !== '', fn ($qq) => $qq->where(fn ($w) => $w->where('titulo', 'like', "%{$q}%")->orWhere('codigo', 'like', "%{$q}%")))
-                ->orderByDesc('aguardando_count')->orderBy('codigo')->paginate(20)->withQueryString();
-            $dados = ['trabalhos' => $trabalhos, 'interessados' => AvaliadorInscricaoTrabalho::with('inscricao.usuario')->whereIn('trabalho_id', $trabalhos->pluck('id'))->whereIn('status', ['aguardando', 'aprovada'])->get()->groupBy('trabalho_id')];
+                ->when($situacao === 'sem_avaliador', fn ($qq) => $qq->whereDoesntHave('avaliacoesApresentacao', $vinc))
+                ->when($situacao === 'abaixo_meta', fn ($qq) => $qq->has('avaliacoesApresentacao', '>=', 1, 'and', $vinc)->has('avaliacoesApresentacao', '<', $meta, 'and', $vinc))
+                ->when($situacao === 'completo', fn ($qq) => $qq->has('avaliacoesApresentacao', '>=', $meta, 'and', $vinc))
+                ->when($situacao === 'com_interessados', fn ($qq) => $qq->has('inscricoesAvaliadores', '>=', 1, 'and', fn ($i) => $i->where('status', 'aguardando')))
+                ->orderByDesc('aguardando_count')->orderBy('vinculados_count')->orderBy('codigo')->paginate(20)->withQueryString();
+
+            $interessados = AvaliadorInscricaoTrabalho::with('inscricao.usuario')->whereIn('trabalho_id', $trabalhos->pluck('id'))->whereIn('status', ['aguardando', 'aprovada'])->get();
+            // avisos por interessado em análise (um contexto por pessoa, reaproveitado entre os trabalhos)
+            $contextos = []; $avisos = []; $cargas = [];
+            foreach ($interessados as $it) {
+                $u = $it->inscricao->usuario;
+                $cargas[$it->inscricao_id] ??= AvaliadorInscricaoTrabalho::where('inscricao_id', $it->inscricao_id)->where('status', 'aprovada')->count();
+                if ($it->status === 'aguardando' && $u) {
+                    $contextos[$u->id] ??= $this->servico->contexto($evento, $u);
+                    $avisos[$it->id] = $this->servico->avisos($it, $contextos[$u->id]);
+                }
+            }
+            $dados = ['trabalhos' => $trabalhos, 'interessados' => $interessados->groupBy('trabalho_id'), 'avisos' => $avisos, 'cargas' => $cargas];
         }
 
         return view('gestao.trabalhos.inscricoes-avaliadores', $dados + [
             'evento' => $evento, 'config' => $evento->trabalhoConfig, 'resumo' => $this->servico->resumo($evento), 'limite' => $this->servico->limite($evento),
-            'link' => $this->servico->link($evento), 'visao' => $visao, 'status' => $status, 'q' => $q, 'aberta' => $this->servico->aberta($evento), 'motivoFechada' => $this->servico->motivoFechada($evento),
+            'link' => $this->servico->link($evento), 'visao' => $visao, 'status' => $status, 'situacao' => $situacao, 'meta' => $meta, 'q' => $q, 'aberta' => $this->servico->aberta($evento), 'motivoFechada' => $this->servico->motivoFechada($evento),
         ]);
     }
 
@@ -71,6 +92,7 @@ class InscricaoAvaliadorGestaoController extends Controller
             'inscricao_avaliadores_fim' => ['nullable', 'date', 'after:inscricao_avaliadores_inicio'],
             'limite_trabalhos_avaliador' => ['required', 'integer', 'min:1', 'max:100'],
             'inscricao_avaliadores_aceita_alunos' => ['nullable', 'boolean'],
+            'avaliadores_por_apresentacao' => ['nullable', 'integer', 'min:1', 'max:10'],
         ], [
             'inscricao_avaliadores_fim.after' => 'O fim das inscrições precisa ser depois do início.',
             'limite_trabalhos_avaliador.required' => 'Informe o limite de trabalhos por avaliador.',
@@ -82,6 +104,7 @@ class InscricaoAvaliadorGestaoController extends Controller
             'inscricao_avaliadores_fim' => $dados['inscricao_avaliadores_fim'] ?? null,
             'limite_trabalhos_avaliador' => $dados['limite_trabalhos_avaliador'],
             'inscricao_avaliadores_aceita_alunos' => (bool) ($dados['inscricao_avaliadores_aceita_alunos'] ?? false),
+            'avaliadores_por_apresentacao' => $dados['avaliadores_por_apresentacao'] ?? $this->servico->meta($evento),
         ]);
 
         // depois de salvar, a tela mostra o botão com o link para compartilhar
@@ -105,12 +128,13 @@ class InscricaoAvaliadorGestaoController extends Controller
             'itens' => ['required', 'array', 'min:1', 'max:300'],
             'itens.*' => ['integer'],
             'parecer' => ['nullable', 'string', 'max:1000'],
+            'forcar' => ['nullable', 'boolean'],
         ], ['itens.required' => 'Marque ao menos uma escolha.', 'itens.min' => 'Marque ao menos uma escolha.']);
 
         $itens = AvaliadorInscricaoTrabalho::whereIn('id', $dados['itens'])
             ->whereHas('inscricao', fn ($q) => $q->where('evento_id', $evento->id))->get();
 
-        $r = $this->servico->decidirLote($itens, $dados['acao'], $request->user(), $dados['parecer'] ?? null);
+        $r = $this->servico->decidirLote($itens, $dados['acao'], $request->user(), $dados['parecer'] ?? null, (bool) ($dados['forcar'] ?? false));
         $verbo = $dados['acao'] === 'aprovar' ? 'aprovada(s) e vinculada(s)' : 'recusada(s)';
         $msg = "{$r->feitas} escolha(s) {$verbo}.";
         if ($r->totalIgnorados() > 0) {
