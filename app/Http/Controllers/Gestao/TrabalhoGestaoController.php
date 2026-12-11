@@ -352,15 +352,27 @@ class TrabalhoGestaoController extends Controller
         $this->authorize('gerirTrabalhos', $trabalho->evento);
 
         $dados = $request->validate([
-            'decisao' => ['required', Rule::in(array_keys(AvaliacaoService::DECISOES))],
+            'decisao' => ['required', Rule::in([...array_keys(AvaliacaoService::DECISOES), 'reavaliar'])],
             'justificativa' => ['required', 'string', 'min:10', 'max:5000'],
             'prazo_correcao' => ['nullable', 'date', 'after:today'],
+            'avaliador_id' => ['required_if:decisao,reavaliar', 'nullable', 'integer', 'exists:users,id'],
+            'prazo' => ['nullable', 'date', 'after:today'],
         ], [
             'justificativa.required' => 'Informe a justificativa da alteração.',
             'justificativa.min' => 'A justificativa deve ter ao menos 10 caracteres.',
+            'avaliador_id.required_if' => 'Escolha o avaliador que fará a nova avaliação.',
         ]);
 
         try {
+            if ($dados['decisao'] === 'reavaliar') {
+                $this->avaliacao->designarNovoAvaliador(
+                    $trabalho, $request->user(), \App\Models\User::findOrFail($dados['avaliador_id']), $dados['justificativa'],
+                    !empty($dados['prazo']) ? Carbon::parse($dados['prazo'])->endOfDay() : null
+                );
+
+                return back()->with('success', 'Novo avaliador designado: o trabalho voltou para avaliação e o avaliador foi notificado.');
+            }
+
             $this->avaliacao->alterarStatusManual(
                 $trabalho, $request->user(), $dados['decisao'], $dados['justificativa'],
                 !empty($dados['prazo_correcao']) ? Carbon::parse($dados['prazo_correcao'])->endOfDay() : null

@@ -509,6 +509,39 @@ class AvaliacaoService
     public const STATUS_ALTERACAO_MANUAL = ['em_avaliacao', 'avaliado', 'resubmetido', 'aprovado', 'aguardando_correcao', 'reprovado'];
 
     /**
+     * Gestão designa um novo avaliador para reavaliar um trabalho reprovado (terceiro, quarto...). O trabalho volta
+     * para "em avaliação" na mesma rodada, as notas anteriores continuam valendo, e a decisão anterior é limpa.
+     *
+     * @throws \DomainException
+     */
+    public function designarNovoAvaliador(Trabalho $trabalho, User $gestor, User $avaliador, string $justificativa, ?Carbon $prazo = null): Trabalho
+    {
+        if ($trabalho->status !== 'reprovado') {
+            throw new \DomainException('Só é possível designar novo avaliador para trabalho reprovado.');
+        }
+        $justificativa = trim($justificativa);
+        if (mb_strlen($justificativa) < 10) {
+            throw new \DomainException('Informe a justificativa da nova avaliação (mínimo de 10 caracteres).');
+        }
+
+        $de = $trabalho->status;
+        DB::transaction(function () use ($trabalho, $gestor, $avaliador, $justificativa, $prazo, $de) {
+            $trabalho->update([
+                'status' => 'em_avaliacao', 'decisao' => null, 'decisao_justificativa' => null, 'decisao_em' => null,
+                'decidido_por' => null, 'prazo_correcao' => null, 'versao_final_pendente' => false,
+            ]);
+            $this->workflow->registrar($trabalho, $gestor, $de, 'em_avaliacao', "Nova avaliação com {$avaliador->name}. Justificativa: {$justificativa}");
+            // valida papel, conflito e duplicidade; se falhar, a transação desfaz a reabertura
+            $this->workflow->atribuirAvaliador($trabalho, $avaliador, $gestor, $prazo);
+        });
+
+        \App\Services\Notificacoes::trabalho($trabalho, 'Trabalho em nova avaliação',
+            'A comissão designou novo avaliador para reavaliar seu trabalho. Você será avisado do novo resultado.', 'info');
+
+        return $trabalho->fresh();
+    }
+
+    /**
      * Alteração manual do resultado pela gestão, com justificativa obrigatória (ex.: aprovar com ressalvas
      * fora do fluxo normal). Diferente da decisão final, não exige a nota mínima de aprovação: a
      * justificativa fica registrada no histórico e nas comunicações ao autor.

@@ -88,3 +88,56 @@ it('o painel da gestão mostra o formulário de alteração manual', function ()
     $this->actingAs($this->gestor)->get(route('gestao.trabalhos.show', $this->trabalho))
         ->assertOk()->assertSee('Alterar resultado manualmente')->assertSee('Aprovar com ressalvas');
 });
+
+// ---------- Designar novo avaliador pela alteração manual ----------
+
+it('gestão designa novo avaliador a partir de reprovado: volta para avaliação e o avaliador é avisado', function () {
+    $av3 = mkUser('user', 'av3@x.com');
+    mkPapel($av3, $this->evento, 'avaliador');
+    Mail::fake();
+
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.alterar-status', $this->trabalho), [
+        'decisao' => 'reavaliar', 'avaliador_id' => $av3->id, 'justificativa' => 'Pedido de terceira avaliação pela comissão.',
+    ])->assertSessionHas('success');
+
+    $t = $this->trabalho->fresh();
+    expect($t->status)->toBe('em_avaliacao')->and($t->decisao)->toBeNull()
+        ->and($t->avaliacoes()->where('avaliador_id', $av3->id)->where('status', 'pendente')->exists())->toBeTrue();
+    Mail::assertQueued(\App\Mail\AvaliadorAtribuidoMail::class);
+});
+
+it('designar novo avaliador exige avaliador escolhido e justificativa', function () {
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.alterar-status', $this->trabalho), [
+        'decisao' => 'reavaliar', 'justificativa' => 'Pedido de terceira avaliação pela comissão.',
+    ])->assertSessionHasErrors('avaliador_id');
+
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.alterar-status', $this->trabalho), [
+        'decisao' => 'reavaliar', 'avaliador_id' => $this->av->id, 'justificativa' => 'curta',
+    ])->assertSessionHasErrors('justificativa');
+    expect($this->trabalho->fresh()->status)->toBe('reprovado');
+});
+
+it('designar novo avaliador só é permitido para trabalho reprovado', function () {
+    $this->trabalho->forceFill(['status' => 'aprovado', 'decisao' => 'aprovado'])->save();
+    expect(fn () => $this->svc->designarNovoAvaliador($this->trabalho->fresh(), $this->gestor, $this->av, 'Pedido de nova avaliação.'))
+        ->toThrow(DomainException::class, 'trabalho reprovado');
+});
+
+it('não designa avaliador que já avaliou o trabalho nesta rodada', function () {
+    $ja = mkUser('user', 'ja@x.com');
+    mkPapel($ja, $this->evento, 'avaliador');
+    \App\Models\TrabalhoAvaliacao::create(['trabalho_id' => $this->trabalho->id, 'avaliador_id' => $ja->id, 'rodada' => 1, 'status' => 'concluida', 'nota_final' => 5.5, 'concluida_em' => now(), 'atribuido_por' => $this->gestor->id, 'prazo' => now()->addDays(7)]);
+
+    expect(fn () => $this->svc->designarNovoAvaliador($this->trabalho->fresh(), $this->gestor, $ja, 'Pedido de nova avaliação.'))
+        ->toThrow(DomainException::class, 'já está atribuído');
+    expect($this->trabalho->fresh()->status)->toBe('reprovado');
+});
+
+it('o painel mostra a opção de designar avaliador só para reprovado', function () {
+    $this->actingAs($this->gestor)->get(route('gestao.trabalhos.show', $this->trabalho))
+        ->assertSee('Designar novo avaliador para reavaliar');
+
+    $this->trabalho->forceFill(['status' => 'aprovado', 'decisao' => 'aprovado'])->save();
+    $this->actingAs($this->gestor)->get(route('gestao.trabalhos.show', $this->trabalho))
+        ->assertDontSee('Designar novo avaliador para reavaliar');
+});
