@@ -25,9 +25,9 @@ it('trabalho retirado depois de avaliado não pode ser excluído pelo autor (bot
 
     expect($t->fresh()->foiAvaliado())->toBeTrue();
     $this->get(route('trabalhos.index'))->assertDontSee('Excluir este trabalho', false);
-    $this->get(route('trabalhos.show', $t))->assertDontSee('Excluir trabalho')->assertSee('já avaliado');
+    $this->get(route('trabalhos.show', $t))->assertDontSee('Excluir trabalho')->assertSee('já encaminhado para avaliação');
     $this->delete(route('trabalhos.excluir', $t))->assertForbidden();
-    expect(fn () => app(TrabalhoWorkflow::class)->excluir($t->fresh(), $this->autor))->toThrow(DomainException::class, 'já foi avaliado');
+    expect(fn () => app(TrabalhoWorkflow::class)->excluir($t->fresh(), $this->autor))->toThrow(DomainException::class, 'já foi encaminhado para avaliação');
     expect(Trabalho::find($t->id))->not->toBeNull();
 });
 
@@ -44,10 +44,21 @@ it('reprovado, com decisão registrada ou avaliado só na apresentação: o auto
     }
 });
 
-it('avaliação ainda não concluída (pendente ou recusada) não conta como avaliado', function () {
+it('já na atribuição do avaliador (pendente, em andamento ou recusada) o autor não exclui mais', function () {
+    foreach (['pendente', 'em_andamento', 'recusada'] as $status) {
+        $t = mkTrabalho($this->evento, $this->autor, [], 'retirado');
+        avaliar($t, $status);
+
+        expect($t->fresh()->foiAvaliado())->toBeTrue();
+        $this->get(route('trabalhos.index'))->assertDontSee('Excluir este trabalho', false);
+        $this->delete(route('trabalhos.excluir', $t))->assertForbidden();
+        expect(Trabalho::find($t->id))->not->toBeNull();
+    }
+});
+
+it('trabalho sem nenhuma avaliação atribuída continua excluível', function () {
     $t = mkTrabalho($this->evento, $this->autor, [], 'retirado');
-    avaliar($t, 'pendente');
-    expect($t->fresh()->foiAvaliado())->toBeFalse();
+    expect($t->foiAvaliado())->toBeFalse();
     $this->delete(route('trabalhos.excluir', $t))->assertSessionHas('success');
     expect(Trabalho::find($t->id))->toBeNull();
 });

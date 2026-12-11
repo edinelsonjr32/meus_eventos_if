@@ -206,7 +206,7 @@ it('usuário exclui a própria inscrição de voluntário, menos se aprovado ou 
     expect(Voluntario::count())->toBe(1);
 });
 
-it('autor exclui o próprio trabalho em rascunho, retirado ou rejeitado na triagem sem avaliação; em andamento, aprovado ou reprovado, não', function () {
+it('autor exclui o próprio trabalho em rascunho, retirado ou rejeitado na triagem sem avaliação atribuída; em andamento, aprovado ou reprovado, não', function () {
     $this->actingAs($this->autor);
     $rascunho = mkTrabalho($this->evento, $this->autor, [], 'rascunho');
     $this->get(route('trabalhos.show', $rascunho))->assertSee('Excluir trabalho');

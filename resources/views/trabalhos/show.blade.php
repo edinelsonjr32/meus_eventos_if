@@ -277,7 +277,7 @@
                                 <form action="{{ route('trabalhos.excluir', $trabalho) }}" method="POST" class="mt-2" onsubmit="return confirm('Excluir este trabalho? Ele deixa de aparecer na sua lista.')">@csrf @method('DELETE')<button class="btn btn-sm btn-danger w-100"><i class="fa-solid fa-trash me-1"></i> Excluir trabalho</button></form>
                             @endcan
                             @if(auth()->id() === $trabalho->submetido_por && in_array($trabalho->status, ['retirado', 'reprovado', 'rejeitado_triagem'], true) && $trabalho->foiAvaliado())
-                                <div class="small text-muted mt-2"><i class="fa-solid fa-lock me-1"></i> Trabalho já avaliado: ele faz parte do processo do evento e não pode ser excluído.</div>
+                                <div class="small text-muted mt-2"><i class="fa-solid fa-lock me-1"></i> Trabalho já encaminhado para avaliação: ele faz parte do processo do evento e não pode ser excluído.</div>
                             @endif
                         @endunless
                     </div>

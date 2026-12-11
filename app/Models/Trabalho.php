@@ -394,15 +394,15 @@ class Trabalho extends Model
     }
 
     /**
-     * Já passou por avaliação? Vale avaliação concluída (texto ou apresentação), decisão registrada ou reprovação.
-     * Depois disso o registro pertence ao processo do evento: o autor não o exclui.
+     * Já entrou no processo de avaliação? Vale qualquer avaliação atribuída (texto ou apresentação, em qualquer situação),
+     * decisão registrada ou reprovação. Depois disso o registro pertence ao processo do evento: o autor não o exclui.
      */
     public function foiAvaliado(): bool
     {
         return $this->decisao !== null
             || $this->status === 'reprovado'
-            || $this->avaliacoes()->where(fn ($q) => $q->where('status', 'concluida')->orWhereNotNull('concluida_em'))->exists()
-            || $this->avaliacoesApresentacao()->where(fn ($q) => $q->where('status', 'concluida')->orWhereNotNull('concluida_em'))->exists();
+            || $this->avaliacoes()->exists()
+            || $this->avaliacoesApresentacao()->exists();
     }
 
     /** O autor pode excluir? Só o submetente, em situação excluível e sem avaliação feita. */
