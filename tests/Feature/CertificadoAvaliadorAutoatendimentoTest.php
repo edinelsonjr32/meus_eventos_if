@@ -19,48 +19,52 @@ beforeEach(function () {
     foreach ([$this->t1, $this->t2] as $t) {
         TrabalhoAvaliacao::create(['trabalho_id' => $t->id, 'avaliador_id' => $this->avaliador->id, 'rodada' => 1, 'status' => 'concluida']);
     }
-    $this->url = route('avaliador.certificado.escrita', $this->evento);
+    $this->indice = route('avaliador.avaliacoes.index');
     $this->encerrar = fn () => $this->evento->trabalhoConfig->update(['avaliacao_fim' => now()->subHour()]);
 });
 
-it('não mostra o botão antes do fim da avaliação escrita e recusa o download', function () {
+it('não mostra o botão nem o link antes do fim da avaliação escrita', function () {
     $this->evento->trabalhoConfig->update(['avaliacao_fim' => now()->addDays(2)]);
 
-    $this->actingAs($this->avaliador)->get(route('avaliador.avaliacoes.index'))->assertOk()
-        ->assertSee('Certificado de avaliador')->assertSee('Disponível após o encerramento')->assertDontSee($this->url);
-
-    $this->get($this->url)->assertRedirect(route('avaliador.avaliacoes.index'))->assertSessionHas('error');
+    $this->actingAs($this->avaliador)->get($this->indice)->assertOk()
+        ->assertSee('Certificado de avaliador')->assertSee('Disponível após o encerramento')->assertDontSee('Baixar certificado');
     expect(CertificadoAvaliador::count())->toBe(0);
 });
 
 it('sem data de encerramento definida o certificado não é liberado', function () {
     $this->evento->trabalhoConfig->update(['avaliacao_fim' => null]);
 
-    $this->actingAs($this->avaliador)->get(route('avaliador.avaliacoes.index'))->assertDontSee($this->url);
-    $this->get($this->url)->assertSessionHas('error');
+    $this->actingAs($this->avaliador)->get($this->indice)->assertDontSee('Baixar certificado');
+    expect(CertificadoAvaliador::count())->toBe(0);
 });
 
-it('depois do fim da avaliação mostra o botão, emite uma vez e baixa o PDF', function () {
+it('depois do fim da avaliação o botão usa o código de validação (hash) e baixa o PDF', function () {
     ($this->encerrar)();
 
-    $this->actingAs($this->avaliador)->get(route('avaliador.avaliacoes.index'))->assertSee('Baixar certificado')->assertSee($this->url);
-
-    $r = $this->get($this->url)->assertOk();
-    expect($r->headers->get('content-type'))->toContain('application/pdf')->and(substr($r->getContent(), 0, 4))->toBe('%PDF');
+    $this->actingAs($this->avaliador)->get($this->indice)->assertSee('Baixar certificado');
 
     $c = CertificadoAvaliador::sole();
-    expect($c->fase)->toBe('escrita')->and($c->quantidade)->toBe(2)->and($c->emitido_por)->toBe($this->avaliador->id);
+    expect($c->fase)->toBe('escrita')->and($c->quantidade)->toBe(2)->and($c->emitido_por)->toBe($this->avaliador->id)
+        ->and(strlen($c->hash_validacao))->toBeGreaterThanOrEqual(20);
 
-    $this->get($this->url)->assertOk();
+    $link = route('certificado.avaliador.download', $c->hash_validacao);
+    $this->get($this->indice)->assertSee($link)->assertDontSee('avaliador/certificados');
+
+    // o link vale mesmo sem login (quem tem o código), e um código errado não abre nada
+    auth()->logout();
+    $r = $this->get($link)->assertOk();
+    expect($r->headers->get('content-type'))->toContain('application/pdf')->and(substr($r->getContent(), 0, 4))->toBe('%PDF');
+    $this->get(route('certificado.avaliador.download', 'VAAAAAAAAAAAAAAAAAAA'))->assertNotFound();
+
+    $this->actingAs($this->avaliador)->get($this->indice);
     expect(CertificadoAvaliador::count())->toBe(1)->and(CertificadoAvaliador::sole()->hash_validacao)->toBe($c->hash_validacao);
 });
 
-it('quem não concluiu nenhuma avaliação não vê o card nem baixa', function () {
+it('quem não concluiu nenhuma avaliação não vê o card nem ganha certificado', function () {
     ($this->encerrar)();
     $outro = mkUser('user', 'outro@gmail.com');
 
-    $this->actingAs($outro)->get(route('avaliador.avaliacoes.index'))->assertDontSee('Certificado de avaliador');
-    $this->get($this->url)->assertSessionHas('error');
+    $this->actingAs($outro)->get($this->indice)->assertDontSee('Certificado de avaliador');
     expect(CertificadoAvaliador::count())->toBe(0);
 });
 
@@ -68,22 +72,50 @@ it('avaliação apenas pendente não gera certificado', function () {
     ($this->encerrar)();
     TrabalhoAvaliacao::where('avaliador_id', $this->avaliador->id)->update(['status' => 'pendente']);
 
-    $this->actingAs($this->avaliador)->get($this->url)->assertSessionHas('error');
+    $this->actingAs($this->avaliador)->get($this->indice)->assertDontSee('Baixar certificado');
     expect(CertificadoAvaliador::count())->toBe(0);
 });
 
-it('certificado revogado pela gestão não é reemitido pelo avaliador', function () {
+it('certificado revogado pela gestão não é reemitido nem baixável', function () {
     ($this->encerrar)();
-    $this->actingAs($this->avaliador)->get($this->url)->assertOk();
-    CertificadoAvaliador::sole()->update(['revogado_em' => now()]);
+    $this->actingAs($this->avaliador)->get($this->indice);
+    $c = CertificadoAvaliador::sole();
+    $c->update(['revogado_em' => now()]);
 
-    $this->get(route('avaliador.avaliacoes.index'))->assertSee('Certificado revogado')->assertDontSee($this->url);
-    $this->get($this->url)->assertRedirect(route('avaliador.avaliacoes.index'))->assertSessionHas('error');
-    expect(CertificadoAvaliador::sole()->revogado())->toBeTrue();
+    $this->get($this->indice)->assertSee('Certificado revogado')->assertDontSee('Baixar certificado');
+    $this->get(route('certificado.avaliador.download', $c->hash_validacao))->assertNotFound();
+    expect(CertificadoAvaliador::sole()->revogado())->toBeTrue()->and(CertificadoAvaliador::sole()->hash_validacao)->toBe($c->hash_validacao);
 });
 
-it('visitante sem login é mandado para o login', function () {
-    ($this->encerrar)();
+it('o PDF lista na 2ª página cada trabalho avaliado uma vez, em ordem de código, sem autoria', function () {
+    $this->evento->trabalhoConfig->update(['avaliacao_fim' => now()->subHour()]);
+    // t1 avaliado em duas rodadas e t3 só pendente: a lista traz t1 e t2 uma vez cada
+    TrabalhoAvaliacao::create(['trabalho_id' => $this->t1->id, 'avaliador_id' => $this->avaliador->id, 'rodada' => 2, 'status' => 'concluida']);
+    $t3 = mkTrabalho($this->evento, mkUser('user', 'a3@gmail.com'), [], 'aprovado');
+    TrabalhoAvaliacao::create(['trabalho_id' => $t3->id, 'avaliador_id' => $this->avaliador->id, 'rodada' => 1, 'status' => 'pendente']);
 
-    $this->get($this->url)->assertRedirect(route('login'));
+    $servico = app(\App\Services\CertificadoAvaliadorService::class);
+    $c = $servico->emitirParaAvaliador($this->evento, $this->avaliador);
+    $lista = $servico->trabalhosAvaliados($c);
+
+    expect($lista->pluck('id')->all())->toBe([$this->t1->id, $this->t2->id])->and($c->quantidade)->toBe(2);
+
+    $html = view('certificados.modelo_oficial', [
+        'textoCabecalho' => 'X', 'textoCorpo' => 'corpo', 'textoRodape' => '', 'imgFundo' => null, 'imgBrasao' => null,
+        'assinaturas' => collect(), 'hashCert' => $c->hash_validacao, 'urlValidacao' => 'http://x', 'emitidoEm' => now(),
+        'trabalhosAvaliados' => $lista,
+    ])->render();
+
+    expect($html)->toContain('Trabalhos avaliados')->toContain($this->t1->codigo)->toContain($this->t2->codigo)->toContain($this->t1->titulo)
+        ->not->toContain($t3->codigo)->not->toContain('a1@gmail.com');
+    expect(substr($servico->gerarPdf($c)->output(), 0, 4))->toBe('%PDF');
+});
+
+it('certificado sem lista (modelo antigo) continua com uma única página', function () {
+    $html = view('certificados.modelo_oficial', [
+        'textoCabecalho' => 'X', 'textoCorpo' => 'corpo', 'textoRodape' => '', 'imgFundo' => null, 'imgBrasao' => null,
+        'assinaturas' => collect(), 'hashCert' => 'H', 'urlValidacao' => 'http://x', 'emitidoEm' => now(),
+    ])->render();
+
+    expect($html)->not->toContain('Trabalhos avaliados</h2>');
 });

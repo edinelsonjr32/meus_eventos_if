@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CertificadoAvaliador;
 use App\Models\Evento;
 use App\Models\Participante;
+use App\Models\Trabalho;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Collection;
@@ -88,6 +89,12 @@ class CertificadoAvaliadorService
             $linha = $this->avaliadores($evento)->first(fn ($l) => $l->usuario->id === $avaliador->id && $l->fase === 'escrita');
             $encerrada = $this->faseEscritaEncerrada($evento);
             $certificado = $linha?->certificado;
+            $liberado = $encerrada && ($linha->concluidas ?? 0) > 0 && !$certificado?->revogado();
+
+            // Liberado: garante o certificado (idempotente) para o link usar o código de validação, não o id do evento
+            if ($liberado) {
+                $certificado = $this->emitirParaAvaliador($evento, $avaliador);
+            }
 
             return (object) [
                 'evento' => $evento,
@@ -97,7 +104,8 @@ class CertificadoAvaliadorService
                 'fim' => $evento->trabalhoConfig?->avaliacao_fim,
                 'certificado' => $certificado,
                 'revogado' => (bool) $certificado?->revogado(),
-                'liberado' => $encerrada && ($linha->concluidas ?? 0) > 0 && !$certificado?->revogado(),
+                'liberado' => $liberado,
+                'url' => $liberado ? route('certificado.avaliador.download', $certificado->hash_validacao) : null,
             ];
         })->sortBy(fn ($l) => Str::lower(Str::ascii($l->evento->titulo)))->values();
     }
@@ -160,7 +168,20 @@ class CertificadoAvaliadorService
             'hashCert' => $c->hash_validacao,
             'urlValidacao' => route('certificado.avaliador.validar', $c->hash_validacao),
             'emitidoEm' => $c->emitido_em,
+            // 2ª página: só a avaliação escrita lista os trabalhos (código, título e área, sem autoria)
+            'trabalhosAvaliados' => $c->fase === 'escrita' ? $this->trabalhosAvaliados($c) : null,
         ])->setPaper('a4', 'landscape')->setOptions(['isRemoteEnabled' => false, 'defaultFont' => 'Arial', 'isHtml5ParserEnabled' => true]);
+    }
+
+    /** Trabalhos que o avaliador concluiu na fase escrita (cada um uma vez, mesmo com mais de uma rodada), em ordem de código. */
+    public function trabalhosAvaliados(CertificadoAvaliador $c): Collection
+    {
+        return Trabalho::with('area')
+            ->where('evento_id', $c->evento_id)
+            ->whereHas('avaliacoes', fn ($q) => $q->where('avaliador_id', $c->user_id)->where('status', 'concluida'))
+            ->get()
+            ->sortBy(fn ($t) => Str::lower(Str::ascii((string) $t->codigo)), SORT_NATURAL)
+            ->values();
     }
 
     private function imagem(?string $caminho): ?string

@@ -17,7 +17,7 @@
                                 <small class="text-muted">{{ $c->concluidas }} {{ $c->concluidas === 1 ? 'trabalho avaliado' : 'trabalhos avaliados' }} na fase escrita</small>
                             </div>
                             @if($c->liberado)
-                                <a href="{{ route('avaliador.certificado.escrita', $c->evento) }}" class="btn btn-sm btn-primary-custom fw-bold"><i class="fa-solid fa-download me-1"></i> Baixar certificado</a>
+                                <a href="{{ $c->url }}" class="btn btn-sm btn-primary-custom fw-bold"><i class="fa-solid fa-download me-1"></i> Baixar certificado</a>
                             @elseif($c->revogado)
                                 <span class="small text-danger"><i class="fa-solid fa-ban me-1"></i> Certificado revogado pela organização</span>
                             @elseif($c->fim)

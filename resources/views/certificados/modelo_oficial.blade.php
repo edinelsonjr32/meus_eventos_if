@@ -56,6 +56,16 @@
         }
         /* Limita o tamanho do QR Code */
         .qr-code { float: right; width: 70px; height: 70px; margin-top: -20px; }
+
+        /* 2ª página opcional: lista de trabalhos avaliados (mesmo fundo e mesma identidade da 1ª) */
+        .pagina-lista { page-break-before: always; padding: 45px 60px 0 60px; text-align: center; position: relative; z-index: 10; }
+        .pagina-lista h2 { text-transform: uppercase; color: #064e3b; font-size: 26px; margin: 8px 0 4px 0; border-bottom: 2px solid #daa520; display: inline-block; padding-bottom: 4px; }
+        .pagina-lista .sub { font-size: 13px; color: #444; margin: 8px 0 14px 0; }
+        .lista-trabalhos { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+        .lista-trabalhos th { background: #064e3b; color: #fff; padding: 6px 8px; font-size: 12px; text-transform: uppercase; }
+        .lista-trabalhos td { padding: 5px 8px; border-bottom: 1px solid #daa520; vertical-align: top; }
+        .lista-trabalhos tr.zebra td { background: rgba(6, 78, 59, 0.06); }
+        .lista-rodape { position: absolute; bottom: 25px; left: 60px; right: 60px; font-size: 10px; text-align: left; color: #666; }
     </style>
 </head>
 <body>
@@ -125,5 +135,36 @@
         </div>
 
     </div>
+
+    @if(!empty($trabalhosAvaliados) && $trabalhosAvaliados->isNotEmpty())
+        @foreach($trabalhosAvaliados->chunk(9) as $grupo)
+            <div class="pagina-lista">
+                @if($imgBrasao)
+                    <img src="{{ $imgBrasao }}" style="height: 55px;">
+                @endif
+                <div><h2>Trabalhos avaliados</h2></div>
+                <div class="sub">
+                    Relação dos {{ $trabalhosAvaliados->count() }} {{ $trabalhosAvaliados->count() === 1 ? 'trabalho avaliado' : 'trabalhos avaliados' }} na fase de avaliação escrita
+                    @if($trabalhosAvaliados->count() > 9) · página {{ $loop->iteration }} de {{ $loop->count }} @endif
+                </div>
+                <table class="lista-trabalhos">
+                    <thead><tr><th width="6%">Nº</th><th width="14%">Código</th><th>Título do trabalho</th><th width="24%">Área temática</th></tr></thead>
+                    <tbody>
+                        @foreach($grupo as $t)
+                            <tr class="{{ $loop->odd ? '' : 'zebra' }}">
+                                <td>{{ ($loop->parent->iteration - 1) * 9 + $loop->iteration }}</td>
+                                <td>{{ $t->codigo }}</td>
+                                <td>{{ \Illuminate\Support\Str::limit($t->titulo, 140) }}</td>
+                                <td>{{ $t->area?->nome ?? '—' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+                <div class="lista-rodape">
+                    <strong>Registro de Autenticidade:</strong> {{ $hashCert }} · Verifique em: {{ $urlValidacao }}
+                </div>
+            </div>
+        @endforeach
+    @endif
 </body>
 </html>
