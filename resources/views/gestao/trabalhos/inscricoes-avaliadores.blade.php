@@ -136,7 +136,7 @@
                 <div class="col-md-3">
                     @if($visao === 'candidatos')
                         <select name="status" class="form-select form-select-sm">
-                            @foreach(['aguardando' => 'Com escolhas aguardando', 'aprovada' => 'Com vínculos aprovados', 'recusada' => 'Com escolhas recusadas', 'todas' => 'Todas as inscrições'] as $k => $r)
+                            @foreach(['aguardando' => 'Com escolhas aguardando (e sem escolhas)', 'sem_escolhas' => 'Sem escolhas no momento', 'aprovada' => 'Com vínculos aprovados', 'recusada' => 'Com escolhas recusadas', 'todas' => 'Todas as inscrições'] as $k => $r)
                                 <option value="{{ $k }}" @selected($status === $k)>{{ $r }}</option>
                             @endforeach
                         </select>
@@ -221,6 +221,9 @@
                             <div class="table-responsive">
                                 <table class="table table-sm align-middle mb-0">
                                     <tbody>
+                                    @if($i->itens->isEmpty())
+                                        <tr><td class="text-muted small py-2"><i class="fa-regular fa-circle-question me-1"></i> Sem escolhas no momento{{ $i->bloqueada() ? ' — a inscrição está bloqueada: use "Permitir alteração" para a pessoa escolher trabalhos.' : ' — a alteração está liberada, aguardando a pessoa escolher trabalhos.' }}</td></tr>
+                                    @endif
                                     @foreach($i->itens->sortBy('trabalho_id') as $item)
                                         @php
                                             $t = $item->trabalho;

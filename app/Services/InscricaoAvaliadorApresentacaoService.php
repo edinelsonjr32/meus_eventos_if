@@ -116,9 +116,15 @@ class InscricaoAvaliadorApresentacaoService
         return null;
     }
 
-    /** Por que a inscrição não está aberta (null = aberta). */
-    public function motivoFechada(Evento $evento): ?string
+    /**
+     * Por que a inscrição não está aberta (null = aberta). Quem teve a alteração liberada pela gestão pode enviar mesmo
+     * depois do prazo ou com as inscrições fechadas: a liberação é uma decisão da organização para aquela pessoa.
+     */
+    public function motivoFechada(Evento $evento, ?AvaliadorInscricao $inscricao = null): ?string
     {
+        if ($inscricao && $inscricao->exists && $inscricao->edicao_liberada_em !== null) {
+            return null;
+        }
         $c = $evento->trabalhoConfig;
         if (!$c || !$c->inscricao_avaliadores_ativa) {
             return 'As inscrições de avaliadores das apresentações não estão abertas.';
@@ -234,7 +240,8 @@ class InscricaoAvaliadorApresentacaoService
      */
     public function salvar(User $user, Evento $evento, array $dados, array $trabalhoIds): AvaliadorInscricao
     {
-        if ($motivo = $this->motivoFechada($evento)) {
+        $existente = AvaliadorInscricao::where(['evento_id' => $evento->id, 'user_id' => $user->id])->first();
+        if ($motivo = $this->motivoFechada($evento, $existente)) {
             throw new \DomainException($motivo);
         }
         if (!$this->contas->daConta($user)) {
@@ -353,15 +360,12 @@ class InscricaoAvaliadorApresentacaoService
             throw new \DomainException('A alteração desta inscrição já está liberada.');
         }
         $inscricao->forceFill(['edicao_liberada_em' => now(), 'edicao_liberada_por' => $gestor->id])->save();
+        $this->avisarLiberacao($inscricao, 'A organização liberou a alteração da sua inscrição. Ajuste o que precisar e envie novamente: depois do envio, ela volta a ficar bloqueada.');
+    }
 
-        Notificacoes::inscricaoAvaliador(
-            $inscricao,
-            'Alteração da inscrição liberada',
-            'A organização liberou a alteração da sua inscrição. Ajuste o que precisar e envie novamente: depois do envio, ela volta a ficar bloqueada.',
-            'info',
-            [],
-            'Alteração liberada'
-        );
+    private function avisarLiberacao(AvaliadorInscricao $inscricao, string $mensagem): void
+    {
+        Notificacoes::inscricaoAvaliador($inscricao, 'Alteração da inscrição liberada', $mensagem, 'info', [], 'Alteração liberada');
     }
 
     /** Bloqueia de novo uma inscrição cuja alteração foi liberada e ainda não usada. @throws \DomainException */
@@ -373,16 +377,35 @@ class InscricaoAvaliadorApresentacaoService
         $inscricao->forceFill(['edicao_liberada_em' => null, 'edicao_liberada_por' => null])->save();
     }
 
-    /** Exclui uma escolha ainda não vinculada (aguardando ou recusada); a pessoa pode escolher o trabalho de novo. @throws \DomainException */
-    public function excluirEscolha(AvaliadorInscricaoTrabalho $item): void
+    /**
+     * Exclui uma escolha ainda não vinculada (aguardando ou recusada). Como a ideia é a pessoa poder trocar o trabalho,
+     * a alteração da inscrição é liberada na hora (e ela é avisada). Retorna true se a liberação aconteceu agora.
+     *
+     * @throws \DomainException
+     */
+    public function excluirEscolha(AvaliadorInscricaoTrabalho $item, User $gestor): bool
     {
-        DB::transaction(function () use ($item) {
-            $item = AvaliadorInscricaoTrabalho::lockForUpdate()->findOrFail($item->id);
+        $liberou = false;
+        $inscricao = DB::transaction(function () use ($item, $gestor, &$liberou) {
+            $item = AvaliadorInscricaoTrabalho::with('inscricao')->lockForUpdate()->findOrFail($item->id);
             if ($item->status === 'aprovada') {
                 throw new \DomainException('Esta escolha está vinculada à apresentação. Desfaça o vínculo antes de excluí-la.');
             }
+            $inscricao = $item->inscricao;
             $item->delete();
+            if ($inscricao->bloqueada()) {
+                $inscricao->forceFill(['edicao_liberada_em' => now(), 'edicao_liberada_por' => $gestor->id])->save();
+                $liberou = true;
+            }
+
+            return $inscricao;
         });
+
+        if ($liberou) {
+            $this->avisarLiberacao($inscricao, 'A organização removeu uma das suas escolhas e liberou a alteração da sua inscrição. Escolha outro trabalho, se quiser, e envie novamente: depois do envio, ela volta a ficar bloqueada.');
+        }
+
+        return $liberou;
     }
 
     /** Avisos de uma escolha ainda em análise, para a gestão decidir (conflito, limite, horário). */

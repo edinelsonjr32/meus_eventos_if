@@ -38,7 +38,7 @@ class InscricaoApresentacaoController extends Controller
         $this->liberar($request, $evento, $token);
         $user = $request->user();
         $ctx = $this->servico->contexto($evento, $user);
-        $motivoFechada = $this->servico->motivoFechada($evento);
+        $motivoFechada = $this->servico->motivoFechada($evento, $ctx->inscricao);   // alteração liberada pela gestão vale mesmo com o prazo encerrado
         $participante = $contas->daConta($user);
         $bloqueioPessoa = $this->servico->motivoPessoaBloqueada($evento, $user);
 

@@ -23,7 +23,7 @@ class InscricaoAvaliadorGestaoController extends Controller
         abort_unless($evento->trabalhoConfig, 404, 'Crie a chamada de trabalhos antes de abrir inscrições de avaliadores.');
 
         $visao = $request->query('visao') === 'trabalhos' ? 'trabalhos' : 'candidatos';
-        $status = in_array($request->query('status'), ['aguardando', 'aprovada', 'recusada', 'todas'], true) ? $request->query('status') : 'aguardando';
+        $status = in_array($request->query('status'), ['aguardando', 'aprovada', 'recusada', 'sem_escolhas', 'todas'], true) ? $request->query('status') : 'aguardando';
         $situacao = in_array($request->query('situacao'), ['sem_avaliador', 'abaixo_meta', 'completo', 'com_interessados'], true) ? $request->query('situacao') : '';
         $q = trim((string) $request->query('q'));
         $areaId = (int) $request->query('area') ?: null;
@@ -33,7 +33,10 @@ class InscricaoAvaliadorGestaoController extends Controller
         if ($visao === 'candidatos') {
             $inscricoes = AvaliadorInscricao::with(['usuario', 'itens.trabalho.sessao', 'itens.trabalho.area'])
                 ->where('evento_id', $evento->id)
-                ->when($status !== 'todas', fn ($qq) => $qq->whereHas('itens', fn ($i) => $i->where('status', $status)))
+                // quem ficou sem nenhuma escolha (por exemplo, a gestão excluiu todas) continua aparecendo: precisa escolher de novo
+                ->when($status === 'sem_escolhas', fn ($qq) => $qq->whereDoesntHave('itens'))
+                ->when($status === 'aguardando', fn ($qq) => $qq->where(fn ($w) => $w->whereHas('itens', fn ($i) => $i->where('status', 'aguardando'))->orWhereDoesntHave('itens')))
+                ->when(in_array($status, ['aprovada', 'recusada'], true), fn ($qq) => $qq->whereHas('itens', fn ($i) => $i->where('status', $status)))
                 ->when($q !== '', fn ($qq) => $qq->where(fn ($w) => $w->where('instituicao', 'like', "%{$q}%")->orWhere('area_atuacao', 'like', "%{$q}%")
                     ->orWhereHas('usuario', fn ($u) => $u->where('name', 'like', "%{$q}%")->orWhere('email', 'like', "%{$q}%"))))
                 ->latest('id')->paginate(15)->withQueryString();
@@ -168,12 +171,14 @@ class InscricaoAvaliadorGestaoController extends Controller
         abort_unless($item->inscricao->evento_id === $evento->id, 404);
 
         try {
-            $this->servico->excluirEscolha($item);
+            $liberou = $this->servico->excluirEscolha($item, $request->user());
         } catch (\DomainException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Escolha excluída da inscrição. A pessoa pode escolher o trabalho de novo, se a inscrição estiver aberta.');
+        return back()->with('success', 'Escolha excluída.' . ($liberou
+            ? ' A alteração da inscrição foi liberada e a pessoa foi avisada por e-mail: ela pode escolher outro trabalho e enviar de novo.'
+            : ' A pessoa pode escolher o trabalho de novo.'));
     }
 
     /** Permite que a pessoa altere a inscrição já enviada (vale para um novo envio). */

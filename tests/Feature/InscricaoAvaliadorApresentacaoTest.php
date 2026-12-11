@@ -710,3 +710,78 @@ it('os selos mostram sessão com horário, tipo (cada tipo com a sua cor) e moda
     $this->get(route('gestao.trabalhos.inscricoes-avaliadores.index', [$this->evento, 'visao' => 'trabalhos']))->assertOk()
         ->assertSee('Pesquisa')->assertSee('background:#dbeafe', false);
 });
+
+// ---------------- exclusão de todas as escolhas e alteração liberada com a inscrição fechada ----------------
+
+it('excluir todas as escolhas não faz a inscrição sumir da gestão e libera a pessoa para escolher de novo', function () {
+    Mail::fake();
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t3->id]]);
+    $inscricao = AvaliadorInscricao::sole();
+    expect($inscricao->bloqueada())->toBeTrue();
+    $lista = route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento);
+    Mail::fake();   // zera os e-mails do envio inicial: abaixo conta só o aviso da liberação
+
+    // a gestão exclui as duas escolhas, uma a uma
+    $this->actingAs($this->dono);
+    foreach (AvaliadorInscricaoTrabalho::all() as $item) {
+        $this->delete(route('gestao.trabalhos.inscricoes-avaliadores.excluir', [$this->evento, $item]))->assertSessionHas('success');
+    }
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(0);
+
+    // a pessoa continua na lista padrão da gestão (e no filtro "sem escolhas"), com o aviso de que está sem escolhas
+    $this->get($lista)->assertOk()->assertSee('Diana Maria Candidata')->assertSee('Sem escolhas no momento');
+    $this->get($lista . '?status=sem_escolhas')->assertOk()->assertSee('Diana Maria Candidata');
+    $this->get($lista . '?status=aprovada')->assertOk()->assertDontSee('Diana Maria Candidata');
+
+    // a edição foi liberada na primeira exclusão (e só a primeira avisa por e-mail)
+    $inscricao->refresh();
+    expect($inscricao->bloqueada())->toBeFalse()->and($inscricao->edicao_liberada_por)->toBe($this->dono->id);
+    Mail::assertQueued(App\Mail\MovimentacaoMail::class, 1);
+
+    // a pessoa abre o formulário, escolhe de novo e envia; depois a inscrição volta a ficar bloqueada
+    $this->actingAs($this->cand)->get($this->link)->assertOk()->assertSee('Enviar alterações')->assertSee($this->t1->titulo);
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t1b->id]])->assertSessionHas('success');
+    expect(AvaliadorInscricaoTrabalho::pluck('trabalho_id')->all())->toBe([$this->t1b->id])->and($inscricao->fresh()->bloqueada())->toBeTrue();
+});
+
+it('excluir só uma das escolhas também libera a alteração, para a pessoa trocar por outro trabalho', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t3->id]]);
+    $item = AvaliadorInscricaoTrabalho::where('trabalho_id', $this->t3->id)->first();
+
+    $this->actingAs($this->dono)->delete(route('gestao.trabalhos.inscricoes-avaliadores.excluir', [$this->evento, $item]))
+        ->assertSessionHas('success');
+    expect(session('success'))->toContain('liberada');
+    expect(AvaliadorInscricao::sole()->bloqueada())->toBeFalse();
+
+    // troca t3 (excluído) por t1b, mantendo t1
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t1b->id]])->assertSessionHas('success');
+    expect(AvaliadorInscricaoTrabalho::pluck('trabalho_id')->sort()->values()->all())->toBe(collect([$this->t1->id, $this->t1b->id])->sort()->values()->all());
+});
+
+it('a alteração liberada pela gestão vale mesmo com o prazo encerrado ou as inscrições fechadas', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]]);
+    $inscricao = AvaliadorInscricao::sole();
+
+    // inscrições encerradas: sem liberação, a pessoa só vê o aviso e nada pode alterar
+    $this->evento->trabalhoConfig->update(['inscricao_avaliadores_fim' => now()->subDay()]);
+    $this->get($this->link)->assertOk()->assertSee('O prazo de inscrição terminou')->assertDontSee('Enviar alterações');
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]])->assertSessionHas('error');
+    expect(AvaliadorInscricaoTrabalho::pluck('trabalho_id')->all())->toBe([$this->t1->id]);
+
+    // a gestão libera: o formulário volta com a seleção de trabalhos, sem aviso de prazo
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.liberar-edicao', [$this->evento, $inscricao]))->assertSessionHas('success');
+    $this->actingAs($this->cand)->get($this->link)->assertOk()->assertDontSee('O prazo de inscrição terminou')
+        ->assertSee('Enviar alterações')->assertSee('name="trabalhos[]"', false)->assertSee($this->t3->titulo);
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]])->assertSessionHas('success');
+    expect(AvaliadorInscricaoTrabalho::pluck('trabalho_id')->all())->toBe([$this->t3->id]);
+
+    // depois do envio volta a valer o prazo encerrado
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]])->assertSessionHas('error');
+    expect(session('error'))->toContain('prazo');
+
+    // com as inscrições desligadas o mesmo vale
+    $inscricao->refresh()->forceFill(['edicao_liberada_em' => now()])->save();
+    $this->evento->trabalhoConfig->update(['inscricao_avaliadores_ativa' => false]);
+    $this->get($this->link)->assertOk()->assertSee('Enviar alterações');
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]])->assertSessionHas('success');
+});
