@@ -91,6 +91,13 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
         if ($area = $request->integer('area')) {
             $query->where('area_tematica_id', $area);
         }
+        // modalidade de apresentação: pôster (banner) ou oral/remoto (virtual); "sem" = não informada
+        $modalidade = $request->input('modalidade');
+        if ($modalidade === 'sem') {
+            $query->where(fn ($q) => $q->whereNull('modalidade_apresentacao')->orWhere('modalidade_apresentacao', ''));
+        } elseif (is_string($modalidade) && array_key_exists($modalidade, \App\Models\Trabalho::MODALIDADES)) {
+            $query->where('modalidade_apresentacao', $modalidade);
+        }
         if ($avaliador = $request->integer('avaliador')) {
             $query->whereHas('avaliacoesApresentacao', fn ($q) => $q->where('avaliador_id', $avaliador)->where('status', '!=', 'recusada'));
         }

@@ -146,6 +146,14 @@
                         </select>
                     </div>
                     <div class="col-md-3">
+                        <select name="modalidade" onchange="this.form.submit()" class="form-select form-select-sm" aria-label="Filtrar por modalidade de apresentação">
+                            <option value="">Todas as modalidades (banner e virtual)</option>
+                            <option value="poster" @selected(request('modalidade') === 'poster')>Pôster (banner)</option>
+                            <option value="oral" @selected(request('modalidade') === 'oral')>Oral / remoto (virtual)</option>
+                            <option value="sem" @selected(request('modalidade') === 'sem')>Modalidade não informada</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
                         <select name="area" onchange="this.form.submit()" class="form-select form-select-sm" aria-label="Filtrar por área">
                             <option value="">Todas as áreas</option>
                             @foreach($areas as $ar) <option value="{{ $ar->id }}" @selected((int) request('area') === $ar->id)>{{ $ar->nome }}</option> @endforeach
@@ -201,6 +209,9 @@
                             <span class="lt-proto">{{ $t->codigo }}</span>
                             <a href="{{ route('gestao.trabalhos.show', $t) }}" class="lt-titulo" title="{{ $t->titulo }}">{{ $t->titulo }}</a>
                             <span class="lt-autores" title="{{ $t->autores->pluck('nome_completo')->implode(', ') }}">{{ $autoresTxt ?: '—' }}</span>
+                            @if(\App\Models\Trabalho::MODALIDADES[$t->modalidade_apresentacao] ?? null)
+                                <span class="badge bg-light text-dark border mt-1"><i class="fa-solid {{ $t->modalidade_apresentacao === 'oral' ? 'fa-video' : 'fa-image' }} me-1"></i>{{ $t->modalidade_apresentacao === 'oral' ? 'Oral / virtual' : 'Pôster (banner)' }}</span>
+                            @endif
                             <div class="lt-meta-nota small text-muted mt-1">Texto {{ $fmt($t->nota_final) }} · Apresentação {{ $fmt($t->nota_apresentacao) }}</div>
                         </div>
 

@@ -455,3 +455,21 @@ it('cada trabalho mostra a situação em relação ao limite e o filtro separa p
     $lista('limite_atingido')->assertSee('T completo')->assertSee('T excedido')->assertDontSee('T vazio')->assertDontSee('T parcial');
     $lista('acima_limite')->assertSee('T excedido')->assertDontSee('T completo')->assertDontSee('T vazio');
 });
+
+it('filtra as apresentações por modalidade: pôster (banner), oral (virtual) e não informada', function () {
+    $dono = mkUser('admin', 'dono-mod@ex.com');
+    $ev = mkEvento($dono);
+    $autor = mkUser('participante', 'autor-mod@ex.com');
+    $ev->trabalhoConfig->update(['avaliacao_apresentacao_ativa' => true]);
+    mkTrabalho($ev, $autor, ['titulo' => 'T banner', 'modalidade_apresentacao' => 'poster'], 'aprovado');
+    mkTrabalho($ev, $autor, ['titulo' => 'T virtual', 'modalidade_apresentacao' => 'oral'], 'aprovado');
+    mkTrabalho($ev, $autor, ['titulo' => 'T sem modalidade', 'modalidade_apresentacao' => null], 'aprovado');
+
+    $lista = fn ($q) => $this->actingAs($dono)->get(route('gestao.trabalhos.apresentacoes.index', [$ev] + $q))->assertOk();
+    $lista([])->assertSee('T banner')->assertSee('T virtual')->assertSee('T sem modalidade')
+        ->assertSee('Pôster (banner)')->assertSee('Oral / virtual')->assertSee('name="modalidade"', false);
+    $lista(['modalidade' => 'poster'])->assertSee('T banner')->assertDontSee('T virtual')->assertDontSee('T sem modalidade');
+    $lista(['modalidade' => 'oral'])->assertSee('T virtual')->assertDontSee('T banner')->assertDontSee('T sem modalidade');
+    $lista(['modalidade' => 'sem'])->assertSee('T sem modalidade')->assertDontSee('T banner')->assertDontSee('T virtual');
+    $lista(['modalidade' => 'invalida'])->assertSee('T banner')->assertSee('T virtual');   // valor inválido é ignorado
+});
