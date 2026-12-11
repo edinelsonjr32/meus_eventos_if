@@ -171,6 +171,7 @@ class AtividadeController extends Controller
             'local_id' => ['nullable', 'integer', Rule::exists('locais', 'id')->where('evento_id', $atividade->evento_id)->where(fn ($q) => $q->where('ativo', true)->orWhere('id', $atividade->local_id))],
             'ignorar_conflito' => 'nullable|boolean',
             'data_inicio' => 'nullable|date',   // conferido abaixo, conforme haja turnos
+            'modo' => 'nullable|in:horario,turnos',
             'turnos' => 'nullable|array|max:31',
             'carga_horaria' => 'required|integer|min:1|max:1000',
             'gera_certificado' => 'nullable|boolean',
@@ -196,6 +197,9 @@ class AtividadeController extends Controller
         $turnos = $request->boolean('turnos_enviado') || $request->has('turnos')
             ? (Disponibilidade::normalizar($request->input('turnos'), $atividade->evento->diasDoEvento()->merge(array_keys($atividade->turnos ?? []))->all()) ?: null)
             : $atividade->turnos;
+        if (($dados['modo'] ?? null) === 'horario') {   // escolheu "data e hora específicas": os turnos saem
+            $turnos = null;
+        }
         if (!$turnos && blank($dados['data_inicio'] ?? null)) {
             return back()->withInput()->withErrors(['data_inicio' => 'Informe a data e hora de início ou marque os turnos.']);
         }

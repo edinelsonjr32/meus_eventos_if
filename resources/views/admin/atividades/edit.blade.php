@@ -23,10 +23,41 @@
                         <input id="tipo" type="text" name="tipo" class="form-control" list="tipos-atividade" required minlength="2" maxlength="80" value="{{ old('tipo', $atividade->tipoRotulo()) }}">
                         <datalist id="tipos-atividade">@foreach($tipos as $r)<option value="{{ $r }}">@endforeach</datalist>
                     </div>
-                    <div class="col-md-6">
-                        <label class="small fw-bold text-secondary" for="inicio">Data e hora de início</label>
-                        <input id="inicio" type="datetime-local" name="data_inicio" class="form-control" value="{{ old('data_inicio', empty($atividade->turnos) ? $atividade->data_inicio?->format('Y-m-d\TH:i') : null) }}">
-                        <div class="form-text small">Para horário específico. Deixe a grade de turnos desmarcada.</div>
+                    @php
+                        $modoAtual = old('modo', empty($atividade->turnos) ? 'horario' : 'turnos');
+                        $inicioSugerido = old('data_inicio', $atividade->data_inicio?->format('Y-m-d\TH:i'));
+                    @endphp
+                    <div class="col-12" x-data="{ modo: @js($modoAtual) }">
+                        <div class="small fw-bold text-secondary mb-1">Quando acontece</div>
+                        <div class="alert alert-light border small py-2 mb-2">
+                            <i class="fa-regular fa-clock me-1"></i> Hoje:
+                            @if($atividade->data_inicio)
+                                <strong>{{ $atividade->data_inicio->format('d/m/Y \à\s H:i') }}</strong>@if($atividade->data_fim) até <strong>{{ $atividade->data_fim->format($atividade->data_fim->isSameDay($atividade->data_inicio) ? 'H:i' : 'd/m/Y H:i') }}</strong>@endif
+                                · {{ empty($atividade->turnos) ? 'data e hora específicas' : 'por dias e turnos' }}
+                            @else
+                                <strong>sem data definida</strong>
+                            @endif
+                        </div>
+                        <div class="btn-group btn-group-sm mb-3" role="group" aria-label="Forma de definir o horário">
+                            <input type="radio" class="btn-check" name="modo" id="modo-horario" value="horario" x-model="modo" autocomplete="off">
+                            <label class="btn btn-outline-success" for="modo-horario"><i class="fa-regular fa-calendar me-1"></i> Data e hora específicas</label>
+                            <input type="radio" class="btn-check" name="modo" id="modo-turnos" value="turnos" x-model="modo" autocomplete="off">
+                            <label class="btn btn-outline-success" for="modo-turnos"><i class="fa-solid fa-table-cells me-1"></i> Dias e turnos</label>
+                        </div>
+
+                        <div x-show="modo === 'horario'" x-cloak>
+                            <label class="small fw-bold text-secondary" for="inicio">Data e hora de início *</label>
+                            <input id="inicio" type="datetime-local" name="data_inicio" class="form-control" :disabled="modo !== 'horario'" :required="modo === 'horario'" value="{{ $inicioSugerido }}">
+                            <div class="form-text small">O término é calculado pela carga horária ({{ $atividade->carga_horaria }} h hoje). @if(!empty($atividade->turnos)) <strong>Ao salvar neste modo, os dias e turnos desta atividade são removidos.</strong> @endif</div>
+                        </div>
+
+                        <div x-show="modo === 'turnos'" x-cloak>
+                            <input type="hidden" name="turnos_enviado" value="1">
+                            <fieldset :disabled="modo !== 'turnos'" class="border-0 p-0 m-0">
+                                <x-turnos-atividade :dias="$evento->diasDoEvento()->merge(array_keys($atividade->turnos ?? []))->unique()->sort()->values()" :marcados="old('turnos_enviado') ? old('turnos', []) : ($atividade->turnos ?? [])" idp="ed" />
+                            </fieldset>
+                            <div class="form-text small">Marque os dias e turnos em que a atividade acontece. Eles valem no lugar da data e hora de início: para mudar a data, use "Data e hora específicas".</div>
+                        </div>
                     </div>
                     <div class="col-12">
                         @php
@@ -37,11 +68,6 @@
                         @endphp
                         <x-vincular-responsaveis :evento="$evento" :selecionados="$marcados" :outros="old('responsaveis_enviado') ? old('responsavel') : $outrosNomes" list="equipe-nomes" />
                         <datalist id="equipe-nomes">@foreach($equipe as $nome)<option value="{{ $nome }}">@endforeach</datalist>
-                    </div>
-                    <div class="col-12">
-                        <div class="small fw-bold text-secondary mb-1">Dias e turnos <span class="fw-normal">(para atividade em um ou mais dias e turnos)</span></div>
-                        <x-turnos-atividade :dias="$evento->diasDoEvento()->merge(array_keys($atividade->turnos ?? []))->unique()->sort()->values()" :marcados="old('turnos_enviado') ? old('turnos', []) : ($atividade->turnos ?? [])" idp="ed" />
-                        <div class="form-text small">Marcando turnos, eles valem no lugar da data e hora de início.</div>
                     </div>
                     <div class="col-md-6">
                         <label class="small fw-bold text-secondary" for="local">Local da atividade</label>
