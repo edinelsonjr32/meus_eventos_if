@@ -260,6 +260,34 @@ class VoluntarioGestaoController extends Controller
         return back()->with('aba', 'atividades')->with($criadas ? 'success' : 'error', $criadas ? "{$criadas} demanda(s) de voluntários criada(s) a partir das atividades do evento." : 'Todas as atividades do evento já têm demanda de voluntários.');
     }
 
+    /** Botão "Distribuir automaticamente": preenche as vagas abertas com quem está livre, equilibrando a carga. */
+    public function distribuirAutomatico(Request $request, Evento $evento, \App\Services\DistribuidorDeVoluntarios $distribuidor)
+    {
+        $this->authorize('gerenciar', $evento);
+        $dados = $request->validate(['maximo' => 'nullable|integer|min:1|max:50']);
+
+        $r = $distribuidor->distribuir($evento, isset($dados['maximo']) ? (int) $dados['maximo'] : null);
+
+        $resp = back()->with('aba', 'atividades');
+        $resp = $r['vinculos']
+            ? $resp->with('success', "{$r['vinculos']} vínculo(s) criado(s) em {$r['atividades']} atividade(s). Cada voluntário recebeu aviso por e-mail e notificação.")
+            : $resp->with('success', 'Nada a distribuir: não há vagas abertas com voluntário livre nesses horários.');
+
+        $avisos = [];
+        foreach (array_slice($r['incompletas'], 0, 8, true) as $titulo => $faltam) {
+            $avisos[] = "{$titulo} (faltam {$faltam})";
+        }
+        if ($avisos) {
+            $resto = count($r['incompletas']) - count($avisos);
+            $resp->with('error', 'Sem voluntário livre para completar: ' . implode('; ', $avisos) . ($resto > 0 ? " e mais {$resto}." : '.'));
+        }
+        if ($r['sem_vagas_definidas'] > 0) {
+            $resp->with('info', "{$r['sem_vagas_definidas']} atividade(s) sem número de vagas definido não foram preenchidas.");
+        }
+
+        return $resp;
+    }
+
     /** Vincula um voluntário aprovado a uma atividade, a partir do cartão da própria atividade. */
     public function alocarNaDemanda(Request $request, Evento $evento, DemandaVoluntario $demanda)
     {

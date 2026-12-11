@@ -137,3 +137,77 @@ it('a tela mostra só os livres com o selo de atividades, e os impedidos recolhi
         ->toContain('1 indisponível(is) neste horário')->toContain('já está em &quot;Outra manhã&quot;')
         ->toContain('Vincular mesmo assim');
 });
+
+// ---------- Distribuição automática ----------
+
+it('distribui equilibrando: ninguém fica com mais de uma atividade a mais que os outros', function () {
+    $vols = collect(['Ana', 'Bia', 'Cris', 'Duda'])->map(fn ($n) => ($this->vol)($n));
+    $d1 = ($this->demanda)('Manhã 1', '08:00', '09:00', ['vagas' => 2]);
+    $d2 = ($this->demanda)('Manhã 2', '09:00', '10:00', ['vagas' => 2]);
+    $d3 = ($this->demanda)('Manhã 3', '10:00', '11:00', ['vagas' => 2]);
+
+    $this->actingAs($this->admin)->post(route('admin.voluntarios.distribuir', $this->evento))->assertSessionHas('success');
+
+    $contagens = $vols->map(fn ($v) => $v->fresh()->demandas()->count());
+    expect($contagens->sum())->toBe(6)->and($contagens->max() - $contagens->min())->toBeLessThanOrEqual(1);
+    foreach ([$d1, $d2, $d3] as $d) {
+        expect($d->voluntarios()->count())->toBe(2);
+    }
+});
+
+it('respeita choque de horário: duas atividades simultâneas não dividem a mesma pessoa e a falta é informada', function () {
+    ($this->vol)('Ana');
+    ($this->vol)('Bia');
+    ($this->vol)('Cris');
+    $a = ($this->demanda)('Recepção', '09:00', '11:00', ['vagas' => 2]);
+    $b = ($this->demanda)('Som', '09:00', '11:00', ['vagas' => 2]);
+
+    $r = $this->actingAs($this->admin)->post(route('admin.voluntarios.distribuir', $this->evento))->assertSessionHas('success')->assertSessionHas('error');
+
+    expect($a->voluntarios()->count() + $b->voluntarios()->count())->toBe(3);
+    expect(array_intersect($a->voluntarios()->pluck('voluntarios.id')->all(), $b->voluntarios()->pluck('voluntarios.id')->all()))->toBe([]);
+    expect(session('error'))->toContain('faltam 1');
+});
+
+it('não preenche atividade sem número de vagas, avisa, e pode ser repetida sem duplicar', function () {
+    ($this->vol)('Ana');
+    $livre = ($this->demanda)('Sem limite', '09:00', '10:00', ['vagas' => null]);
+    $com = ($this->demanda)('Com vagas', '14:00', '15:00', ['vagas' => 1]);
+
+    $this->actingAs($this->admin)->post(route('admin.voluntarios.distribuir', $this->evento))->assertSessionHas('info');
+    expect($livre->voluntarios()->count())->toBe(0)->and($com->voluntarios()->count())->toBe(1);
+
+    $this->post(route('admin.voluntarios.distribuir', $this->evento))->assertSessionHas('success');
+    expect($com->voluntarios()->count())->toBe(1)->and(\Illuminate\Support\Facades\DB::table('voluntario_demanda')->count())->toBe(1);
+});
+
+it('respeita o teto de atividades por voluntário', function () {
+    ($this->vol)('Ana');
+    ($this->demanda)('A', '08:00', '09:00', ['vagas' => 1]);
+    ($this->demanda)('B', '09:00', '10:00', ['vagas' => 1]);
+    ($this->demanda)('C', '10:00', '11:00', ['vagas' => 1]);
+
+    $this->actingAs($this->admin)->post(route('admin.voluntarios.distribuir', $this->evento), ['maximo' => 2])->assertSessionHas('success');
+    expect(\Illuminate\Support\Facades\DB::table('voluntario_demanda')->count())->toBe(2);
+});
+
+it('só aprovados entram, quem já está na atividade conta, e só a gestão do evento distribui', function () {
+    $ana = ($this->vol)('Ana');
+    $user = mkUser('user', 'pendente@x.com');
+    $user->forceFill(['name' => 'Pendente'])->save();
+    Participante::create(['user_id' => $user->id, 'nome_completo' => 'Pendente', 'cpf' => cpfCandidato(299999991), 'email' => $user->email, 'tipo_vinculo' => 'externo']);
+    $this->svc->inscrever($user, $this->chamada, ['motivacao' => 'Quero ajudar', 'disponibilidade' => [$this->hoje => ['manha']]]);   // não aprovado
+    $d = ($this->demanda)('Recepção', '09:00', '11:00', ['vagas' => 3]);
+
+    $outro = mkUser('user', 'curioso@x.com');
+    $r = $this->actingAs($outro)->post(route('admin.voluntarios.distribuir', $this->evento));
+    expect($r->getStatusCode())->not->toBe(200)->and($d->voluntarios()->count())->toBe(0);
+
+    $this->actingAs($this->admin)->post(route('admin.voluntarios.distribuir', $this->evento));
+    expect($d->voluntarios()->pluck('voluntarios.id')->all())->toBe([$ana->id]);
+});
+
+it('o botão aparece na aba de atividades', function () {
+    $this->actingAs($this->admin)->get(route('admin.voluntarios.index', $this->evento))->assertOk()
+        ->assertSee('Distribuir automaticamente')->assertSee(route('admin.voluntarios.distribuir', $this->evento), false);
+});

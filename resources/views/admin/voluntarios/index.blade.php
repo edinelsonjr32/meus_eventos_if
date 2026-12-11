@@ -12,6 +12,7 @@
 
     @if(session('success')) <div class="alert alert-success">{{ session('success') }}</div> @endif
     @if(session('error'))   <div class="alert alert-danger">{{ session('error') }}</div> @endif
+    @if(session('info'))    <div class="alert alert-info">{{ session('info') }}</div> @endif
     @if($errors->any()) <div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach($errors->all() as $e) <li>{{ $e }}</li> @endforeach</ul></div> @endif
 
     {{-- Indicadores da gestão de voluntários --}}
@@ -70,6 +71,11 @@
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h6 class="fw-bold text-success m-0">Atividades em que voluntários atuam</h6>
                     <div class="d-flex flex-wrap gap-2">
+                        <form action="{{ route('admin.voluntarios.distribuir', $evento->id) }}" method="POST" class="d-flex gap-1 align-items-center" id="form-distribuir"
+                              onsubmit="if (this.dataset.enviando) return false; if (!confirm('Distribuir automaticamente os voluntários aprovados nas vagas abertas?\n\nRegras: só quem está disponível e livre no horário (sem choque com outra atividade, responsabilidade ou apresentação); a cada vaga vai quem tem menos atividades.\nCada voluntário vinculado recebe e-mail e notificação. Você pode remover vínculos depois.')) return false; this.dataset.enviando = 1;">@csrf
+                            <input type="number" name="maximo" min="1" max="50" class="form-control form-control-sm" style="width:7.5rem" placeholder="máx. por pessoa" title="Teto de atividades por voluntário (opcional)">
+                            <button class="btn btn-sm btn-success fw-bold text-nowrap" title="Preenche as vagas abertas equilibrando a quantidade de atividades de cada voluntário"><i class="fa-solid fa-shuffle"></i> Distribuir automaticamente</button>
+                        </form>
                         <form action="{{ route('admin.voluntarios.demandas.gerar', $evento->id) }}" method="POST">@csrf<button class="btn btn-sm btn-light border" title="Cria a demanda de voluntários das atividades do evento que ainda não têm uma"><i class="fa-solid fa-wand-magic-sparkles"></i> Gerar das atividades do evento</button></form>
                         <button type="button" class="btn btn-sm btn-primary-custom" @click="nova = !nova"><i class="fa-solid fa-plus"></i> Nova atividade</button>
                     </div>
