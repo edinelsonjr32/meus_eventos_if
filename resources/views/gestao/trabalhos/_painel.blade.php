@@ -306,7 +306,7 @@
 @if(in_array($trabalho->status, \App\Services\AvaliacaoService::STATUS_ALTERACAO_MANUAL, true))
 <details class="glass-card bg-white mb-4">
     <summary class="fw-bold text-secondary px-1"><i class="fa-solid fa-pen-to-square me-1"></i> Alterar resultado manualmente</summary>
-    <form action="{{ route('gestao.trabalhos.alterar-status', $trabalho) }}" method="POST" class="mt-3" x-data="{ d: 'aprovado_com_ressalvas' }">
+    <form action="{{ route('gestao.trabalhos.alterar-status', $trabalho) }}" method="POST" class="mt-3" x-data="{ d: 'aprovado_com_ressalvas' }" onsubmit="if (this.dataset.enviando) return false; this.dataset.enviando = 1;">
         @csrf
         <label class="small fw-bold text-secondary">Novo resultado</label>
         <select name="decisao" class="form-select form-select-sm mb-2" x-model="d">
@@ -320,12 +320,7 @@
         @if($trabalho->status === 'reprovado')
         <div class="mb-2" x-show="d === 'reavaliar'" x-cloak>
             <label class="small fw-bold text-secondary">Novo avaliador (terceiro, quarto...)</label>
-            <select name="avaliador_id" class="form-select form-select-sm mb-1">
-                <option value="">Selecione…</option>
-                @foreach(($avaliadores ?? collect())->filter(fn ($u) => !($u->impedimento ?? null)) as $u)
-                    <option value="{{ $u->id }}">{{ $u->name }}</option>
-                @endforeach
-            </select>
+            <div class="mb-1"><x-select-avaliador :items="$avaliadores ?? collect()" /></div>
             <label class="small fw-bold text-secondary">Prazo da avaliação <span class="fw-normal">(opcional)</span></label>
             <input type="date" name="prazo" class="form-control form-control-sm" min="{{ now()->addDay()->format('Y-m-d') }}">
         </div>

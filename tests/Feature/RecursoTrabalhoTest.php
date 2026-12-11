@@ -288,3 +288,43 @@ it('gestão vê o recurso e as três ações', function () {
         ->assertOk()->assertSee('Recurso contra a reprovação')
         ->assertSee('Deferir e aprovar')->assertSee('Indeferir recurso')->assertSee('Designar novo avaliador');
 });
+
+// ---------- Consistência do fluxo ----------
+
+it('o banco impede dois recursos para o mesmo trabalho', function () {
+    $this->svc->registrar($this->trabalho->fresh(), $this->autor, textoRecurso());
+
+    expect(fn () => TrabalhoRecurso::create(['trabalho_id' => $this->trabalho->id, 'texto' => textoRecurso(), 'status' => 'pendente']))
+        ->toThrow(\Illuminate\Database\UniqueConstraintViolationException::class);
+    expect(TrabalhoRecurso::count())->toBe(1);
+});
+
+it('decidir duas vezes com a mesma tela aberta: a segunda é recusada pelo estado atual do banco', function () {
+    $r = $this->svc->registrar($this->trabalho->fresh(), $this->autor, textoRecurso());
+    $tela1 = TrabalhoRecurso::find($r->id);   // duas gestoras com a mesma tela aberta (recurso pendente)
+    $tela2 = TrabalhoRecurso::find($r->id);
+
+    $this->svc->indeferir($tela1, $this->gestor, 'Motivo registrado para o autor.');
+    expect(fn () => $this->svc->aprovar($tela2, $this->gestor))->toThrow(DomainException::class, 'não está aguardando');
+    expect($this->trabalho->fresh()->status)->toBe('reprovado');
+});
+
+it('deferir recusa se o trabalho deixou de estar reprovado entretanto', function () {
+    $r = $this->svc->registrar($this->trabalho->fresh(), $this->autor, textoRecurso());
+    $this->trabalho->forceFill(['status' => 'avaliado'])->save();
+
+    expect(fn () => $this->svc->aprovar($r, $this->gestor))->toThrow(DomainException::class, 'não está mais reprovado');
+    expect($r->fresh()->status)->toBe(TrabalhoRecurso::PENDENTE);
+});
+
+it('falha ao designar avaliador desfaz a reabertura: trabalho segue reprovado e o recurso pendente', function () {
+    $r = $this->svc->registrar($this->trabalho->fresh(), $this->autor, textoRecurso());
+
+    expect(fn () => $this->svc->vincularAvaliador($r, $this->gestor, $this->av1))   // av1 já avaliou
+        ->toThrow(DomainException::class, 'já está atribuído');
+
+    $t = $this->trabalho->fresh();
+    expect($t->status)->toBe('reprovado')->and($t->decisao)->toBe('reprovado')
+        ->and($r->fresh()->status)->toBe(TrabalhoRecurso::PENDENTE)
+        ->and($t->historico()->where('para', 'em_avaliacao')->exists())->toBeFalse();
+});

@@ -505,34 +505,53 @@ class AvaliacaoService
         return $trabalho->fresh();
     }
 
-    /** Situações em que a gestão pode alterar manualmente o resultado de um trabalho. */
-    public const STATUS_ALTERACAO_MANUAL = ['em_avaliacao', 'avaliado', 'resubmetido', 'aprovado', 'aguardando_correcao', 'reprovado'];
+    /** Trava a linha do trabalho até o fim da transação (evita duas ações simultâneas sobre o mesmo trabalho). */
+    public function travar(Trabalho $trabalho): Trabalho
+    {
+        return Trabalho::whereKey($trabalho->id)->lockForUpdate()->firstOrFail();
+    }
 
     /**
-     * Gestão designa um novo avaliador para reavaliar um trabalho reprovado (terceiro, quarto...). O trabalho volta
-     * para "em avaliação" na mesma rodada, as notas anteriores continuam valendo, e a decisão anterior é limpa.
+     * Rotina única de "reavaliar com novo avaliador" (usada pelo recurso e pela alteração manual). Reabre o trabalho
+     * reprovado para avaliação (mesma rodada: as notas anteriores continuam valendo, a decisão anterior é removida)
+     * e designa o avaliador. DEVE rodar dentro de transação, com o trabalho já travado por travar().
+     * Se a designação falhar (conflito, duplicado, não é avaliador), a transação desfaz a reabertura.
+     *
+     * @throws \DomainException
+     */
+    public function reabrirEDesignar(Trabalho $trabalho, User $gestor, User $avaliador, ?Carbon $prazo, string $motivo): void
+    {
+        if ($trabalho->status === 'reprovado') {
+            $trabalho->update([
+                'status' => 'em_avaliacao', 'decisao' => null, 'decisao_justificativa' => null, 'decisao_em' => null,
+                'decidido_por' => null, 'prazo_correcao' => null, 'versao_final_pendente' => false,
+            ]);
+            $this->workflow->registrar($trabalho, $gestor, 'reprovado', 'em_avaliacao', $motivo);
+        } elseif ($trabalho->status !== 'em_avaliacao') {
+            throw new \DomainException('O trabalho não está em condição de receber novo avaliador.');
+        }
+
+        $this->workflow->atribuirAvaliador($trabalho, $avaliador, $gestor, $prazo);
+    }
+
+    /**
+     * Gestão designa um novo avaliador para reavaliar um trabalho reprovado (terceiro, quarto...).
      *
      * @throws \DomainException
      */
     public function designarNovoAvaliador(Trabalho $trabalho, User $gestor, User $avaliador, string $justificativa, ?Carbon $prazo = null): Trabalho
     {
-        if ($trabalho->status !== 'reprovado') {
-            throw new \DomainException('Só é possível designar novo avaliador para trabalho reprovado.');
-        }
         $justificativa = trim($justificativa);
         if (mb_strlen($justificativa) < 10) {
             throw new \DomainException('Informe a justificativa da nova avaliação (mínimo de 10 caracteres).');
         }
 
-        $de = $trabalho->status;
-        DB::transaction(function () use ($trabalho, $gestor, $avaliador, $justificativa, $prazo, $de) {
-            $trabalho->update([
-                'status' => 'em_avaliacao', 'decisao' => null, 'decisao_justificativa' => null, 'decisao_em' => null,
-                'decidido_por' => null, 'prazo_correcao' => null, 'versao_final_pendente' => false,
-            ]);
-            $this->workflow->registrar($trabalho, $gestor, $de, 'em_avaliacao', "Nova avaliação com {$avaliador->name}. Justificativa: {$justificativa}");
-            // valida papel, conflito e duplicidade; se falhar, a transação desfaz a reabertura
-            $this->workflow->atribuirAvaliador($trabalho, $avaliador, $gestor, $prazo);
+        DB::transaction(function () use ($trabalho, $gestor, $avaliador, $justificativa, $prazo) {
+            $t = $this->travar($trabalho);
+            if ($t->status !== 'reprovado') {
+                throw new \DomainException('Só é possível designar novo avaliador para trabalho reprovado.');
+            }
+            $this->reabrirEDesignar($t, $gestor, $avaliador, $prazo, "Nova avaliação com {$avaliador->name}. Justificativa: {$justificativa}");
         });
 
         \App\Services\Notificacoes::trabalho($trabalho, 'Trabalho em nova avaliação',
@@ -541,10 +560,18 @@ class AvaliacaoService
         return $trabalho->fresh();
     }
 
+    /** Situações em que a gestão pode alterar manualmente o resultado de um trabalho. */
+    public const STATUS_ALTERACAO_MANUAL = ['em_avaliacao', 'avaliado', 'resubmetido', 'aprovado', 'aguardando_correcao', 'reprovado'];
+
     /**
      * Alteração manual do resultado pela gestão, com justificativa obrigatória (ex.: aprovar com ressalvas
      * fora do fluxo normal). Diferente da decisão final, não exige a nota mínima de aprovação: a
      * justificativa fica registrada no histórico e nas comunicações ao autor.
+     *
+     * Consistência (verificada com o trabalho travado, dentro da transação):
+     *  - o status ainda permite a alteração;
+     *  - não há avaliações pendentes (senão o avaliador ficaria com tarefa de um trabalho já decidido);
+     *  - não há certificado válido emitido (senão o certificado contradiria o novo resultado).
      *
      * @throws \DomainException
      */
@@ -552,9 +579,6 @@ class AvaliacaoService
     {
         if (!isset(self::DECISOES[$decisao])) {
             throw new \DomainException('Resultado inválido.');
-        }
-        if (!in_array($trabalho->status, self::STATUS_ALTERACAO_MANUAL, true)) {
-            throw new \DomainException('O status atual (' . $trabalho->statusRotulo() . ') não permite alteração manual de resultado.');
         }
         $justificativa = trim($justificativa);
         if (mb_strlen($justificativa) < 10) {
@@ -565,11 +589,22 @@ class AvaliacaoService
         }
 
         $novoStatus = self::DECISOES[$decisao];
-        $de = $trabalho->status;
-        $dePara = Trabalho::STATUS[$de] ?? $de;
 
-        DB::transaction(function () use ($trabalho, $gestor, $decisao, $justificativa, $prazoCorrecao, $novoStatus, $de, $dePara) {
-            $trabalho->update([
+        $t = DB::transaction(function () use ($trabalho, $gestor, $decisao, $justificativa, $prazoCorrecao, $novoStatus) {
+            $t = $this->travar($trabalho);
+            if (!in_array($t->status, self::STATUS_ALTERACAO_MANUAL, true)) {
+                throw new \DomainException('O status atual (' . $t->statusRotulo() . ') não permite alteração manual de resultado.');
+            }
+            if ($t->avaliacoes()->whereIn('status', ['pendente', 'em_andamento'])->exists()) {
+                throw new \DomainException('Há avaliações ainda não concluídas. Remova os avaliadores pendentes ou encerre a avaliação antes de alterar o resultado.');
+            }
+            if ($t->certificados()->whereNull('revogado_em')->exists()) {
+                throw new \DomainException('Há certificado emitido para este trabalho. Revogue o certificado antes de alterar o resultado.');
+            }
+
+            $de = $t->status;
+            $dePara = Trabalho::STATUS[$de] ?? $de;
+            $t->update([
                 'status' => $novoStatus,
                 'decisao' => $decisao,
                 'decisao_justificativa' => $justificativa,
@@ -579,16 +614,18 @@ class AvaliacaoService
                 'versao_final_pendente' => $decisao === 'aprovado_com_ressalvas',
                 'versao_final_enviada_em' => null,
             ]);
-            $this->workflow->registrar($trabalho, $gestor, $de, $novoStatus, "Alteração manual de \"{$dePara}\" para \"" . (Trabalho::STATUS[$novoStatus] ?? $novoStatus) . "\" ({$decisao}). Justificativa: {$justificativa}");
+            $this->workflow->registrar($t, $gestor, $de, $novoStatus, "Alteração manual de \"{$dePara}\" para \"" . (Trabalho::STATUS[$novoStatus] ?? $novoStatus) . "\" ({$decisao}). Justificativa: {$justificativa}");
+
+            return $t;
         });
 
-        $trabalho->load(['autores', 'evento', 'submetente']);
-        $emails = $trabalho->autores->pluck('email')->filter()->push($trabalho->submetente->email)->map(fn ($e) => mb_strtolower($e))->unique();
+        $t->load(['autores', 'evento', 'submetente']);
+        $emails = $t->autores->pluck('email')->filter()->push($t->submetente->email)->map(fn ($e) => mb_strtolower($e))->unique();
         foreach ($emails as $email) {
-            Mail::to($email)->queue(new TrabalhoDecisaoMail($trabalho, $decisao));
+            Mail::to($email)->queue(new TrabalhoDecisaoMail($t, $decisao));
         }
 
-        return $trabalho->fresh();
+        return $t->fresh();
     }
 
     public function prorrogarCorrecao(Trabalho $trabalho, User $gestor, Carbon $novoPrazo): void

@@ -141,3 +141,38 @@ it('o painel mostra a opção de designar avaliador só para reprovado', functio
     $this->actingAs($this->gestor)->get(route('gestao.trabalhos.show', $this->trabalho))
         ->assertDontSee('Designar novo avaliador para reavaliar');
 });
+
+// ---------- Consistência do fluxo ----------
+
+it('não altera o resultado com avaliações pendentes (evita tarefa de trabalho já decidido)', function () {
+    $this->trabalho->forceFill(['status' => 'em_avaliacao', 'decisao' => null])->save();
+    \App\Models\TrabalhoAvaliacao::create(['trabalho_id' => $this->trabalho->id, 'avaliador_id' => $this->av->id, 'rodada' => 1, 'status' => 'pendente', 'atribuido_por' => $this->gestor->id, 'prazo' => now()->addDays(7)]);
+
+    expect(fn () => $this->svc->alterarStatusManual($this->trabalho->fresh(), $this->gestor, 'aprovado', 'Aprovação excepcional da comissão.'))
+        ->toThrow(DomainException::class, 'não concluídas');
+    expect($this->trabalho->fresh()->status)->toBe('em_avaliacao');
+});
+
+it('não altera o resultado quando há certificado válido emitido', function () {
+    $this->trabalho->forceFill(['status' => 'aprovado', 'decisao' => 'aprovado'])->save();
+    \App\Models\CertificadoTrabalho::create(['trabalho_id' => $this->trabalho->id, 'trabalho_autor_id' => $this->trabalho->autores()->first()->id, 'hash_validacao' => str_repeat('cd', 16), 'tipo' => 'apresentador', 'apresentador' => true, 'emitido_em' => now()]);
+
+    expect(fn () => $this->svc->alterarStatusManual($this->trabalho->fresh(), $this->gestor, 'reprovado', 'Reprovação após revisão da banca.'))
+        ->toThrow(DomainException::class, 'certificado');
+    expect($this->trabalho->fresh()->status)->toBe('aprovado');
+});
+
+it('usa o estado atual do banco, não o do objeto em memória (duas ações simultâneas)', function () {
+    $desatualizado = $this->trabalho->fresh();                 // lido quando estava reprovado
+    $this->trabalho->forceFill(['status' => 'submetido'])->save(); // outra ação mudou o status entretanto
+
+    expect(fn () => $this->svc->alterarStatusManual($desatualizado, $this->gestor, 'aprovado', 'Aprovação excepcional da comissão.'))
+        ->toThrow(DomainException::class, 'não permite alteração manual');
+    expect(fn () => $this->svc->designarNovoAvaliador($desatualizado, $this->gestor, $this->av, 'Pedido de nova avaliação.'))
+        ->toThrow(DomainException::class, 'trabalho reprovado');
+});
+
+it('o seletor de avaliador com busca aparece no painel do trabalho reprovado', function () {
+    $this->actingAs($this->gestor)->get(route('gestao.trabalhos.show', $this->trabalho))
+        ->assertOk()->assertSee('js-select-avaliador', false);
+});

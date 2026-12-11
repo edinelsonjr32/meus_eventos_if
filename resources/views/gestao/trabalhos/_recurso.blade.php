@@ -1,7 +1,6 @@
 {{-- Gestão: recurso do autor e as três decisões possíveis (deferir, indeferir, designar avaliador). --}}
 @php
     $recurso = $trabalho->recursos->first();
-    $disponiveis = ($avaliadores ?? collect())->filter(fn ($u) => !($u->impedimento ?? null));
 @endphp
 @if($recurso)
 <div class="glass-card bg-white mb-4 border border-warning" id="recurso-gestao">
@@ -26,12 +25,7 @@
                 @csrf
                 <input type="hidden" name="acao" value="avaliador">
                 <label class="small fw-bold text-secondary">Designar novo avaliador (terceiro ou quarto)</label>
-                <select name="avaliador_id" class="form-select form-select-sm mb-1" required>
-                    <option value="">Selecione…</option>
-                    @foreach($disponiveis as $u)
-                        <option value="{{ $u->id }}">{{ $u->name }}</option>
-                    @endforeach
-                </select>
+                <div class="mb-1"><x-select-avaliador :items="$avaliadores ?? collect()" /></div>
                 <input type="date" name="prazo" class="form-control form-control-sm mb-1" min="{{ now()->addDay()->format('Y-m-d') }}" aria-label="Prazo da avaliação">
                 <div class="form-text mb-1">Prazo opcional. Sem ele, usa o prazo padrão das avaliações.</div>
                 <button class="btn btn-sm btn-primary-custom w-100 fw-bold">Designar avaliador para reavaliar</button>
@@ -50,12 +44,7 @@
         <form action="{{ route('gestao.trabalhos.recursos.decidir', [$trabalho, $recurso]) }}" method="POST">
             @csrf
             <input type="hidden" name="acao" value="avaliador">
-            <select name="avaliador_id" class="form-select form-select-sm mb-1" required>
-                <option value="">Selecione…</option>
-                @foreach($disponiveis as $u)
-                    <option value="{{ $u->id }}">{{ $u->name }}</option>
-                @endforeach
-            </select>
+            <div class="mb-1"><x-select-avaliador :items="$avaliadores ?? collect()" /></div>
             <button class="btn btn-sm btn-outline-primary w-100 fw-bold">Designar mais um avaliador</button>
         </form>
     @endif
