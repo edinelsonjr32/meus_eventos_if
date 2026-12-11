@@ -43,8 +43,8 @@ beforeEach(function () {
     $this->t3 = $mk('a3@gmail.com', $this->s3);
 
     $this->cand = mkUser('user', 'cand@gmail.com');
-    $this->cand->update(['name' => 'Diana Candidata']);
-    Participante::create(['user_id' => $this->cand->id, 'nome_completo' => 'Diana Candidata', 'cpf' => '935.411.347-80', 'email' => 'cand@gmail.com', 'tipo_vinculo' => 'servidor']);
+    $this->cand->update(['name' => 'Diana Maria Candidata']);
+    Participante::create(['user_id' => $this->cand->id, 'nome_completo' => 'Diana Maria Candidata', 'cpf' => '935.411.347-80', 'email' => 'cand@gmail.com', 'tipo_vinculo' => 'servidor']);
     $this->servico = app(InscricaoAvaliadorApresentacaoService::class);
     $this->dados = ['instituicao' => 'IFPA', 'area_atuacao' => 'Informática'];
     $this->url = route('avaliador.inscricao-apresentacao.store', $this->evento);
@@ -218,7 +218,7 @@ it('a tela da gestão lista candidatos, escolhas, avisos de conflito e a visão 
     $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]]);
 
     $this->actingAs($this->dono)->get(route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento))->assertOk()
-        ->assertSee('Diana Candidata')->assertSee($this->t1->codigo)->assertSee('Aprovar e vincular')->assertSee('1 inscrito(s)');
+        ->assertSee('Diana Maria Candidata')->assertSee($this->t1->codigo)->assertSee('Aprovar e vincular')->assertSee('1 inscrito(s)');
     $this->get(route('gestao.trabalhos.inscricoes-avaliadores.index', [$this->evento, 'visao' => 'trabalhos']))->assertOk()
         ->assertSee($this->t1->codigo)->assertSee('1 interessado(s)');
     $this->get(route('gestao.trabalhos.inscricoes-avaliadores.index', [$this->evento, 'q' => 'inexistente']))->assertOk()->assertSee('Nenhuma inscrição encontrada');
@@ -321,10 +321,22 @@ it('identifica conflito também como coautor, orientador e coorientador (por e-m
 })->with([
     'coautor por e-mail' => [['nome_completo' => 'Outro Nome', 'email' => 'cand@gmail.com', 'tipo_autor' => 'coautor'], 'coautor'],
     'orientador por CPF' => [['nome_completo' => 'Outro Nome', 'cpf' => '935.411.347-80', 'tipo_autor' => 'orientador'], 'orientador'],
-    'coorientador só pelo nome' => [['nome_completo' => 'DIANA candidata', 'tipo_autor' => 'coorientador'], 'coorientador'],
-    'coautor só pelo nome, sem acento e em outra ordem' => [['nome_completo' => 'Candidata, Diana', 'tipo_autor' => 'coautor'], 'nome coincide'],
-    'nome com "de/da" a mais continua batendo' => [['nome_completo' => 'Diana da Candidata', 'tipo_autor' => 'orientador'], 'orientador'],
-    'mesmo nome mas com e-mail de outra pessoa: vale o e-mail, não o nome' => [['nome_completo' => 'Diana Candidata', 'email' => 'homonima@gmail.com', 'tipo_autor' => 'coautor'], null],
+    'coorientador só pelo nome' => [['nome_completo' => 'DIANA maria candidata', 'tipo_autor' => 'coorientador'], 'coorientador'],
+    'coautor só pelo nome, sem acento e em outra ordem' => [['nome_completo' => 'Candidata, Diana Maria', 'tipo_autor' => 'coautor'], 'nome coincide'],
+    'nome com "de/da" a mais continua batendo' => [['nome_completo' => 'Diana Maria da Candidata', 'tipo_autor' => 'orientador'], 'orientador'],
+    'nome curto (2 palavras) com e-mail de outra pessoa: vale o e-mail' => [['nome_completo' => 'Diana Candidata', 'email' => 'homonima@gmail.com', 'tipo_autor' => 'coautor'], null],
+    'nome longo (3+ palavras) bate mesmo com e-mail diferente do da conta' => [['nome_completo' => 'Diana Maria Candidata', 'email' => 'outro-email@gmail.com', 'tipo_autor' => 'orientador'], 'nome coincide'],
+    'nome longo bate mesmo com CPF diferente' => [['nome_completo' => 'Candidata Maria Diana', 'cpf' => '529.982.247-25', 'tipo_autor' => 'coorientador'], 'coorientador'],
     'nome de uma palavra só não basta' => [['nome_completo' => 'Diana', 'tipo_autor' => 'coautor'], null],
-    'nome parecido, mas diferente' => [['nome_completo' => 'Diana Candidato Souza', 'tipo_autor' => 'coautor'], null],
+    'nome parecido, mas diferente' => [['nome_completo' => 'Diana Maria Candidato Souza', 'tipo_autor' => 'coautor'], null],
 ]);
+
+it('os trabalhos em que a pessoa consta não são listados para escolha; só um aviso com os códigos', function () {
+    $meu = trabalhoNaSessao($this->evento, mkUser('user', 'orient-dono@gmail.com'), $this->s3);
+    $meu->autores()->create(['nome_completo' => 'Diana Maria Candidata', 'tipo_autor' => 'orientador', 'ordem' => 3, 'instituicao' => 'IFPA']);
+
+    $r = $this->actingAs($this->cand)->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertOk()
+        ->assertSee('Não listados por conflito de interesse')->assertSee($meu->codigo . ' (');
+    // o trabalho vai nos dados da tela só para o controle de horário, marcado como "proprio" (a lista filtra esses)
+    expect($r->getContent())->toContain('\\u0022proprio\\u0022:true');
+});

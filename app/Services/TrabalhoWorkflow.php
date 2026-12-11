@@ -551,7 +551,7 @@ class TrabalhoWorkflow
     /** Qual dado identificou a pessoa como autor: e-mail, vínculo com o cadastro ou CPF. */
     private function criterioDeAutoria(\App\Models\TrabalhoAutor $autor, User $usuario): string
     {
-        if ($autor->coincidePorNome($usuario)) {
+        if (!$autor->pertenceA($usuario)) {
             return 'nome coincide; confirme se é a mesma pessoa';
         }
 

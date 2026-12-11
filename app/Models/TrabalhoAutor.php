@@ -41,18 +41,17 @@ class TrabalhoAutor extends Model
     }
 
     /**
-     * Autor listado só pelo nome (sem e-mail, CPF nem cadastro): não há como identificá-lo pelos dados, então o
-     * nome completo é o único indício. Vale só para o conflito de interesse, nunca para dar acesso a algo.
-     * Compara sem acentos, maiúsculas e ordem, ignorando "de/da/do/e"; exige ao menos duas palavras.
+     * Autor que os dados não identificam (listado só pelo nome, ou com e-mail/CPF diferentes dos da conta): o nome
+     * completo é o indício. Vale só para o conflito de interesse, nunca para dar acesso a algo.
+     * Compara sem acentos, maiúsculas e ordem, ignorando "de/da/do/e"; exige 2 palavras (3 se o autor tem identificação).
      */
     public function coincidePorNome(User $usuario): bool
     {
-        if ($this->email || $this->cpf || $this->participante_id) {
-            return false;   // com identificação, vale a identificação (não o nome)
-        }
-
         $meu = self::palavrasDoNome($this->nome_completo);
-        if (count($meu) < 2) {
+        // sem identificação, duas palavras bastam; com e-mail/CPF/cadastro de outra pessoa, só um nome longo (3+ palavras) vale
+        // mais que a identificação (a pessoa pode ter usado outro e-mail ou deixado o CPF em branco no cadastro)
+        $identificado = $this->email || $this->cpf || $this->participante_id;
+        if (count($meu) < ($identificado ? 3 : 2)) {
             return false;
         }
         $candidatos = array_filter([$usuario->name, $usuario->participante?->nome_completo]);

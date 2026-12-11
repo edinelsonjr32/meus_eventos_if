@@ -60,6 +60,8 @@ class InscricaoApresentacaoController extends Controller
             'evento' => $evento, 'ctx' => $ctx, 'inscricao' => $ctx->inscricao, 'motivoFechada' => $motivoFechada,
             'limite' => $this->servico->limite($evento), 'participante' => $participante, 'trabalhos' => $trabalhos,
             'vinculados' => $ctx->itens->where('status', 'aprovada')->count(),
+            // trabalhos em que a pessoa consta (autoria, orientação...) não são oferecidos: só aparece um aviso com os códigos
+            'ocultos' => $ctx->proprios->map(fn (Trabalho $t) => $t->codigo . ' (' . lcfirst(preg_replace('/^consta como |^é o /u', '', $ctx->conflitos[$t->id] ?? 'autor')) . ')')->values(),
         ]);
     }
 

@@ -89,6 +89,9 @@
                     </div>
                     <input type="search" x-model="busca" class="form-control form-control-sm mb-3" placeholder="Buscar por código, título ou área...">
 
+                    @if($ocultos->isNotEmpty())
+                        <div class="small text-muted mb-3"><i class="fa-solid fa-eye-slash me-1"></i> Não listados por conflito de interesse (você consta no trabalho): {{ $ocultos->implode('; ') }}.</div>
+                    @endif
                     <template x-if="grupos().length === 0"><p class="text-muted small mb-0">Nenhum trabalho aprovado disponível para avaliação da apresentação.</p></template>
                     <template x-for="g in grupos()" :key="g.chave">
                         <div class="mb-3">
@@ -148,7 +151,7 @@
                 desabilitado(t) { return t.status === 'aprovada' || t.status === 'recusada' || !!t.bloqueio || (!this.sel.includes(t.id) && !!this.motivo(t)); },
                 grupos() {
                     const termo = this.busca.trim().toLowerCase();
-                    const itens = this.lista.filter(t => !termo || [t.codigo, t.titulo, t.area, t.sessao].filter(Boolean).join(' ').toLowerCase().includes(termo));
+                    const itens = this.lista.filter(t => !t.proprio).filter(t => !termo || [t.codigo, t.titulo, t.area, t.sessao].filter(Boolean).join(' ').toLowerCase().includes(termo));
                     const mapa = new Map();
                     itens.forEach(t => {
                         const chave = t.sessao_id || 0;
