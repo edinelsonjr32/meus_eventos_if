@@ -274,7 +274,7 @@ it('emite certificado sem CPF no texto e envia e-mail apenas a quem tem e-mail',
 
     $semCpf = $svc->textos($novos->last()->fresh());
     expect($semCpf['corpo'])->toContain('SEM DADOS')->not->toContain('CPF')->not->toContain('{');
-    expect($svc->textos($novos->first()->fresh())['corpo'])->toContain('CPF 111.444.777-35');
+    expect($svc->textos($novos->first()->fresh())['corpo'])->not->toContain('CPF')->not->toContain('111.444.777-35');
 });
 
 it('a página pública de validação funciona para autor sem CPF', function () {

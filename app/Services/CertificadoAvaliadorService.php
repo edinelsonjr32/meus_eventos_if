@@ -145,9 +145,8 @@ class CertificadoAvaliadorService
         $nome = $participante?->nome_completo ?: $c->avaliador->name;
 
         $corpo = sprintf(
-            'Certificamos que <b>%s</b>%s atuou como <b>avaliador(a)</b> de trabalhos na fase de <b>%s</b> do evento <b>%s</b>, realizado em %s, tendo avaliado %d %s%s.',
+            'Certificamos que <b>%s</b> atuou como <b>avaliador(a)</b> de trabalhos na fase de <b>%s</b> do evento <b>%s</b>, realizado em %s, tendo avaliado %d %s%s.',
             e(mb_strtoupper($nome)),
-            $participante?->cpf ? ', inscrito(a) sob o CPF nº <b>' . e($participante->cpf) . '</b>,' : '',
             $c->fase === 'escrita' ? 'avaliação escrita' : 'apresentação',
             e($evento->titulo), e($evento->data_inicio->format('d/m/Y')),
             $c->quantidade, $c->quantidade === 1 ? 'trabalho' : 'trabalhos',

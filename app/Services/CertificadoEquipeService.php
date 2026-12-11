@@ -12,11 +12,11 @@ use Illuminate\Support\Str;
 /** Certificado da equipe de organização: um por membro, com a função e a carga horária do vínculo. */
 class CertificadoEquipeService
 {
-    public const CORPO_PADRAO = 'Certificamos que <b>{PARTICIPANTE}</b>, inscrito(a) sob o CPF nº <b>{CPF}</b>, atuou como <b>{FUNCAO}</b> na equipe de organização do evento <b>{EVENTO}</b>, realizado em {DATA_EVENTO}, perfazendo uma carga horária total de <b>{CARGA_HORARIA} horas</b>.';
+    public const CORPO_PADRAO = 'Certificamos que <b>{PARTICIPANTE}</b> atuou como <b>{FUNCAO}</b> na equipe de organização do evento <b>{EVENTO}</b>, realizado em {DATA_EVENTO}, perfazendo uma carga horária total de <b>{CARGA_HORARIA} horas</b>.';
 
-    public const CORPO_MINISTRANTE = 'Certificamos que <b>{PARTICIPANTE}</b>, inscrito(a) sob o CPF nº <b>{CPF}</b>, atuou como <b>ministrante</b> no evento <b>{EVENTO}</b>, realizado em {DATA_EVENTO}, conduzindo: {DETALHE}, com carga horária total de <b>{CARGA_HORARIA} horas</b>.';
+    public const CORPO_MINISTRANTE = 'Certificamos que <b>{PARTICIPANTE}</b> atuou como <b>ministrante</b> no evento <b>{EVENTO}</b>, realizado em {DATA_EVENTO}, conduzindo: {DETALHE}, com carga horária total de <b>{CARGA_HORARIA} horas</b>.';
 
-    public const CORPO_VOLUNTARIO = 'Certificamos que <b>{PARTICIPANTE}</b>, inscrito(a) sob o CPF nº <b>{CPF}</b>, atuou como <b>voluntário(a)</b> no evento <b>{EVENTO}</b>, realizado em {DATA_EVENTO}, nas seguintes atividades: {DETALHE}, perfazendo uma carga horária total de <b>{CARGA_HORARIA} horas</b>.';
+    public const CORPO_VOLUNTARIO = 'Certificamos que <b>{PARTICIPANTE}</b> atuou como <b>voluntário(a)</b> no evento <b>{EVENTO}</b>, realizado em {DATA_EVENTO}, nas seguintes atividades: {DETALHE}, perfazendo uma carga horária total de <b>{CARGA_HORARIA} horas</b>.';
 
     /** Texto padrão do certificado conforme a função (o evento pode definir um texto próprio para todos). */
     public static function corpoPadraoDa(?string $funcao): string
@@ -76,7 +76,6 @@ class CertificadoEquipeService
 
         $valores = [
             '{PARTICIPANTE}' => e(mb_strtoupper($p->nome_completo)),
-            '{CPF}' => e((string) $p->cpf),
             '{FUNCAO}' => e(mb_strtolower($membro->funcao)),
             '{EVENTO}' => e($evento->titulo),
             '{DATA_EVENTO}' => e($evento->data_inicio?->format('d/m/Y') ?? ''),
@@ -87,7 +86,7 @@ class CertificadoEquipeService
 
         return [
             'cabecalho' => $evento->cert_cabecalho ?: "Ministério da Educação\nSecretaria de Educação Profissional e Tecnológica\nInstituto Federal do Pará - Campus Óbidos",
-            'corpo' => str_replace(array_keys($valores), array_values($valores), strip_tags($evento->cert_equipe_corpo ?: self::corpoPadraoDa($membro->funcao), self::TAGS_PERMITIDAS)),
+            'corpo' => str_replace(array_keys($valores), array_values($valores), strip_tags(\App\Support\SemCpf::remover($evento->cert_equipe_corpo ?: self::corpoPadraoDa($membro->funcao)), self::TAGS_PERMITIDAS)),
             'rodape' => (string) $evento->cert_rodape,
         ];
     }

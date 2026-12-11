@@ -128,8 +128,8 @@ class EquipeDaAtividade
         $p = $registro->participante;
 
         $corpo = sprintf(
-            'Certificamos que <b>%s</b>, inscrito(a) sob o CPF nº <b>%s</b>, atuou como <b>%s</b> na atividade <b>%s</b> (%s) do evento <b>%s</b>, realizada em %s, com carga horária de <b>%s horas</b>.',
-            e(mb_strtoupper($p->nome_completo)), e((string) $p->cpf), e(mb_strtolower($registro->funcaoRotulo())), e($atividade->titulo),
+            'Certificamos que <b>%s</b> atuou como <b>%s</b> na atividade <b>%s</b> (%s) do evento <b>%s</b>, realizada em %s, com carga horária de <b>%s horas</b>.',
+            e(mb_strtoupper($p->nome_completo)), e(mb_strtolower($registro->funcaoRotulo())), e($atividade->titulo),
             e(mb_strtolower($atividade->tipoRotulo())), e($evento->titulo), e($atividade->data_inicio->format('d/m/Y')), e((string) (float) $atividade->carga_horaria)
         );
 

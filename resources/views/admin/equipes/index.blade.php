@@ -65,7 +65,7 @@
                         <form action="{{ route('admin.eventos.equipe.modelo', $evento->id) }}" method="POST" class="mt-3">
                             @csrf @method('PUT')
                             <textarea name="cert_equipe_corpo" rows="6" class="form-control font-monospace small">{{ $corpoModelo }}</textarea>
-                            <div class="form-text small">Variáveis: {PARTICIPANTE} {CPF} {FUNCAO} {EVENTO} {DATA_EVENTO} {CARGA_HORARIA} {DATA_EMISSAO}. Tags: &lt;b&gt;, &lt;i&gt;, &lt;u&gt;, &lt;br&gt;. Cabeçalho, rodapé, fundo e assinaturas vêm de <a href="{{ route('admin.eventos.certificado.edit', $evento->id) }}">Certificado do evento</a>.</div>
+                            <div class="form-text small">Variáveis: {PARTICIPANTE} {FUNCAO} {EVENTO} {DATA_EVENTO} {CARGA_HORARIA} {DATA_EMISSAO}. Tags: &lt;b&gt;, &lt;i&gt;, &lt;u&gt;, &lt;br&gt;. Cabeçalho, rodapé, fundo e assinaturas vêm de <a href="{{ route('admin.eventos.certificado.edit', $evento->id) }}">Certificado do evento</a>.</div>
                             <button class="btn btn-sm btn-success fw-bold mt-2">Salvar texto</button>
                         </form>
                     </details>

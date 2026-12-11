@@ -34,7 +34,7 @@ class TrabalhoConfig extends Model
 
     public const CERT_CABECALHO_PADRAO = "Ministério da Educação\nInstituto Federal do Pará - Campus Óbidos";
 
-    public const CERT_CORPO_PADRAO = 'Certificamos que <b>{AUTOR}</b>, CPF {CPF}, participou como <b>{TIPO_AUTOR}</b> do trabalho "<b>{TITULO_TRABALHO}</b>" (categoria: {TIPO_TRABALHO}, código {CODIGO_TRABALHO}), apresentado no evento <b>{EVENTO}</b>, em {DATA_APRESENTACAO}.{COAUTORES}';
+    public const CERT_CORPO_PADRAO = 'Certificamos que <b>{AUTOR}</b> participou como <b>{TIPO_AUTOR}</b> do trabalho "<b>{TITULO_TRABALHO}</b>" (categoria: {TIPO_TRABALHO}, código {CODIGO_TRABALHO}), apresentado no evento <b>{EVENTO}</b>, em {DATA_APRESENTACAO}.{COAUTORES}';
 
     public const CERT_PREMIO_CORPO_PADRAO = 'Certificamos que <b>{AUTOR}</b>{CPF_TRECHO} foi premiado(a) com o <b>{COLOCACAO}</b> na categoria <b>{CATEGORIA}</b>, com o trabalho "<b>{TITULO_TRABALHO}</b>" (código {CODIGO_TRABALHO}), apresentado no evento <b>{EVENTO}</b>, com nota geral {NOTA_GERAL}.{COAUTORES}';
 

@@ -117,7 +117,6 @@
                                 <p class="small text-secondary mb-2">Copie e cole estes códigos no texto abaixo. Eles serão substituídos pelos dados reais de cada aluno.</p>
                                 <div class="d-flex flex-wrap gap-2 font-monospace" style="font-size: 0.75rem;">
                                     <span class="badge bg-white text-dark border">{PARTICIPANTE}</span>
-                                    <span class="badge bg-white text-dark border">{CPF}</span>
                                     <span class="badge bg-white text-dark border">{ATIVIDADE}</span>
                                     <span class="badge bg-white text-dark border">{EVENTO}</span>
                                     <span class="badge bg-white text-dark border">{CARGA_HORARIA}</span>
@@ -134,7 +133,7 @@
 
                             <div class="mb-3">
                                 <label class="form-label fw-bold text-secondary small">CORPO DO TEXTO</label>
-                                <textarea name="cert_corpo" class="form-control font-monospace text-secondary" rows="6">{{ $evento->cert_corpo ?? "Certificamos que <b>{PARTICIPANTE}</b>, inscrito(a) sob o CPF nº <b>{CPF}</b>, participou da atividade <b>{ATIVIDADE}</b>, integrante do evento <b>{EVENTO}</b>, realizado em {DATA_EVENTO}, atuando como <b>{TIPO_PARTICIPACAO}</b>, perfazendo uma carga horária total de <b>{CARGA_HORARIA} horas</b>." }}</textarea>
+                                <textarea name="cert_corpo" class="form-control font-monospace text-secondary" rows="6">{{ $evento->cert_corpo ?? "Certificamos que <b>{PARTICIPANTE}</b> participou da atividade <b>{ATIVIDADE}</b>, integrante do evento <b>{EVENTO}</b>, realizado em {DATA_EVENTO}, atuando como <b>{TIPO_PARTICIPACAO}</b>, perfazendo uma carga horária total de <b>{CARGA_HORARIA} horas</b>." }}</textarea>
                                 <div class="form-text small">Tags HTML permitidas: &lt;b&gt;, &lt;br&gt;, &lt;strong&gt;, &lt;em&gt;.</div>
                             </div>
 

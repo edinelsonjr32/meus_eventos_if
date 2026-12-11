@@ -336,7 +336,7 @@ it('usa o texto padrão quando a configuração está vazia e preenche as variá
 
     $t = $this->cert->textos($c->fresh());
 
-    expect($t['corpo'])->toContain('ANA PRINCIPAL')->toContain('111.444.777-35')->toContain('Robótica educacional')->toContain($this->trabalho->codigo)
+    expect($t['corpo'])->toContain('ANA PRINCIPAL')->not->toContain('111.444.777-35')->not->toContain('CPF')->toContain('Robótica educacional')->toContain($this->trabalho->codigo)
         ->toContain($this->evento->titulo)->toContain('autor principal e apresentador')->toContain('Coautoria: Caio Coautor, Olga Orientadora')
         ->and($t['corpo'])->not->toContain('{');
 });

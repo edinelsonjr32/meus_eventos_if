@@ -148,7 +148,6 @@ class CertificadoTrabalhoService
         // Valores variáveis SEMPRE escapados; o modelo (escrito pela gestão) só aceita tags básicas
         $valores = [
             '{AUTOR}' => e(mb_strtoupper($autor->nome_completo)),
-            '{CPF}' => e((string) $autor->cpf),
             '{TIPO_AUTOR}' => e(mb_strtolower($certificado->funcaoRotulo())),
             '{TITULO_TRABALHO}' => e($trabalho->titulo),
             '{TIPO_TRABALHO}' => e(mb_strtolower(TrabalhoConfig::TIPOS[$trabalho->tipo_trabalho] ?? 'trabalho')),
@@ -163,10 +162,8 @@ class CertificadoTrabalhoService
 
         $corpo = $config?->cert_trab_corpo ?: TrabalhoConfig::CERT_CORPO_PADRAO;
 
-        // Sem CPF informado, remove o trecho "CPF {CPF}" em vez de deixar um vazio no certificado
-        if (blank($autor->cpf)) {
-            $corpo = preg_replace('/,?\s*CPF[\s:nº°.]*\{CPF\}\s*,?/iu', ' ', $corpo);
-        }
+        // O CPF não aparece no texto do certificado (modelos antigos que o citam são limpos)
+        $corpo = \App\Support\SemCpf::remover($corpo);
 
         return [
             'cabecalho' => e($config?->cert_trab_cabecalho ?: TrabalhoConfig::CERT_CABECALHO_PADRAO),

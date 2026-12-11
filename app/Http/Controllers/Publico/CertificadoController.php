@@ -64,7 +64,7 @@ class CertificadoController extends Controller
         // Define padrões caso o banco esteja vazio
         $textoCabecalho = $evento->cert_cabecalho ?? "Ministério da Educação\nSecretaria de Educação Profissional e Tecnológica\nInstituto Federal do Pará - Campus Óbidos";
 
-        $textoCorpoRaw = $evento->cert_corpo ?? "Certificamos que <b>{PARTICIPANTE}</b>, inscrito(a) sob o CPF nº <b>{CPF}</b>, participou da atividade <b>{ATIVIDADE}</b>, integrante do evento <b>{EVENTO}</b>, realizado em {DATA_EVENTO}, atuando como <b>{TIPO_PARTICIPACAO}</b>, perfazendo uma carga horária total de <b>{CARGA_HORARIA} horas</b>.";
+        $textoCorpoRaw = $evento->cert_corpo ?? "Certificamos que <b>{PARTICIPANTE}</b> participou da atividade <b>{ATIVIDADE}</b>, integrante do evento <b>{EVENTO}</b>, realizado em {DATA_EVENTO}, atuando como <b>{TIPO_PARTICIPACAO}</b>, perfazendo uma carga horária total de <b>{CARGA_HORARIA} horas</b>.";
 
         $textoRodape = $evento->cert_rodape ?? "";
 
@@ -73,7 +73,6 @@ class CertificadoController extends Controller
         // evita injeção de HTML no PDF (incluindo <img> remotas, já que o DomPDF busca recursos externos).
         $tags = [
             '{PARTICIPANTE}'    => e(mb_strtoupper($participante->nome_completo)),
-            '{CPF}'             => e($participante->cpf),
             '{ATIVIDADE}'       => e($atividade->titulo),
             '{EVENTO}'          => e($evento->titulo),
             '{CARGA_HORARIA}'   => e($atividade->carga_horaria),
@@ -83,7 +82,7 @@ class CertificadoController extends Controller
         ];
 
         // O modelo do texto (escrito pela gestão) só aceita formatação básica
-        $textoCorpoRaw = strip_tags($textoCorpoRaw, '<b><strong><i><em><u><br>');
+        $textoCorpoRaw = strip_tags(\App\Support\SemCpf::remover($textoCorpoRaw), '<b><strong><i><em><u><br>');
 
         // Realiza a troca das variáveis no texto
         $textoCorpoProcessado = str_replace(array_keys($tags), array_values($tags), $textoCorpoRaw);

@@ -107,8 +107,8 @@
         </div>
 
         <div class="body-text">
-            Certificamos que <span class="highlight">&nbsp; {{ strtoupper($participante->nome_completo) }} &nbsp;</span>,
-            inscrito(a) no CPF sob o nº {{ $participante->cpf }}, participou
+            Certificamos que <span class="highlight">&nbsp; {{ strtoupper($participante->nome_completo) }} &nbsp;</span>
+            participou
 
             @if($frequencia->tipo_participacao == 'palestrante')
                 na qualidade de <strong>PALESTRANTE</strong>

@@ -122,7 +122,7 @@
                         <div class="form-check form-switch">
                             <input type="hidden" name="exige_cpf_apresentador" value="0">
                             <input class="form-check-input" type="checkbox" name="exige_cpf_apresentador" value="1" id="exCpf" @checked(old('exige_cpf_apresentador', $novo ? true : $config->exige_cpf_apresentador))>
-                            <label class="form-check-label" for="exCpf">Exigir CPF do autor apresentador (usado no certificado)</label>
+                            <label class="form-check-label" for="exCpf">Exigir CPF do autor apresentador (cadastro; não aparece no certificado)</label>
                         </div>
                         <div class="form-text">Os demais autores informam apenas nome completo e instituição de ensino.</div>
                     </div>
