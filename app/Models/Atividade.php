@@ -38,6 +38,12 @@ class Atividade extends Model
         });
     }
 
+    /** Trabalhos vinculados a esta atividade quando ela é sessão de apresentação. */
+    public function trabalhosDaSessao()
+    {
+        return $this->hasMany(Trabalho::class, 'atividade_id');
+    }
+
     /** Atividades que servem de sessão de apresentação de trabalhos. */
     public function scopeSessoesDeTrabalhos($query)
     {

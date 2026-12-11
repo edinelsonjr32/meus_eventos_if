@@ -4,7 +4,7 @@
   Props: action (URL), avaliadores (coleção de User com ->carga), acoes (lista de ['valor','rotulo','icone','tom']),
          unidadeAtribuir (texto do resumo), id (id do formulário).
 --}}
-@props(['action', 'avaliadores', 'acoes' => [], 'id' => 'lote', 'restricoes' => []])
+@props(['action', 'avaliadores', 'acoes' => [], 'id' => 'lote', 'restricoes' => [], 'sessoes' => null])
 
 @php
     $acoes = $acoes ?: [['valor' => 'atribuir', 'rotulo' => 'Atribuir avaliadores', 'icone' => 'fa-user-plus', 'tom' => 'btn-outline-success']];
@@ -53,6 +53,24 @@
         </div>
     </div>
 
+    @if($sessoes)
+        <div data-lote-painel="sessao" class="d-none">
+            <div class="row g-2">
+                <div class="col-lg-8">
+                    <label class="small fw-bold text-secondary" for="{{ $id }}-sessao">Sessão de apresentação</label>
+                    <select name="atividade_id" id="{{ $id }}-sessao" class="form-select">
+                        <option value="" selected disabled>Escolha a sessão…</option>
+                        <option value="0">— Remover os trabalhos marcados da sessão atual —</option>
+                        @foreach($sessoes as $s)
+                            <option value="{{ $s->id }}">{{ $s->titulo }} · {{ $s->data_inicio?->format('d/m H:i') }}@isset($s->trabalhos_da_sessao_count) ({{ $s->trabalhos_da_sessao_count }} trabalho(s) hoje)@endisset</option>
+                        @endforeach
+                    </select>
+                    @if($sessoes->isEmpty()) <div class="form-text text-danger">Nenhuma sessão de trabalhos cadastrada: marque "sessão de apresentação de trabalhos" na atividade do evento.</div> @endif
+                </div>
+            </div>
+        </div>
+    @endif
+
     <div class="alert alert-light border small mt-3 mb-2" data-lote-resumo>Selecione ao menos um trabalho.</div>
     <div class="small mb-2 d-none" data-lote-impedimentos></div>
 
@@ -78,7 +96,7 @@
                 }
                 const acao = () => (form.querySelector('input[name=acao]:checked') || {}).value;
                 const nAval = () => form.querySelectorAll('select[name="avaliadores[]"] option:checked').length;
-                const rotuloAcao = { atribuir: 'Atribuir avaliadores', triagem: 'Iniciar triagem', avaliacao: 'Encaminhar para avaliação', certificados: 'Emitir certificados' };
+                const rotuloAcao = { sessao: 'Vincular à sessão', atribuir: 'Atribuir avaliadores', triagem: 'Iniciar triagem', avaliacao: 'Encaminhar para avaliação', certificados: 'Emitir certificados' };
                 const restricoes = JSON.parse(form.dataset.restricoes || '{}');
                 const nomes = JSON.parse(form.dataset.avaliadores || '{}');
                 const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -102,10 +120,12 @@
                     const marcados = sel();
                     const a = acao();
                     const campo = (a === 'triagem' || a === 'avaliacao' || a === 'certificados') ? a : 'atribuir';
-                    const aptos = marcados.filter(c => c.dataset[campo] === '1');
+                    const aptos = a === 'sessao' ? marcados : marcados.filter(c => c.dataset[campo] === '1');
                     const ignorados = marcados.length - aptos.length;
                     const painel = form.querySelector('[data-lote-painel="atribuir"]');
                     if (painel) painel.classList.toggle('d-none', a !== 'atribuir');
+                    const painelSessao = form.querySelector('[data-lote-painel="sessao"]');
+                    if (painelSessao) painelSessao.classList.toggle('d-none', a !== 'sessao');
 
                     form.querySelector('[data-lote-contagem]').innerHTML = '<i class="fa-regular fa-square-check"></i> ' + marcados.length + ' selecionado(s)';
                     form.querySelector('[data-lote-limpar]').classList.toggle('d-none', marcados.length === 0);
@@ -123,6 +143,16 @@
                                 const previstas = imp.total - imp.bloqueados;
                                 if (previstas === 0) texto = '<strong class="text-danger">Nenhuma atribuição possível:</strong> todos os pares avaliador × trabalho selecionados têm impedimento (veja abaixo).';
                                 else { ok = true; texto = 'Serão feitas <strong>' + previstas + '</strong> atribuição(ões) (' + aptos.length + ' trabalho(s) × ' + n + ' avaliador(es))' + (imp.bloqueados ? ', <strong class="text-warning">' + imp.bloqueados + ' impedida(s)</strong>' : '') + '.'; }
+                            }
+                        } else if (a === 'sessao') {
+                            const sel = form.querySelector('select[name="atividade_id"]');
+                            const v = sel ? sel.value : '';
+                            if (v === '') texto = '<strong>' + aptos.length + '</strong> trabalho(s) marcado(s). Escolha a sessão.';
+                            else {
+                                ok = true;
+                                texto = v === '0'
+                                    ? '<strong>' + aptos.length + '</strong> trabalho(s) serão <strong>removidos da sessão</strong> em que estão.'
+                                    : '<strong>' + aptos.length + '</strong> trabalho(s) serão vinculados à sessão <strong>' + esc(sel.options[sel.selectedIndex].text.replace(/\s*\(\d+ trabalho.*$/, '')) + '</strong>.';
                             }
                         } else if (a === 'certificados') {
                             if (!aptos.length) texto = '<strong class="text-danger">Nenhum trabalho está aguardando emissão de certificado</strong> (aprovado nas duas partes e apresentado).';

@@ -150,6 +150,7 @@
                             @foreach($salas as $s)<option value="{{ $s->id }}" @selected($filtros['sala'] === $s->id)>{{ $s->nome }}</option>@endforeach
                         </select>
                     </div>
+                    <div class="col-md-2">@include('gestao.trabalhos._por-pagina')</div>
                     <div class="col-md-2 d-flex gap-2">
                         <button class="btn btn-sm btn-outline-secondary w-100">Filtrar</button>
                         @if($filtrado)<a href="{{ route('gestao.trabalhos.agenda.index', [$evento, 'todas' => $todas ? 1 : 0]) }}" class="btn btn-sm btn-light border" title="Limpar filtros">✕</a>@endif

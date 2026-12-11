@@ -119,7 +119,7 @@ class TrabalhoGestaoController extends Controller
 
         $query = $this->consulta($request, $evento);
 
-        $trabalhos = $query->latest('submetido_em')->paginate(20)->withQueryString();
+        $trabalhos = $query->latest('submetido_em')->paginate(\App\Support\PorPagina::valor($request))->withQueryString();
 
         // Contadores por situação (inclui "aguardando certificado" e "concluído")
         $contagem = $this->situacoes($evento)->countBy()->sortKeys();

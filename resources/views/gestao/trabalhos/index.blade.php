@@ -60,35 +60,47 @@
                 <div class="row g-2 filtros-grid">
                     <div class="col-md-4"><input type="text" name="q" value="{{ request('q') }}" class="form-control form-control-sm" placeholder="Título, protocolo, autor ou CPF"></div>
                     <div class="col-md-2">
-                        <select name="status" class="form-select form-select-sm">
+                        <select name="status" onchange="this.form.submit()" class="form-select form-select-sm">
                             <option value="">Todos os status</option>
                             @foreach(\App\Models\Trabalho::STATUS + ['aprovado_escrita' => 'Aprovado na parte escrita', 'aguardando_certificado' => 'Aguardando emissão de certificado', 'concluido' => 'Concluído (certificados emitidos)'] as $v => $r) <option value="{{ $v }}" @selected(request('status') === $v)>{{ $r }}</option> @endforeach
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <select name="pendencia" class="form-select form-select-sm" title="Filtrar pelo que está faltando no trabalho">
+                        <select name="pendencia" onchange="this.form.submit()" class="form-select form-select-sm" title="Filtrar pelo que está faltando no trabalho">
                             <option value="">Qualquer pendência</option>
                             @foreach(\App\Services\PendenciasTrabalho::ROTULOS as $v => $r) <option value="{{ $v }}" @selected(request('pendencia') === $v)>{{ $r }}</option> @endforeach
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <select name="tipo" class="form-select form-select-sm">
+                        <select name="tipo" onchange="this.form.submit()" class="form-select form-select-sm">
                             <option value="">Todas as categorias</option>
                             @foreach(\App\Models\TrabalhoConfig::TIPOS as $v => $r) <option value="{{ $v }}" @selected(request('tipo') === $v)>{{ $r }}</option> @endforeach
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <select name="area" class="form-select form-select-sm">
+                        <select name="area" onchange="this.form.submit()" class="form-select form-select-sm">
                             <option value="">Todas as áreas</option>
                             @foreach($areas as $a) <option value="{{ $a->id }}" @selected((int) request('area') === $a->id)>{{ $a->nome }}</option> @endforeach
                         </select>
                     </div>
+                    <div class="col-md-2">@include('gestao.trabalhos._por-pagina')</div>
                     <div class="col-md-2 d-flex gap-1">
                         <button class="btn btn-sm btn-dark flex-fill"><i class="fa-solid fa-filter"></i> Filtrar</button>
                         <a href="{{ route('gestao.trabalhos.index', $evento) }}" class="btn btn-sm btn-outline-secondary"><i class="fa-solid fa-eraser"></i> Limpar</a>
                     </div>
                 </div>
             </form>
+
+            @php
+                $filtrosAtivos = collect([
+                    request('q') ? 'busca "' . e(request('q')) . '"' : null,
+                    request('area') ? 'área: ' . e($areas->firstWhere('id', (int) request('area'))?->nome ?? '—') : null,
+                ])->filter();
+            @endphp
+            <div class="small text-muted mb-2">
+                <strong>{{ $trabalhos->total() }}</strong> trabalho(s) encontrado(s){!! $filtrosAtivos->isNotEmpty() ? ' · filtrando por ' . $filtrosAtivos->implode(' · ') : '' !!}
+            </div>
+
 
             <x-lote-avaliadores :action="route('gestao.trabalhos.lote', $evento)" :avaliadores="$avaliadores" :restricoes="$restricoes" :acoes="[
                 ['valor' => 'atribuir', 'rotulo' => 'Atribuir avaliadores', 'icone' => 'fa-user-plus', 'tom' => 'btn-outline-success'],

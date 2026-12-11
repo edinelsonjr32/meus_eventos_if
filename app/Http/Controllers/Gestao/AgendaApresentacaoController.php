@@ -41,7 +41,8 @@ class AgendaApresentacaoController extends Controller
         $filtrados = $todos->filter(fn (Trabalho $t) => $this->casaFiltro($t, $filtros, $conflitos))->values();
         // Paginação como na gestão de trabalhos: 20 por página, mantendo os filtros na URL
         $pagina = max(1, $request->integer('page', 1));
-        $trabalhos = new LengthAwarePaginator($filtrados->forPage($pagina, 20)->values(), $filtrados->count(), 20, $pagina, ['path' => $request->url(), 'query' => $request->query()]);
+        $porPagina = \App\Support\PorPagina::valor($request);
+        $trabalhos = new LengthAwarePaginator($filtrados->forPage($pagina, $porPagina)->values(), $filtrados->count(), $porPagina, $pagina, ['path' => $request->url(), 'query' => $request->query()]);
 
         return view('gestao.trabalhos.agenda', [
             'evento' => $evento,
