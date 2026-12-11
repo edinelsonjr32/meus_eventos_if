@@ -172,6 +172,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // --- Entrar na sala da apresentação oral (autor, avaliador da apresentação ou gestão) ---
     Route::get('/apresentacoes/{trabalho}/sala', [\App\Http\Controllers\ApresentacaoSalaController::class, 'entrar'])->name('apresentacao.sala');
 
+    // --- Certificado de avaliador (fase escrita): só depois do encerramento da avaliação; o serviço confere tudo ---
+    Route::get('/avaliador/certificados/{evento}', [\App\Http\Controllers\Avaliador\CertificadoController::class, 'escrita'])->name('avaliador.certificado.escrita');
+
     // --- AVALIADOR (somente as próprias avaliações; autorização por Policy) ---
     Route::prefix('avaliador/avaliacoes')->name('avaliador.avaliacoes.')->group(function () {
         $c = \App\Http\Controllers\Avaliador\AvaliacaoController::class;

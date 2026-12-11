@@ -42,6 +42,7 @@ class AvaliacaoController extends Controller
             'aguardando' => $aguardando,
             'abertas' => $avaliacoes->filter(fn ($a) => in_array($a->status, ['pendente', 'em_andamento']) && $a->trabalho->status === 'em_avaliacao'),
             'concluidas' => $avaliacoes->filter(fn ($a) => $a->status === 'concluida'),
+            'certificados' => app(\App\Services\CertificadoAvaliadorService::class)->disponiveisParaAvaliador($request->user()),
         ]);
     }
 

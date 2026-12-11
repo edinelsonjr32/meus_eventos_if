@@ -7,6 +7,29 @@
             @if(session('success')) <div class="alert alert-success">{{ session('success') }}</div> @endif
             @if(session('error'))   <div class="alert alert-danger">{{ session('error') }}</div> @endif
 
+            @if($certificados->isNotEmpty())
+                <div class="glass-card bg-white mb-4" id="certificados-avaliador">
+                    <h6 class="fw-bold mb-2"><i class="fa-solid fa-certificate text-warning me-1"></i> Certificado de avaliador</h6>
+                    @foreach($certificados as $c)
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 py-2 {{ !$loop->last ? 'border-bottom' : '' }}">
+                            <div>
+                                <div class="fw-semibold">{{ $c->evento->titulo }}</div>
+                                <small class="text-muted">{{ $c->concluidas }} {{ $c->concluidas === 1 ? 'trabalho avaliado' : 'trabalhos avaliados' }} na fase escrita</small>
+                            </div>
+                            @if($c->liberado)
+                                <a href="{{ route('avaliador.certificado.escrita', $c->evento) }}" class="btn btn-sm btn-primary-custom fw-bold"><i class="fa-solid fa-download me-1"></i> Baixar certificado</a>
+                            @elseif($c->revogado)
+                                <span class="small text-danger"><i class="fa-solid fa-ban me-1"></i> Certificado revogado pela organização</span>
+                            @elseif($c->fim)
+                                <span class="small text-muted"><i class="fa-regular fa-clock me-1"></i> Disponível após o encerramento da avaliação, em {{ $c->fim->format('d/m/Y \à\s H:i') }}</span>
+                            @else
+                                <span class="small text-muted"><i class="fa-regular fa-clock me-1"></i> Disponível após o encerramento da fase de avaliação escrita</span>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+
             <h6 class="fw-bold text-success mb-3">Em aberto ({{ $abertas->count() }})</h6>
             @forelse($abertas as $a)
                 <div class="glass-card bg-white mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">

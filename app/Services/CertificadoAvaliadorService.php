@@ -65,6 +65,61 @@ class CertificadoAvaliadorService
         return $certificado;
     }
 
+    /** A fase de avaliação escrita acabou? Sem data de encerramento definida, o certificado não é liberado. */
+    public function faseEscritaEncerrada(Evento $evento): bool
+    {
+        $fim = $evento->trabalhoConfig?->avaliacao_fim;
+
+        return $fim !== null && $fim->isPast();
+    }
+
+    /**
+     * Eventos em que o avaliador concluiu avaliações da fase escrita, com o que ele pode fazer agora.
+     * `liberado` só é verdadeiro depois do encerramento da avaliação escrita e sem certificado revogado.
+     */
+    public function disponiveisParaAvaliador(User $avaliador): Collection
+    {
+        $eventoIds = DB::table('trabalho_avaliacoes')->join('trabalhos', 'trabalhos.id', '=', 'trabalho_avaliacoes.trabalho_id')
+            ->where('trabalho_avaliacoes.avaliador_id', $avaliador->id)->where('trabalho_avaliacoes.status', 'concluida')
+            ->whereNull('trabalhos.deleted_at')
+            ->distinct()->pluck('trabalhos.evento_id');
+
+        return Evento::with('trabalhoConfig')->whereIn('id', $eventoIds)->get()->map(function (Evento $evento) use ($avaliador) {
+            $linha = $this->avaliadores($evento)->first(fn ($l) => $l->usuario->id === $avaliador->id && $l->fase === 'escrita');
+            $encerrada = $this->faseEscritaEncerrada($evento);
+            $certificado = $linha?->certificado;
+
+            return (object) [
+                'evento' => $evento,
+                'concluidas' => (int) ($linha->concluidas ?? 0),
+                'pendentes' => (int) ($linha->pendentes ?? 0),
+                'encerrada' => $encerrada,
+                'fim' => $evento->trabalhoConfig?->avaliacao_fim,
+                'certificado' => $certificado,
+                'revogado' => (bool) $certificado?->revogado(),
+                'liberado' => $encerrada && ($linha->concluidas ?? 0) > 0 && !$certificado?->revogado(),
+            ];
+        })->sortBy(fn ($l) => Str::lower(Str::ascii($l->evento->titulo)))->values();
+    }
+
+    /**
+     * O próprio avaliador baixa o certificado da fase escrita: emite na primeira vez e reaproveita depois.
+     * @throws \DomainException quando a fase ainda não acabou, não há avaliação concluída ou o certificado foi revogado.
+     */
+    public function emitirParaAvaliador(Evento $evento, User $avaliador): CertificadoAvaliador
+    {
+        if (!$this->faseEscritaEncerrada($evento)) {
+            throw new \DomainException('O certificado fica disponível depois do encerramento da fase de avaliação escrita.');
+        }
+
+        $existente = CertificadoAvaliador::where(['evento_id' => $evento->id, 'user_id' => $avaliador->id, 'fase' => 'escrita'])->first();
+        if ($existente?->revogado()) {
+            throw new \DomainException('Este certificado foi revogado pela organização do evento. Entre em contato com a gestão.');
+        }
+
+        return $this->emitir($evento, $avaliador, 'escrita', null, $avaliador);
+    }
+
     /** Emite para quem concluiu algo e ainda não tem certificado válido. */
     public function emitirTodos(Evento $evento, ?int $cargaHoraria, User $gestor): int
     {
