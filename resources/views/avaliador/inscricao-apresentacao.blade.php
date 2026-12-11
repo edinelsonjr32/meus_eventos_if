@@ -1,0 +1,163 @@
+@php
+    $v = fn ($campo, $padrao = null) => old($campo, $inscricao?->{$campo} ?? $padrao);
+    $podeEditar = !$motivoFechada && $participante;
+    $marcadosIniciais = collect(old('trabalhos', $trabalhos->where('marcado', true)->where('status', '!=', 'aprovada')->pluck('id')->all()))->map(fn ($i) => (int) $i)->values();
+@endphp
+<x-app-layout>
+    <div class="row justify-content-center">
+        <div class="col-xl-10">
+            <h3 class="fw-bold mb-1">Quero avaliar apresentações</h3>
+            <p class="text-secondary mb-3">{{ $evento->titulo }}</p>
+
+            @if(session('success')) <div class="alert alert-success">{{ session('success') }}</div> @endif
+            @if(session('error'))   <div class="alert alert-danger">{{ session('error') }}</div> @endif
+            @if($errors->any())
+                <div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
+            @endif
+
+            @if($motivoFechada)
+                <div class="alert alert-warning"><i class="fa-regular fa-clock me-1"></i> {{ $motivoFechada }}</div>
+            @elseif(!$participante)
+                <div class="alert alert-warning"><i class="fa-solid fa-id-card me-1"></i> Complete seu cadastro (CPF) em <a href="{{ route('profile.edit') }}">Minha Conta</a> antes de se inscrever.</div>
+            @else
+                <div class="alert alert-info small">
+                    <strong>Como funciona:</strong> preencha o formulário e escolha os trabalhos cuja apresentação você quer avaliar (até <strong>{{ $limite }}</strong>).
+                    Escolher <u>não vincula</u> você ao trabalho: a organização analisa cada escolha e só então a avaliação aparece no seu painel.
+                    Trabalhos em que você é autor(a) ou coautor(a), e os que acontecem no mesmo horário de outro já escolhido, ficam bloqueados.
+                    @if($evento->trabalhoConfig->inscricao_avaliadores_fim) Inscrições até <strong>{{ $evento->trabalhoConfig->inscricao_avaliadores_fim->format('d/m/Y \à\s H:i') }}</strong>. @endif
+                </div>
+            @endif
+
+            @if($inscricao)
+                <div class="glass-card bg-white mb-3">
+                    <h6 class="fw-bold mb-2"><i class="fa-solid fa-list-check me-1 text-success"></i> Situação das suas escolhas</h6>
+                    @forelse($inscricao->itens->sortBy('trabalho_id') as $item)
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 py-2 {{ !$loop->last ? 'border-bottom' : '' }}">
+                            <div>
+                                <span class="fw-semibold">{{ $item->trabalho?->codigo }}</span> · {{ $item->trabalho?->titulo }}
+                                @if($item->status === 'recusada' && $item->parecer)<div class="small text-muted">Motivo: {{ $item->parecer }}</div>@endif
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                @if($item->status === 'aprovada')
+                                    <span class="badge bg-success"><i class="fa-solid fa-link me-1"></i> {{ $item->statusRotulo() }}</span>
+                                    <a href="{{ route('avaliador.apresentacoes.index') }}" class="btn btn-sm btn-outline-success">Abrir minhas apresentações</a>
+                                @elseif($item->status === 'recusada')
+                                    <span class="badge bg-secondary">{{ $item->statusRotulo() }}</span>
+                                @else
+                                    <span class="badge bg-warning text-dark">{{ $item->statusRotulo() }}</span>
+                                    @if($podeEditar)
+                                        <form method="POST" action="{{ route('avaliador.inscricao-apresentacao.cancelar', [$evento, $item]) }}" onsubmit="return confirm('Remover esta escolha?')">
+                                            @csrf @method('DELETE')
+                                            <button class="btn btn-sm btn-outline-danger" title="Remover escolha"><i class="fa-solid fa-xmark"></i></button>
+                                        </form>
+                                    @endif
+                                @endif
+                            </div>
+                        </div>
+                    @empty
+                        <p class="text-muted small mb-0">Você ainda não escolheu nenhum trabalho.</p>
+                    @endforelse
+                </div>
+            @endif
+
+            @if($podeEditar)
+            <form method="POST" action="{{ route('avaliador.inscricao-apresentacao.store', $evento) }}" data-validar
+                  x-data="inscricaoAvaliador({{ \Illuminate\Support\Js::from($trabalhos->values()) }}, {{ $limite }}, {{ $vinculados }}, {{ \Illuminate\Support\Js::from($marcadosIniciais) }})">
+                @csrf
+                <div class="glass-card bg-white mb-3">
+                    <h6 class="fw-bold text-success mb-3"><i class="fa-solid fa-user-pen me-1"></i> Seus dados</h6>
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="small fw-bold text-secondary">Instituição em que atua *</label>
+                            <input type="text" name="instituicao" class="form-control" maxlength="255" required value="{{ $v('instituicao', 'IFPA') }}"></div>
+                        <div class="col-md-6"><label class="small fw-bold text-secondary">Área de atuação *</label>
+                            <input type="text" name="area_atuacao" class="form-control" maxlength="255" required value="{{ $v('area_atuacao') }}" placeholder="Ex.: Ciências Ambientais, Informática, Educação"></div>
+                        <div class="col-md-4"><label class="small fw-bold text-secondary">Titulação</label>
+                            <input type="text" name="titulacao" class="form-control" maxlength="120" value="{{ $v('titulacao') }}" placeholder="Ex.: Mestre, Doutora"></div>
+                        <div class="col-md-4"><label class="small fw-bold text-secondary">Telefone</label>
+                            <input type="text" name="telefone" class="form-control" maxlength="30" value="{{ $v('telefone') }}"></div>
+                        <div class="col-md-4"><label class="small fw-bold text-secondary">Currículo (Lattes ou outro)</label>
+                            <input type="url" name="curriculo_url" class="form-control" maxlength="500" value="{{ $v('curriculo_url') }}" placeholder="https://"></div>
+                        <div class="col-12"><label class="small fw-bold text-secondary">Por que quer avaliar? (opcional)</label>
+                            <textarea name="motivacao" rows="2" class="form-control" maxlength="2000">{{ $v('motivacao') }}</textarea></div>
+                    </div>
+                </div>
+
+                <div class="glass-card bg-white mb-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <h6 class="fw-bold text-success m-0"><i class="fa-solid fa-person-chalkboard me-1"></i> Trabalhos que quero avaliar</h6>
+                        <span class="badge" :class="usados >= limite ? 'bg-danger' : 'bg-success'"><span x-text="usados"></span> de {{ $limite }} escolhidos</span>
+                    </div>
+                    <input type="search" x-model="busca" class="form-control form-control-sm mb-3" placeholder="Buscar por código, título ou área...">
+
+                    <template x-if="grupos().length === 0"><p class="text-muted small mb-0">Nenhum trabalho aprovado disponível para avaliação da apresentação.</p></template>
+                    <template x-for="g in grupos()" :key="g.chave">
+                        <div class="mb-3">
+                            <div class="fw-bold small text-uppercase text-secondary border-bottom pb-1 mb-2">
+                                <i class="fa-regular fa-calendar me-1"></i> <span x-text="g.titulo"></span>
+                                <span class="fw-normal text-muted" x-show="g.quando" x-text="' · ' + g.quando"></span>
+                            </div>
+                            <template x-for="t in g.itens" :key="t.id">
+                                <label class="d-flex gap-2 align-items-start p-2 rounded mb-1" :class="desabilitado(t) ? 'bg-light text-muted' : (marcado(t) ? 'bg-success bg-opacity-10' : '')" style="cursor:pointer;">
+                                    <input type="checkbox" class="form-check-input mt-1" name="trabalhos[]" :value="t.id" :checked="marcado(t)" :disabled="desabilitado(t)" @change="alternar(t)">
+                                    <span class="flex-grow-1">
+                                        <span class="fw-semibold" x-text="t.codigo"></span> · <span x-text="t.titulo"></span>
+                                        <span class="d-block small text-muted">
+                                            <span x-text="[t.tipo, t.modalidade, t.area].filter(Boolean).join(' · ')"></span>
+                                        </span>
+                                        <span class="d-block small text-danger" x-show="motivo(t)" x-text="motivo(t)"></span>
+                                    </span>
+                                </label>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+
+                <div class="d-flex justify-content-end">
+                    <button class="btn btn-primary-custom fw-bold px-4" type="submit"><i class="fa-solid fa-paper-plane me-1"></i> {{ $inscricao ? 'Atualizar inscrição' : 'Enviar inscrição' }}</button>
+                </div>
+            </form>
+            @endif
+        </div>
+    </div>
+
+    <script>
+        function inscricaoAvaliador(trabalhos, limite, vinculados, marcados) {
+            return {
+                lista: trabalhos, limite, vinculados, sel: marcados, busca: '',
+                get usados() { return this.vinculados + this.sel.length; },
+                marcado(t) { return t.status === 'aprovada' || this.sel.includes(t.id); },
+                alternar(t) { this.sel = this.sel.includes(t.id) ? this.sel.filter(i => i !== t.id) : [...this.sel, t.id]; },
+                choque(a, b) {
+                    if (a.id === b.id || !a.ini || !b.ini) return false;
+                    if (a.sessao_id && a.sessao_id === b.sessao_id && a.usa_sessao && b.usa_sessao) return false;
+                    return a.ini < b.fim && b.ini < a.fim;
+                },
+                conflitoCom(t) {
+                    const ocupados = this.lista.filter(o => o.id !== t.id && (o.status === 'aprovada' || this.sel.includes(o.id) || o.proprio));
+                    return ocupados.find(o => this.choque(t, o)) || null;
+                },
+                motivo(t) {
+                    if (t.status === 'recusada') return 'Não aprovada pela organização' + (t.parecer ? ': ' + t.parecer : '.');
+                    if (t.status === 'aprovada') return null;
+                    if (t.bloqueio) return t.bloqueio;
+                    const c = this.conflitoCom(t);
+                    if (c && !this.sel.includes(t.id)) return 'Conflito de horário com ' + c.codigo + (c.proprio ? ' (você apresenta este trabalho)' : '') + '.';
+                    if (!this.sel.includes(t.id) && this.usados >= this.limite) return 'Limite de ' + this.limite + ' trabalhos atingido.';
+                    return null;
+                },
+                desabilitado(t) { return t.status === 'aprovada' || t.status === 'recusada' || !!t.bloqueio || (!this.sel.includes(t.id) && !!this.motivo(t)); },
+                grupos() {
+                    const termo = this.busca.trim().toLowerCase();
+                    const itens = this.lista.filter(t => !termo || [t.codigo, t.titulo, t.area, t.sessao].filter(Boolean).join(' ').toLowerCase().includes(termo));
+                    const mapa = new Map();
+                    itens.forEach(t => {
+                        const chave = t.sessao_id || 0;
+                        if (!mapa.has(chave)) mapa.set(chave, { chave, titulo: t.sessao, quando: t.quando, itens: [] });
+                        mapa.get(chave).itens.push(t);
+                    });
+                    return [...mapa.values()];
+                },
+            };
+        }
+    </script>
+</x-app-layout>

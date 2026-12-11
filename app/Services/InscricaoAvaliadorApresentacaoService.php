@@ -1,0 +1,400 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ApresentacaoAvaliacao;
+use App\Models\AvaliadorInscricao;
+use App\Models\AvaliadorInscricaoTrabalho;
+use App\Models\Evento;
+use App\Models\Trabalho;
+use App\Models\User;
+use App\Support\ResultadoLote;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Inscrição de avaliadores das apresentações: a pessoa preenche o formulário e escolhe os trabalhos que quer avaliar.
+ * Escolher NÃO vincula: a gestão aprova cada escolha e só então nasce a avaliação (e o papel de avaliador no evento).
+ * Regras: janela de inscrição, limite de trabalhos por pessoa, conflito de interesse (autoria) e conflito de horário.
+ */
+class InscricaoAvaliadorApresentacaoService
+{
+    public function __construct(
+        private TrabalhoWorkflow $workflow,
+        private AvaliacaoApresentacaoService $apresentacao,
+        private ParticipanteDaConta $contas,
+    ) {
+    }
+
+    // ------------------------------------------------------------------ janela e limite
+
+    public function limite(Evento $evento): int
+    {
+        return max(1, (int) ($evento->trabalhoConfig?->limite_trabalhos_avaliador ?: 5));
+    }
+
+    /** Por que a inscrição não está aberta (null = aberta). */
+    public function motivoFechada(Evento $evento): ?string
+    {
+        $c = $evento->trabalhoConfig;
+        if (!$c || !$c->inscricao_avaliadores_ativa) {
+            return 'As inscrições de avaliadores das apresentações não estão abertas.';
+        }
+        if (!$c->avaliacao_apresentacao_ativa) {
+            return 'A avaliação das apresentações ainda não foi ativada neste evento.';
+        }
+        if ($c->inscricao_avaliadores_inicio && $c->inscricao_avaliadores_inicio->isFuture()) {
+            return 'As inscrições abrem em ' . $c->inscricao_avaliadores_inicio->format('d/m/Y \à\s H:i') . '.';
+        }
+        if ($c->inscricao_avaliadores_fim && $c->inscricao_avaliadores_fim->isPast()) {
+            return 'O prazo de inscrição terminou em ' . $c->inscricao_avaliadores_fim->format('d/m/Y \à\s H:i') . '.';
+        }
+
+        return null;
+    }
+
+    public function aberta(Evento $evento): bool
+    {
+        return $this->motivoFechada($evento) === null;
+    }
+
+    // ------------------------------------------------------------------ horário
+
+    /** Intervalo em que o trabalho é apresentado: horário próprio, senão o da sessão. [início, fim, sessão_id, usaSessão] */
+    public function intervalo(Trabalho $t): ?array
+    {
+        if ($t->apresentacao_inicio && $t->apresentacao_fim) {
+            return [$t->apresentacao_inicio, $t->apresentacao_fim, $t->atividade_id, false];
+        }
+        $s = $t->relationLoaded('sessao') ? $t->sessao : $t->sessao()->first();
+        if ($s && $s->data_inicio && $s->data_fim) {
+            return [$s->data_inicio, $s->data_fim, $s->id, true];
+        }
+
+        return null;
+    }
+
+    /** Dois trabalhos não podem ser avaliados por quem está em dois lugares ao mesmo tempo (a mesma sessão não conta). */
+    public function choque(Trabalho $a, Trabalho $b): bool
+    {
+        if ($a->id === $b->id) {
+            return false;
+        }
+        $x = $this->intervalo($a);
+        $y = $this->intervalo($b);
+        if (!$x || !$y) {
+            return false;
+        }
+        if ($x[2] && $x[2] === $y[2] && $x[3] && $y[3]) {
+            return false;   // mesma sessão, sem horário individual: apresentações em sequência
+        }
+
+        return $x[0] < $y[1] && $y[0] < $x[1];
+    }
+
+    // ------------------------------------------------------------------ contexto
+
+    /**
+     * Tudo o que se precisa saber de uma pessoa em um evento: trabalhos aprovados, conflitos de interesse (e, por
+     * consequência, os trabalhos dela), quem ela já avalia e o que já escolheu.
+     */
+    public function contexto(Evento $evento, User $user): object
+    {
+        $trabalhos = Trabalho::with(['sessao', 'area', 'autores.participante'])
+            ->where('evento_id', $evento->id)->where('status', 'aprovado')->orderBy('codigo')->get();
+
+        $conflitos = [];
+        foreach ($trabalhos as $t) {
+            if ($motivo = $this->workflow->conflitoDeInteresse($t, $user)) {
+                $conflitos[$t->id] = ucfirst($motivo);
+            }
+        }
+
+        $avaliando = ApresentacaoAvaliacao::where('avaliador_id', $user->id)->where('status', '!=', 'recusada')
+            ->whereIn('trabalho_id', $trabalhos->pluck('id'))->pluck('trabalho_id')->all();
+
+        $inscricao = AvaliadorInscricao::with('itens')->where(['evento_id' => $evento->id, 'user_id' => $user->id])->first();
+
+        return (object) [
+            'trabalhos' => $trabalhos->keyBy('id'),
+            'conflitos' => $conflitos,
+            'proprios' => $trabalhos->whereIn('id', array_keys($conflitos))->values(),
+            'avaliando' => array_flip($avaliando),
+            'inscricao' => $inscricao,
+            'itens' => $inscricao ? $inscricao->itens->keyBy('trabalho_id') : collect(),
+        ];
+    }
+
+    /** Primeiro conflito de horário de $trabalho com os $outros ("Trabalho X"), ou null. */
+    private function conflitoDeHorario(Trabalho $trabalho, iterable $outros): ?string
+    {
+        foreach ($outros as $o) {
+            if ($this->choque($trabalho, $o)) {
+                return "{$o->codigo} no mesmo horário";
+            }
+        }
+
+        return null;
+    }
+
+    // ------------------------------------------------------------------ candidata/o
+
+    /**
+     * Grava a inscrição e a lista de trabalhos desejados (as escolhas já decididas pela gestão não mudam).
+     *
+     * @param  array<int,int|string>  $trabalhoIds
+     * @throws \DomainException
+     */
+    public function salvar(User $user, Evento $evento, array $dados, array $trabalhoIds): AvaliadorInscricao
+    {
+        if ($motivo = $this->motivoFechada($evento)) {
+            throw new \DomainException($motivo);
+        }
+        if (!$this->contas->daConta($user)) {
+            throw new \DomainException('Complete seu cadastro (CPF) em "Minha Conta" antes de se inscrever como avaliador(a).');
+        }
+
+        $ids = collect($trabalhoIds)->map(fn ($i) => (int) $i)->filter()->unique()->values();
+
+        $resultado = DB::transaction(function () use ($user, $evento, $dados, $ids) {
+            $ctx = $this->contexto($evento, $user);
+            $itens = $ctx->itens;
+            // o que já foi decidido não se altera por aqui
+            $fixos = $itens->filter(fn ($i) => in_array($i->status, ['aprovada', 'recusada'], true));
+            $desejados = $ids->reject(fn ($id) => $fixos->has($id))->values();
+
+            foreach ($desejados as $id) {
+                $t = $ctx->trabalhos->get($id);
+                if (!$t) {
+                    throw new \DomainException('Um dos trabalhos escolhidos não está disponível para avaliação.');
+                }
+                if (isset($ctx->conflitos[$id])) {
+                    throw new \DomainException("Conflito de interesse em {$t->codigo}: você " . lcfirst($ctx->conflitos[$id]) . '.');
+                }
+                if (isset($ctx->avaliando[$id])) {
+                    throw new \DomainException("{$t->codigo}: você já foi vinculado(a) a esta apresentação.");
+                }
+            }
+
+            if ($itens->isEmpty() && $desejados->isEmpty()) {
+                throw new \DomainException('Escolha ao menos um trabalho para avaliar.');
+            }
+
+            $limite = $this->limite($evento);
+            $ativas = $fixos->where('status', 'aprovada')->count() + $desejados->count();
+            if ($ativas > $limite) {
+                throw new \DomainException("Você pode escolher até {$limite} " . ($limite === 1 ? 'trabalho' : 'trabalhos') . ' (já vinculados + escolhidos). Desmarque alguns para continuar.');
+            }
+
+            // horário: escolhidos x escolhidos, x vinculados, x quem já avalia por outro caminho e x os trabalhos da própria pessoa
+            $ocupados = $fixos->where('status', 'aprovada')->map(fn ($i) => $ctx->trabalhos->get($i->trabalho_id))->filter()
+                ->concat(collect(array_keys($ctx->avaliando))->map(fn ($id) => $ctx->trabalhos->get($id))->filter())
+                ->concat($ctx->proprios)->unique('id');
+            $escolhidos = $desejados->map(fn ($id) => $ctx->trabalhos->get($id));
+            foreach ($escolhidos as $i => $t) {
+                $com = $this->conflitoDeHorario($t, $ocupados->concat($escolhidos->slice($i + 1)));
+                if ($com) {
+                    throw new \DomainException("Conflito de horário: {$t->codigo} coincide com {$com}.");
+                }
+            }
+
+            $inscricao = $ctx->inscricao ?? new AvaliadorInscricao(['evento_id' => $evento->id, 'user_id' => $user->id]);
+            $nova = !$inscricao->exists;
+            $inscricao->fill($dados)->save();
+
+            $inscricao->itens()->where('status', 'aguardando')->whereNotIn('trabalho_id', $desejados)->delete();
+            foreach ($desejados as $id) {
+                $inscricao->itens()->firstOrCreate(['trabalho_id' => $id], ['status' => 'aguardando']);
+            }
+
+            return [$inscricao->load('itens'), $nova];
+        });
+
+        [$inscricao, $nova] = $resultado;
+        $pendentes = $inscricao->itens->where('status', 'aguardando')->count();
+        Notificacoes::inscricaoAvaliador(
+            $inscricao,
+            $nova ? 'Inscrição de avaliador recebida' : 'Inscrição de avaliador atualizada',
+            'Recebemos a sua inscrição. Escolher um trabalho não vincula você a ele: a organização vai analisar e confirmar cada escolha, e você será avisado(a) por e-mail.',
+            'ok',
+            ['Trabalhos aguardando análise' => (string) $pendentes],
+            'Aguardando análise'
+        );
+
+        return $inscricao;
+    }
+
+    /** Remove uma escolha ainda não decidida. @throws \DomainException */
+    public function cancelarEscolha(AvaliadorInscricaoTrabalho $item): void
+    {
+        if ($item->status !== 'aguardando') {
+            throw new \DomainException('Só dá para cancelar escolhas que ainda aguardam análise.');
+        }
+        $item->delete();
+    }
+
+    // ------------------------------------------------------------------ gestão
+
+    /** Avisos de uma escolha ainda em análise, para a gestão decidir (conflito, limite, horário). */
+    public function avisos(AvaliadorInscricaoTrabalho $item, ?object $ctx = null): array
+    {
+        $item->loadMissing('inscricao.evento.trabalhoConfig');
+        $inscricao = $item->inscricao;
+        $ctx ??= $this->contexto($inscricao->evento, $inscricao->usuario);
+        $t = $ctx->trabalhos->get($item->trabalho_id);
+        if (!$t) {
+            return ['O trabalho não está mais aprovado para a avaliação da apresentação.'];
+        }
+
+        $avisos = [];
+        if (isset($ctx->conflitos[$t->id])) {
+            $avisos[] = 'Conflito de interesse: ' . lcfirst($ctx->conflitos[$t->id]) . '.';
+        }
+        $vinculados = $ctx->itens->where('status', 'aprovada')->map(fn ($i) => $ctx->trabalhos->get($i->trabalho_id))->filter()
+            ->concat(collect(array_keys($ctx->avaliando))->map(fn ($id) => $ctx->trabalhos->get($id))->filter())->concat($ctx->proprios)->unique('id');
+        if ($com = $this->conflitoDeHorario($t, $vinculados)) {
+            $avisos[] = "Conflito de horário com {$com}.";
+        }
+        $limite = $this->limite($inscricao->evento);
+        if ($ctx->itens->where('status', 'aprovada')->count() >= $limite) {
+            $avisos[] = "Limite de {$limite} trabalho(s) já atingido por esta pessoa.";
+        }
+
+        return $avisos;
+    }
+
+    /**
+     * Aprova (cria o vínculo) ou recusa uma escolha.
+     *
+     * @throws \DomainException
+     */
+    public function decidir(AvaliadorInscricaoTrabalho $item, string $acao, User $gestor, ?string $parecer = null): void
+    {
+        DB::transaction(function () use ($item, $acao, $gestor, $parecer) {
+            $item = AvaliadorInscricaoTrabalho::with(['inscricao.evento.trabalhoConfig', 'inscricao.usuario'])->lockForUpdate()->findOrFail($item->id);
+            if ($item->status !== 'aguardando') {
+                throw new \DomainException('Esta escolha já foi decidida.');
+            }
+
+            if ($acao === 'aprovar') {
+                $this->vincular($item, $gestor);
+            }
+
+            $item->update([
+                'status' => $acao === 'aprovar' ? 'aprovada' : 'recusada',
+                'parecer' => $parecer ?: null, 'decidido_por' => $gestor->id, 'decidido_em' => now(),
+            ]);
+        });
+    }
+
+    /** @throws \DomainException */
+    private function vincular(AvaliadorInscricaoTrabalho $item, User $gestor): void
+    {
+        $inscricao = $item->inscricao;
+        $user = $inscricao->usuario;
+        $evento = $inscricao->evento;
+        $ctx = $this->contexto($evento, $user);
+        $t = $ctx->trabalhos->get($item->trabalho_id);
+        if (!$t) {
+            throw new \DomainException('O trabalho não está mais aprovado para a avaliação da apresentação.');
+        }
+
+        if (isset($ctx->conflitos[$t->id])) {
+            throw new \DomainException("{$t->codigo}: conflito de interesse. " . $ctx->conflitos[$t->id] . '.');
+        }
+        $limite = $this->limite($evento);
+        if ($ctx->itens->where('status', 'aprovada')->count() >= $limite) {
+            throw new \DomainException("{$user->name} já tem {$limite} " . ($limite === 1 ? 'trabalho vinculado' : 'trabalhos vinculados') . ' (limite do evento).');
+        }
+        $vinculados = $ctx->itens->where('status', 'aprovada')->map(fn ($i) => $ctx->trabalhos->get($i->trabalho_id))->filter()
+            ->concat(collect(array_keys($ctx->avaliando))->map(fn ($id) => $ctx->trabalhos->get($id))->filter())->concat($ctx->proprios)->unique('id');
+        if ($com = $this->conflitoDeHorario($t, $vinculados)) {
+            throw new \DomainException("{$t->codigo}: conflito de horário com {$com}.");
+        }
+
+        // quem ainda não é avaliador do evento passa a ser, para poder receber a avaliação
+        $jaEh = DB::table('evento_user')->where(['evento_id' => $evento->id, 'user_id' => $user->id, 'role' => Evento::PAPEL_AVALIADOR])->exists();
+        if (!$jaEh) {
+            DB::table('evento_user')->insert(['evento_id' => $evento->id, 'user_id' => $user->id, 'role' => Evento::PAPEL_AVALIADOR, 'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        // já vinculado por outro caminho (atribuição direta): só registra a aprovação, sem duplicar
+        if (!isset($ctx->avaliando[$t->id])) {
+            $this->apresentacao->atribuir($t->setRelation('evento', $evento), $user, $gestor);
+        }
+    }
+
+    /**
+     * Decide várias escolhas de uma vez. Cada recusa de regra vira item ignorado com motivo.
+     * Cada pessoa recebe um único e-mail com o resumo.
+     *
+     * @param  Collection<int,AvaliadorInscricaoTrabalho>  $itens
+     */
+    public function decidirLote(Collection $itens, string $acao, User $gestor, ?string $parecer = null): ResultadoLote
+    {
+        $resultado = new ResultadoLote();
+        $porInscricao = [];
+
+        foreach ($itens->load(['inscricao.usuario', 'trabalho']) as $item) {
+            try {
+                $this->decidir($item, $acao, $gestor, $parecer);
+                $resultado->ok();
+                $porInscricao[$item->inscricao_id][] = $item->trabalho?->codigo ?? '#' . $item->trabalho_id;
+            } catch (\DomainException $e) {
+                $resultado->ignorar(($item->inscricao->usuario?->name ?? '—') . ' · ' . ($item->trabalho?->codigo ?? '#' . $item->trabalho_id), $e->getMessage());
+            }
+        }
+
+        foreach ($porInscricao as $inscricaoId => $codigos) {
+            $inscricao = AvaliadorInscricao::find($inscricaoId);
+            if (!$inscricao) {
+                continue;
+            }
+            $aprov = $acao === 'aprovar';
+            Notificacoes::inscricaoAvaliador(
+                $inscricao,
+                $aprov ? 'Você foi vinculado(a) a apresentações' : 'Resultado da sua escolha de trabalhos',
+                $aprov
+                    ? 'A organização aprovou as suas escolhas. Os trabalhos abaixo já estão em "Apresentações" no seu painel de avaliador.'
+                    : 'A organização não aprovou algumas das suas escolhas.' . ($parecer ? " Motivo: {$parecer}" : ''),
+                $aprov ? 'ok' : 'info',
+                [($aprov ? 'Trabalhos vinculados' : 'Trabalhos não aprovados') => implode(', ', $codigos)],
+                $aprov ? 'Vinculada' : 'Não aprovada'
+            );
+        }
+
+        return $resultado;
+    }
+
+    /** Desfaz um vínculo ainda não iniciado: a escolha volta para "aguardando". @throws \DomainException */
+    public function desfazer(AvaliadorInscricaoTrabalho $item, User $gestor): void
+    {
+        DB::transaction(function () use ($item) {
+            $item = AvaliadorInscricaoTrabalho::with('inscricao')->lockForUpdate()->findOrFail($item->id);
+            if ($item->status !== 'aprovada') {
+                throw new \DomainException('Só dá para desfazer um vínculo aprovado.');
+            }
+            $avaliacao = ApresentacaoAvaliacao::where(['trabalho_id' => $item->trabalho_id, 'avaliador_id' => $item->inscricao->user_id])->first();
+            if ($avaliacao && $avaliacao->status !== 'recusada') {
+                if ($avaliacao->status !== 'pendente') {
+                    throw new \DomainException('O avaliador já iniciou ou concluiu esta avaliação: o vínculo não pode ser desfeito.');
+                }
+                $this->apresentacao->remover($avaliacao);
+            }
+            $item->update(['status' => 'aguardando', 'parecer' => null, 'decidido_por' => null, 'decidido_em' => null]);
+        });
+    }
+
+    /** Números para o topo da tela da gestão. */
+    public function resumo(Evento $evento): array
+    {
+        $itens = AvaliadorInscricaoTrabalho::whereHas('inscricao', fn ($q) => $q->where('evento_id', $evento->id));
+
+        return [
+            'inscritos' => AvaliadorInscricao::where('evento_id', $evento->id)->count(),
+            'aguardando' => (clone $itens)->where('status', 'aguardando')->count(),
+            'aprovadas' => (clone $itens)->where('status', 'aprovada')->count(),
+            'recusadas' => (clone $itens)->where('status', 'recusada')->count(),
+        ];
+    }
+}

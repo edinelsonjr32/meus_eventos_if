@@ -212,6 +212,12 @@ class Trabalho extends Model
         return $this->hasMany(TrabalhoRecurso::class)->orderByDesc('id');
     }
 
+    /** Escolhas de candidatos a avaliar a apresentação deste trabalho (inscrição de avaliadores). */
+    public function inscricoesAvaliadores(): HasMany
+    {
+        return $this->hasMany(AvaliadorInscricaoTrabalho::class);
+    }
+
     public function avaliacoes(): HasMany
     {
         return $this->hasMany(TrabalhoAvaliacao::class)->orderBy('id');

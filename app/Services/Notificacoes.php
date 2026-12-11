@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Mail\MovimentacaoMail;
+use App\Models\AvaliadorInscricao;
 use App\Models\DemandaVoluntario;
 use App\Models\Proposta;
 use App\Models\Trabalho;
@@ -92,6 +93,20 @@ class Notificacoes
             'detalhes' => $detalhes, 'tipo' => $tipo, 'mensagem' => $mensagem, 'citacao' => $citacao,
             'botao' => 'Ver a situação da minha proposta', 'href' => route('propostas.show', $proposta),
             'area' => 'Propostas de Curso/Oficina', 'area_href' => route('propostas.minhas'),
+        ]);
+    }
+
+    // ---------- Inscrição de avaliadores das apresentações ----------
+
+    public static function inscricaoAvaliador(AvaliadorInscricao $inscricao, string $titulo, string $mensagem, string $tipo = 'info', array $detalhes = [], string $situacao = 'Em análise'): void
+    {
+        $inscricao->loadMissing(['evento', 'usuario']);
+        self::enviar($inscricao->usuario?->email, [
+            'assunto' => "{$titulo} — {$inscricao->evento->titulo}", 'titulo' => $titulo, 'evento' => $inscricao->evento->titulo,
+            'item_rotulo' => 'Inscrição', 'item' => 'Avaliador(a) de apresentações', 'situacao' => $situacao,
+            'detalhes' => $detalhes, 'tipo' => $tipo, 'mensagem' => $mensagem,
+            'botao' => 'Ver minha inscrição', 'href' => route('avaliador.inscricao-apresentacao.show', $inscricao->evento_id),
+            'area' => 'Inscrição de avaliador', 'area_href' => route('avaliador.inscricao-apresentacao.show', $inscricao->evento_id),
         ]);
     }
 

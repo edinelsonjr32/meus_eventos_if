@@ -172,6 +172,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // --- Entrar na sala da apresentação oral (autor, avaliador da apresentação ou gestão) ---
     Route::get('/apresentacoes/{trabalho}/sala', [\App\Http\Controllers\ApresentacaoSalaController::class, 'entrar'])->name('apresentacao.sala');
 
+    // --- Inscrição como avaliador(a) das apresentações (a pessoa escolhe trabalhos; a gestão aprova os vínculos) ---
+    Route::prefix('avaliador/inscricao-apresentacao/{evento}')->name('avaliador.inscricao-apresentacao.')->group(function () {
+        $c = \App\Http\Controllers\Avaliador\InscricaoApresentacaoController::class;
+        Route::get('/', [$c, 'show'])->name('show');
+        Route::post('/', [$c, 'store'])->name('store');
+        Route::delete('/escolhas/{item}', [$c, 'cancelar'])->name('cancelar');
+    });
+
     // --- AVALIADOR (somente as próprias avaliações; autorização por Policy) ---
     Route::prefix('avaliador/avaliacoes')->name('avaliador.avaliacoes.')->group(function () {
         $c = \App\Http\Controllers\Avaliador\AvaliacaoController::class;
@@ -205,6 +213,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('/evento/{evento}/config', [$c, 'updateConfig'])->name('config.update');
         $a = \App\Http\Controllers\Gestao\ApresentacaoCertificadoController::class;
         Route::get('/evento/{evento}/certificados', [$a, 'index'])->name('certificados.index');
+        $ia = \App\Http\Controllers\Gestao\InscricaoAvaliadorGestaoController::class;
+        Route::get('/evento/{evento}/inscricoes-avaliadores', [$ia, 'index'])->name('inscricoes-avaliadores.index');
+        Route::put('/evento/{evento}/inscricoes-avaliadores/config', [$ia, 'config'])->name('inscricoes-avaliadores.config');
+        Route::post('/evento/{evento}/inscricoes-avaliadores/decidir', [$ia, 'decidir'])->name('inscricoes-avaliadores.decidir');
+        Route::post('/evento/{evento}/inscricoes-avaliadores/{item}/desfazer', [$ia, 'desfazer'])->name('inscricoes-avaliadores.desfazer');
         $av = \App\Http\Controllers\Gestao\CertificadoAvaliadorGestaoController::class;
         Route::get('/evento/{evento}/certificados-avaliadores', [$av, 'index'])->name('avaliadores-certificados.index');
         Route::post('/evento/{evento}/certificados-avaliadores', [$av, 'emitir'])->name('avaliadores-certificados.emitir');

@@ -1,0 +1,277 @@
+<?php
+
+use App\Models\ApresentacaoAvaliacao;
+use App\Models\Atividade;
+use App\Models\AvaliadorInscricao;
+use App\Models\AvaliadorInscricaoTrabalho;
+use App\Models\Participante;
+use App\Services\InscricaoAvaliadorApresentacaoService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+
+require_once __DIR__ . '/../Helpers/TrabalhosHelpers.php';
+
+uses(RefreshDatabase::class);
+
+function sessaoIns($evento, string $titulo, $inicio, $fim): Atividade
+{
+    return Atividade::create(['evento_id' => $evento->id, 'titulo' => $titulo, 'tipo' => 'palestra', 'data_inicio' => $inicio, 'data_fim' => $fim, 'carga_horaria' => 1, 'sessao_trabalhos' => true, 'token_frequencia' => \Illuminate\Support\Str::random(32)]);
+}
+
+function trabalhoNaSessao($evento, $autor, $sessao, string $status = 'aprovado')
+{
+    $t = mkTrabalho($evento, $autor, [], $status);
+    $t->forceFill(['atividade_id' => $sessao->id])->save();
+
+    return $t;
+}
+
+beforeEach(function () {
+    Mail::fake();
+    $this->dono = mkUser('admin', 'chefe@ifpa.edu.br');
+    $this->evento = mkEvento($this->dono);
+    $this->evento->trabalhoConfig->update(['avaliacao_apresentacao_ativa' => true, 'inscricao_avaliadores_ativa' => true, 'limite_trabalhos_avaliador' => 2]);
+    $this->s1 = sessaoIns($this->evento, 'Sessão manhã', now()->addDays(2)->setTime(9, 0), now()->addDays(2)->setTime(11, 0));
+    $this->s2 = sessaoIns($this->evento, 'Sessão manhã B', now()->addDays(2)->setTime(10, 0), now()->addDays(2)->setTime(12, 0));
+    $this->s3 = sessaoIns($this->evento, 'Sessão tarde', now()->addDays(2)->setTime(14, 0), now()->addDays(2)->setTime(16, 0));
+
+    $mk = fn ($email, $sessao) => trabalhoNaSessao($this->evento, mkUser('user', $email), $sessao);
+    $this->t1 = $mk('a1@gmail.com', $this->s1);
+    $this->t1b = $mk('a1b@gmail.com', $this->s1);   // mesma sessão do t1
+    $this->t2 = $mk('a2@gmail.com', $this->s2);     // sobrepõe s1
+    $this->t3 = $mk('a3@gmail.com', $this->s3);
+
+    $this->cand = mkUser('user', 'cand@gmail.com');
+    $this->cand->update(['name' => 'Diana Candidata']);
+    Participante::create(['user_id' => $this->cand->id, 'nome_completo' => 'Diana Candidata', 'cpf' => '935.411.347-80', 'email' => 'cand@gmail.com', 'tipo_vinculo' => 'servidor']);
+    $this->servico = app(InscricaoAvaliadorApresentacaoService::class);
+    $this->dados = ['instituicao' => 'IFPA', 'area_atuacao' => 'Informática'];
+    $this->url = route('avaliador.inscricao-apresentacao.store', $this->evento);
+});
+
+it('mostra o formulário com os trabalhos aprovados e os avisos do processo', function () {
+    $this->actingAs($this->cand)->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertOk()
+        ->assertSee('Quero avaliar apresentações')->assertSee('não vincula')->assertSee($this->t1->codigo)->assertSee($this->t3->titulo);
+});
+
+it('inscrição fechada, desligada ou fora do prazo não aceita envio', function () {
+    $this->evento->trabalhoConfig->update(['inscricao_avaliadores_ativa' => false]);
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]])->assertSessionHas('error');
+
+    $this->evento->trabalhoConfig->update(['inscricao_avaliadores_ativa' => true, 'inscricao_avaliadores_fim' => now()->subHour()]);
+    expect($this->servico->aberta($this->evento->fresh()))->toBeFalse();
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]])->assertSessionHas('error');
+
+    $this->evento->trabalhoConfig->update(['inscricao_avaliadores_fim' => null, 'inscricao_avaliadores_inicio' => now()->addDay()]);
+    expect($this->servico->motivoFechada($this->evento->fresh()))->toContain('abrem em');
+    expect(AvaliadorInscricao::count())->toBe(0);
+});
+
+it('escolher cria a inscrição como aguardando e NÃO vincula nem dá papel', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t3->id]])->assertSessionHas('success');
+
+    expect(AvaliadorInscricaoTrabalho::pluck('status')->unique()->all())->toBe(['aguardando'])->and(AvaliadorInscricaoTrabalho::count())->toBe(2)
+        ->and(ApresentacaoAvaliacao::count())->toBe(0)
+        ->and(DB::table('evento_user')->where(['user_id' => $this->cand->id, 'role' => 'avaliador'])->exists())->toBeFalse();
+});
+
+it('exige ao menos um trabalho na primeira inscrição e os dados do formulário', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => []])->assertSessionHas('error');
+    $this->post($this->url, ['trabalhos' => [$this->t1->id]])->assertSessionHasErrors(['instituicao', 'area_atuacao']);
+    expect(AvaliadorInscricao::count())->toBe(0);
+});
+
+it('respeita o limite de trabalhos definido pela gestão', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t1b->id, $this->t3->id]])->assertSessionHas('error');
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(0);
+
+    $this->evento->trabalhoConfig->update(['limite_trabalhos_avaliador' => 3]);
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t1b->id, $this->t3->id]])->assertSessionHas('success');
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(3);
+});
+
+it('bloqueia dois trabalhos com horários sobrepostos, mas aceita os da mesma sessão', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t2->id]])
+        ->assertSessionHas('error');
+    expect(session('error'))->toContain('Conflito de horário');
+
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t1b->id]])->assertSessionHas('success');
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(2);
+});
+
+it('bloqueia trabalho em que a pessoa é autora e o que coincide com o seu próprio horário', function () {
+    $meu = trabalhoNaSessao($this->evento, $this->cand, $this->s3);
+
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$meu->id]])->assertSessionHas('error');
+    expect(session('error'))->toContain('Conflito de interesse');
+
+    $outroNaMesmaHora = trabalhoNaSessao($this->evento, mkUser('user', 'a9@gmail.com'), $this->s3);
+    // mesma sessão do trabalho dela: sem choque; já uma sessão sobreposta ao horário em que ela apresenta, sim
+    $this->post($this->url, $this->dados + ['trabalhos' => [$outroNaMesmaHora->id]])->assertSessionHas('success');
+
+    $sobreposta = sessaoIns($this->evento, 'Sessão sobreposta', now()->addDays(2)->setTime(15, 0), now()->addDays(2)->setTime(17, 0));
+    $t = trabalhoNaSessao($this->evento, mkUser('user', 'a8@gmail.com'), $sobreposta);
+    $this->post($this->url, $this->dados + ['trabalhos' => [$outroNaMesmaHora->id, $t->id]])->assertSessionHas('error');
+    expect(session('error'))->toContain('Conflito de horário');
+});
+
+it('só trabalhos aprovados do próprio evento podem ser escolhidos', function () {
+    $emAvaliacao = mkTrabalho($this->evento, mkUser('user', 'x@gmail.com'), [], 'em_avaliacao');
+    $outroEvento = mkTrabalho(mkEvento($this->dono), mkUser('user', 'y@gmail.com'), [], 'aprovado');
+
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$emAvaliacao->id]])->assertSessionHas('error');
+    $this->post($this->url, $this->dados + ['trabalhos' => [$outroEvento->id]])->assertSessionHas('error');
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(0);
+});
+
+it('a pessoa troca as escolhas em análise e pode cancelar uma delas', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]]);
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]])->assertSessionHas('success');
+    expect(AvaliadorInscricaoTrabalho::pluck('trabalho_id')->all())->toBe([$this->t3->id]);
+
+    $item = AvaliadorInscricaoTrabalho::sole();
+    $this->delete(route('avaliador.inscricao-apresentacao.cancelar', [$this->evento, $item]))->assertSessionHas('success');
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(0);
+
+    // escolha de outra pessoa não pode ser cancelada
+    $outra = mkUser('user', 'outra@gmail.com');
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]]);
+    $this->actingAs($outra)->delete(route('avaliador.inscricao-apresentacao.cancelar', [$this->evento, AvaliadorInscricaoTrabalho::sole()]))->assertNotFound();
+});
+
+it('a gestão aprova: cria o vínculo, dá o papel de avaliador e avisa a pessoa', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t3->id]]);
+    $ids = AvaliadorInscricaoTrabalho::pluck('id')->all();
+
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => $ids])
+        ->assertSessionHas('success');
+
+    expect(AvaliadorInscricaoTrabalho::pluck('status')->unique()->all())->toBe(['aprovada'])
+        ->and(ApresentacaoAvaliacao::where('avaliador_id', $this->cand->id)->count())->toBe(2)
+        ->and(DB::table('evento_user')->where(['evento_id' => $this->evento->id, 'user_id' => $this->cand->id, 'role' => 'avaliador'])->exists())->toBeTrue();
+});
+
+it('a gestão não aprova além do limite nem com conflito de horário, e informa o motivo', function () {
+    $this->evento->trabalhoConfig->update(['limite_trabalhos_avaliador' => 3]);
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t3->id]]);
+    // a gestão baixa o limite e atribui por fora um trabalho que sobrepõe o horário de t1
+    AvaliadorInscricaoTrabalho::where('trabalho_id', $this->t3->id)->update(['status' => 'aprovada']);
+    $this->evento->trabalhoConfig->update(['limite_trabalhos_avaliador' => 1]);
+    $item = AvaliadorInscricaoTrabalho::where('trabalho_id', $this->t1->id)->sole();
+
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [$item->id]])
+        ->assertSessionHas('error');
+    expect($item->fresh()->status)->toBe('aguardando')->and(ApresentacaoAvaliacao::count())->toBe(0)
+        ->and(session('error'))->toContain('limite');
+});
+
+it('a gestão recusa com motivo e a pessoa vê o motivo, sem poder escolher de novo', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]]);
+    $item = AvaliadorInscricaoTrabalho::sole();
+
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'recusar', 'itens' => [$item->id], 'parecer' => 'Área incompatível'])
+        ->assertSessionHas('success');
+    expect($item->fresh()->status)->toBe('recusada')->and($item->fresh()->parecer)->toBe('Área incompatível')->and(ApresentacaoAvaliacao::count())->toBe(0);
+
+    $this->actingAs($this->cand)->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertSee('Área incompatível');
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t3->id]])->assertSessionHas('success');
+    expect($item->fresh()->status)->toBe('recusada')->and(AvaliadorInscricaoTrabalho::where('trabalho_id', $this->t3->id)->exists())->toBeTrue();
+});
+
+it('decisão já tomada não é refeita', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]]);
+    $item = AvaliadorInscricaoTrabalho::sole();
+    $rota = route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento);
+
+    $this->actingAs($this->dono)->post($rota, ['acao' => 'aprovar', 'itens' => [$item->id]])->assertSessionHas('success');
+    $this->post($rota, ['acao' => 'recusar', 'itens' => [$item->id]])->assertSessionHas('error');
+    expect($item->fresh()->status)->toBe('aprovada')->and(ApresentacaoAvaliacao::count())->toBe(1);
+});
+
+it('desfazer um vínculo ainda não iniciado devolve a escolha para análise; iniciado não desfaz', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]]);
+    $item = AvaliadorInscricaoTrabalho::sole();
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [$item->id]]);
+
+    $this->post(route('gestao.trabalhos.inscricoes-avaliadores.desfazer', [$this->evento, $item]))->assertSessionHas('success');
+    expect($item->fresh()->status)->toBe('aguardando')->and(ApresentacaoAvaliacao::count())->toBe(0);
+
+    $this->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [$item->id]]);
+    ApresentacaoAvaliacao::query()->update(['status' => 'em_andamento']);
+    $this->post(route('gestao.trabalhos.inscricoes-avaliadores.desfazer', [$this->evento, $item]))->assertSessionHas('error');
+    expect($item->fresh()->status)->toBe('aprovada');
+});
+
+it('a gestão configura a janela e o limite; valores inválidos são recusados', function () {
+    $rota = route('gestao.trabalhos.inscricoes-avaliadores.config', $this->evento);
+    $this->actingAs($this->dono)->put($rota, ['inscricao_avaliadores_ativa' => 1, 'limite_trabalhos_avaliador' => 8, 'inscricao_avaliadores_inicio' => '2026-12-01T08:00', 'inscricao_avaliadores_fim' => '2026-12-20T18:00'])
+        ->assertSessionHas('success');
+    $c = $this->evento->trabalhoConfig->fresh();
+    expect($c->limite_trabalhos_avaliador)->toBe(8)->and($c->inscricao_avaliadores_fim->format('d/m/Y H:i'))->toBe('20/12/2026 18:00');
+
+    $this->put($rota, ['limite_trabalhos_avaliador' => 0])->assertSessionHasErrors('limite_trabalhos_avaliador');
+    $this->put($rota, ['limite_trabalhos_avaliador' => 3, 'inscricao_avaliadores_inicio' => '2026-12-20T08:00', 'inscricao_avaliadores_fim' => '2026-12-10T08:00'])->assertSessionHasErrors('inscricao_avaliadores_fim');
+});
+
+it('a tela da gestão lista candidatos, escolhas, avisos de conflito e a visão por trabalho', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]]);
+
+    $this->actingAs($this->dono)->get(route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento))->assertOk()
+        ->assertSee('Diana Candidata')->assertSee($this->t1->codigo)->assertSee('Aprovar e vincular')->assertSee('1 inscrito(s)');
+    $this->get(route('gestao.trabalhos.inscricoes-avaliadores.index', [$this->evento, 'visao' => 'trabalhos']))->assertOk()
+        ->assertSee($this->t1->codigo)->assertSee('1 interessado(s)');
+    $this->get(route('gestao.trabalhos.inscricoes-avaliadores.index', [$this->evento, 'q' => 'inexistente']))->assertOk()->assertSee('Nenhuma inscrição encontrada');
+});
+
+it('só a gestão do evento acessa a tela e as ações; a página pública divulga a inscrição aberta', function () {
+    $comum = mkUser('user', 'comum@gmail.com');
+    $this->actingAs($comum)->get(route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento))->assertForbidden();
+    $this->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [1]])->assertForbidden();
+    $this->put(route('gestao.trabalhos.inscricoes-avaliadores.config', $this->evento), ['limite_trabalhos_avaliador' => 3])->assertForbidden();
+
+    $this->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertOk();
+    auth()->logout();
+    $this->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertRedirect(route('login'));
+});
+
+it('na aprovação a gestão também é protegida: horário sobreposto e conflito de interesse viram item ignorado', function () {
+    $this->evento->trabalhoConfig->update(['limite_trabalhos_avaliador' => 5]);
+    $meu = trabalhoNaSessao($this->evento, $this->cand, $this->s3);
+    $inscricao = AvaliadorInscricao::create($this->dados + ['evento_id' => $this->evento->id, 'user_id' => $this->cand->id]);
+    // escolhas gravadas por fora das regras da tela (ex.: dados antigos): t1 e t2 se sobrepõem; "meu" é da própria pessoa
+    $itens = collect([$this->t1, $this->t2, $meu])->map(fn ($t) => $inscricao->itens()->create(['trabalho_id' => $t->id, 'status' => 'aguardando']));
+
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => $itens->pluck('id')->all()])
+        ->assertSessionHas('success');
+
+    expect($itens[0]->fresh()->status)->toBe('aprovada')
+        ->and($itens[1]->fresh()->status)->toBe('aguardando')
+        ->and($itens[2]->fresh()->status)->toBe('aguardando')
+        ->and(ApresentacaoAvaliacao::count())->toBe(1)
+        ->and(session('success'))->toContain('conflito de horário')->toContain('conflito de interesse');
+});
+
+it('a pessoa recebe e-mail ao se inscrever e quando a gestão decide', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]]);
+    Mail::assertQueued(App\Mail\MovimentacaoMail::class, fn ($m) => $m->hasTo('cand@gmail.com'));
+
+    $item = AvaliadorInscricaoTrabalho::sole();
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [$item->id]]);
+    Mail::assertQueued(App\Mail\MovimentacaoMail::class, 2);
+    Mail::assertQueued(App\Mail\ApresentacaoAvaliadorAtribuidoMail::class);
+});
+
+it('o limite pode ser alterado depois: reduzir não desfaz vínculos e aumentar libera novas escolhas', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t3->id]]);
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => AvaliadorInscricaoTrabalho::pluck('id')->all()]);
+
+    $this->evento->trabalhoConfig->update(['limite_trabalhos_avaliador' => 1]);
+    expect(AvaliadorInscricaoTrabalho::where('status', 'aprovada')->count())->toBe(2);
+
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1b->id]])->assertSessionHas('error');
+
+    $this->evento->trabalhoConfig->update(['limite_trabalhos_avaliador' => 3]);
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t1b->id]])->assertSessionHas('success');
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(3);
+});
