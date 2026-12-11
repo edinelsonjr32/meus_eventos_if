@@ -56,7 +56,7 @@ class InscricaoAvaliadorGestaoController extends Controller
 
         return view('gestao.trabalhos.inscricoes-avaliadores', $dados + [
             'evento' => $evento, 'config' => $evento->trabalhoConfig, 'resumo' => $this->servico->resumo($evento), 'limite' => $this->servico->limite($evento),
-            'link' => route('evento.publico.avaliar-apresentacoes', $evento->slug), 'visao' => $visao, 'status' => $status, 'q' => $q, 'aberta' => $this->servico->aberta($evento), 'motivoFechada' => $this->servico->motivoFechada($evento),
+            'link' => $this->servico->link($evento), 'visao' => $visao, 'status' => $status, 'q' => $q, 'aberta' => $this->servico->aberta($evento), 'motivoFechada' => $this->servico->motivoFechada($evento),
         ]);
     }
 
@@ -70,6 +70,7 @@ class InscricaoAvaliadorGestaoController extends Controller
             'inscricao_avaliadores_inicio' => ['nullable', 'date'],
             'inscricao_avaliadores_fim' => ['nullable', 'date', 'after:inscricao_avaliadores_inicio'],
             'limite_trabalhos_avaliador' => ['required', 'integer', 'min:1', 'max:100'],
+            'inscricao_avaliadores_aceita_alunos' => ['nullable', 'boolean'],
         ], [
             'inscricao_avaliadores_fim.after' => 'O fim das inscrições precisa ser depois do início.',
             'limite_trabalhos_avaliador.required' => 'Informe o limite de trabalhos por avaliador.',
@@ -80,9 +81,20 @@ class InscricaoAvaliadorGestaoController extends Controller
             'inscricao_avaliadores_inicio' => $dados['inscricao_avaliadores_inicio'] ?? null,
             'inscricao_avaliadores_fim' => $dados['inscricao_avaliadores_fim'] ?? null,
             'limite_trabalhos_avaliador' => $dados['limite_trabalhos_avaliador'],
+            'inscricao_avaliadores_aceita_alunos' => (bool) ($dados['inscricao_avaliadores_aceita_alunos'] ?? false),
         ]);
 
-        return back()->with('success', 'Configuração das inscrições de avaliadores salva.');
+        // depois de salvar, a tela mostra o botão com o link para compartilhar
+        return back()->with('success', 'Configuração das inscrições de avaliadores salva.')->with('link_salvo', $this->servico->link($evento->fresh('trabalhoConfig')));
+    }
+
+    /** Troca o código do link: os links já divulgados deixam de abrir o formulário para quem ainda não se inscreveu. */
+    public function novoLink(Evento $evento)
+    {
+        $this->authorize('gerirTrabalhos', $evento);
+        abort_unless($evento->trabalhoConfig, 404);
+
+        return back()->with('success', 'Novo link gerado. O link anterior deixou de funcionar para quem ainda não se inscreveu.')->with('link_salvo', $this->servico->novoToken($evento));
     }
 
     public function decidir(Request $request, Evento $evento)

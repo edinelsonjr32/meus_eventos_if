@@ -1,6 +1,6 @@
 @php
     $v = fn ($campo, $padrao = null) => old($campo, $inscricao?->{$campo} ?? $padrao);
-    $podeEditar = !$motivoFechada && $participante;
+    $podeEditar = !$motivoFechada && $participante && !$bloqueioPessoa;
     $marcadosIniciais = collect(old('trabalhos', $trabalhos->where('marcado', true)->where('status', '!=', 'aprovada')->pluck('id')->all()))->map(fn ($i) => (int) $i)->values();
 @endphp
 <x-app-layout>
@@ -17,6 +17,8 @@
 
             @if($motivoFechada)
                 <div class="alert alert-warning"><i class="fa-regular fa-clock me-1"></i> {{ $motivoFechada }}</div>
+            @elseif($bloqueioPessoa)
+                <div class="alert alert-warning"><i class="fa-solid fa-user-lock me-1"></i> {{ $bloqueioPessoa }}</div>
             @elseif(!$participante)
                 <div class="alert alert-warning"><i class="fa-solid fa-id-card me-1"></i> Complete seu cadastro (CPF) em <a href="{{ route('profile.edit') }}">Minha Conta</a> antes de se inscrever.</div>
             @else
@@ -61,7 +63,7 @@
             @endif
 
             @if($podeEditar)
-            <form method="POST" action="{{ route('avaliador.inscricao-apresentacao.store', $evento) }}" data-validar
+            <form method="POST" action="{{ route('avaliador.inscricao-apresentacao.store', array_filter([$evento, $token])) }}" data-validar
                   x-data="inscricaoAvaliador({{ \Illuminate\Support\Js::from($trabalhos->values()) }}, {{ $limite }}, {{ $vinculados }}, {{ \Illuminate\Support\Js::from($marcadosIniciais) }})">
                 @csrf
                 <div class="glass-card bg-white mb-3">

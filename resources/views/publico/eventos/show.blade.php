@@ -312,18 +312,6 @@
                     </section>
                 @endif
 
-                {{-- Inscrição de avaliadores das apresentações (aparece só com as inscrições abertas) --}}
-                @if(app(\App\Services\InscricaoAvaliadorApresentacaoService::class)->aberta($evento))
-                    <section class="cartao ev-bloco" id="avaliadores">
-                        <h2><i class="fa-solid fa-user-check"></i> Seja avaliador(a) de apresentações</h2>
-                        <p class="text-muted">Escolha os trabalhos cujas apresentações você quer avaliar. A organização analisa as escolhas e confirma os vínculos.</p>
-                        @if($evento->trabalhoConfig->inscricao_avaliadores_fim)
-                            <p class="small text-muted"><i class="fa-regular fa-clock me-1"></i> Inscrições até {{ $evento->trabalhoConfig->inscricao_avaliadores_fim->format('d/m/Y \à\s H:i') }}.</p>
-                        @endif
-                        <a href="{{ auth()->check() ? route('avaliador.inscricao-apresentacao.show', $evento) : route('login') }}" class="btn btn-brand px-4"><i class="fa-solid fa-user-check me-1"></i> {{ auth()->check() ? 'Quero avaliar apresentações' : 'Entrar para me inscrever' }}</a>
-                    </section>
-                @endif
-
                 {{-- Voluntariado --}}
                 @if($mostraVoluntariado)
                     <section class="cartao ev-bloco" id="voluntariado">

@@ -32,7 +32,8 @@
                     . "\n\n👉 {$link}\n\nA organização analisa as escolhas e confirma os vínculos por e-mail.";
             @endphp
             <div class="glass-card bg-white mb-3" x-data="{ copiado: '' , copiar(t, k) { navigator.clipboard.writeText(t).then(() => { this.copiado = k; setTimeout(() => this.copiado = '', 2000); }); } }">
-                <h6 class="fw-bold text-success mb-2"><i class="fa-solid fa-share-nodes me-1"></i> Link para divulgar nos grupos</h6>
+                <h6 class="fw-bold text-success mb-1"><i class="fa-solid fa-share-nodes me-1"></i> Link para divulgar nos grupos</h6>
+                <div class="small text-secondary mb-2"><i class="fa-solid fa-lock me-1"></i> Link privado: não aparece em nenhuma página pública do evento. Só abre o formulário para quem recebe este endereço.</div>
                 <div class="input-group input-group-sm mb-2">
                     <input type="text" class="form-control" readonly value="{{ $link }}" id="linkInscricao" onclick="this.select()">
                     <button type="button" class="btn btn-outline-success" @click="copiar(document.getElementById('linkInscricao').value, 'link')"><i class="fa-regular fa-copy me-1"></i> <span x-text="copiado === 'link' ? 'Copiado!' : 'Copiar link'"></span></button>
@@ -43,6 +44,10 @@
                     <textarea class="form-control form-control-sm mt-2 font-monospace" rows="7" readonly id="msgInscricao">{{ $mensagem }}</textarea>
                     <button type="button" class="btn btn-sm btn-outline-success mt-2" @click="copiar(document.getElementById('msgInscricao').value, 'msg')"><i class="fa-regular fa-copy me-1"></i> <span x-text="copiado === 'msg' ? 'Copiada!' : 'Copiar mensagem'"></span></button>
                 </details>
+                <form method="POST" action="{{ route('gestao.trabalhos.inscricoes-avaliadores.novo-link', $evento) }}" class="mt-2" onsubmit="return confirm('Gerar um novo link? O link atual deixa de funcionar para quem ainda não se inscreveu.')">
+                    @csrf
+                    <button class="btn btn-sm btn-link text-secondary p-0"><i class="fa-solid fa-rotate me-1"></i> Gerar novo link (invalida o atual)</button>
+                </form>
                 @unless($aberta)<div class="small text-warning mt-2"><i class="fa-solid fa-triangle-exclamation me-1"></i> As inscrições não estão abertas agora ({{ lcfirst(rtrim($motivoFechada, '.')) }}). O link só funciona para inscrever depois que elas abrirem.</div>@endunless
             </div>
 
@@ -68,9 +73,28 @@
                     <div class="col-md-3"><label class="small fw-bold text-secondary">Limite de trabalhos por avaliador *</label>
                         <input type="number" name="limite_trabalhos_avaliador" min="1" max="100" required class="form-control" value="{{ old('limite_trabalhos_avaliador', $limite) }}"></div>
                 </div>
+                <div class="form-check form-switch mt-3">
+                    <input type="hidden" name="inscricao_avaliadores_aceita_alunos" value="0">
+                    <input class="form-check-input" type="checkbox" name="inscricao_avaliadores_aceita_alunos" value="1" id="inscAlunos" @checked(old('inscricao_avaliadores_aceita_alunos', $config->inscricao_avaliadores_aceita_alunos))>
+                    <label class="form-check-label fw-bold" for="inscAlunos">Permitir inscrição de alunos</label>
+                    <div class="small text-secondary">Desligado (recomendado): contas de aluno não conseguem se inscrever, mesmo que recebam o link.</div>
+                </div>
                 <div class="form-text mt-2">O limite vale para o que a pessoa pode escolher e para o que a gestão pode vincular a ela. Dá para mudar a qualquer momento: vínculos já feitos não são desfeitos se o limite for reduzido.</div>
                 <div class="text-end mt-2"><button class="btn btn-primary-custom btn-sm fw-bold"><i class="fa-solid fa-floppy-disk me-1"></i> Salvar</button></div>
             </form>
+
+
+            @if(session('link_salvo'))
+                <div class="alert alert-success d-flex flex-wrap align-items-center gap-2 mb-4" x-data="{ ok: false }">
+                    <div class="flex-grow-1">
+                        <div class="fw-bold"><i class="fa-solid fa-link me-1"></i> Link da inscrição, pronto para compartilhar</div>
+                        <input type="text" class="form-control form-control-sm mt-1" readonly value="{{ session('link_salvo') }}" id="linkSalvo" onclick="this.select()">
+                        <div class="small mt-1">Privado: só quem receber este endereço consegue abrir o formulário. Alunos {{ $config->inscricao_avaliadores_aceita_alunos ? 'podem' : 'não podem' }} se inscrever.</div>
+                    </div>
+                    <button type="button" class="btn btn-success fw-bold" @click="navigator.clipboard.writeText(document.getElementById('linkSalvo').value).then(() => { ok = true; setTimeout(() => ok = false, 2500) })"><i class="fa-regular fa-copy me-1"></i> <span x-text="ok ? 'Link copiado!' : 'Copiar link'"></span></button>
+                    <a class="btn btn-outline-success" href="{{ session('link_salvo') }}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square me-1"></i> Abrir</a>
+                </div>
+            @endif
 
             {{-- Visões --}}
             <ul class="nav nav-pills mb-3 gap-1">

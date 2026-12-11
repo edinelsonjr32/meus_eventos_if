@@ -53,6 +53,7 @@ class TrabalhoConfig extends Model
         'avaliacao_apresentacao_ativa', 'peso_apresentacao', 'nota_minima_apresentacao', 'premiacao_divulgada_em', 'cert_premio_cabecalho', 'cert_premio_corpo', 'cert_premio_rodape', 'autor_ve_nota_apresentacao', 'desempate_apresentacao',
         'recurso_inicio', 'recurso_fim', 'nota_minima_recurso',
         'inscricao_avaliadores_ativa', 'inscricao_avaliadores_inicio', 'inscricao_avaliadores_fim', 'limite_trabalhos_avaliador',
+        'inscricao_avaliadores_token', 'inscricao_avaliadores_aceita_alunos',
     ];
 
     protected $casts = [
@@ -63,6 +64,7 @@ class TrabalhoConfig extends Model
         'autor_ve_nota_apresentacao' => 'boolean',
         'desempate_apresentacao' => 'boolean',
         'inscricao_avaliadores_ativa' => 'boolean',
+        'inscricao_avaliadores_aceita_alunos' => 'boolean',
         'inscricao_avaliadores_inicio' => 'datetime',
         'inscricao_avaliadores_fim' => 'datetime',
         'limite_trabalhos_avaliador' => 'integer',

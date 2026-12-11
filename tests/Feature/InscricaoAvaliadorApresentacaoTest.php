@@ -47,11 +47,13 @@ beforeEach(function () {
     Participante::create(['user_id' => $this->cand->id, 'nome_completo' => 'Diana Maria Candidata', 'cpf' => '935.411.347-80', 'email' => 'cand@gmail.com', 'tipo_vinculo' => 'servidor']);
     $this->servico = app(InscricaoAvaliadorApresentacaoService::class);
     $this->dados = ['instituicao' => 'IFPA', 'area_atuacao' => 'Informática'];
-    $this->url = route('avaliador.inscricao-apresentacao.store', $this->evento);
+    $this->link = $this->servico->link($this->evento);   // link secreto, o que a gestão compartilha
+    $this->token = $this->evento->fresh('trabalhoConfig')->trabalhoConfig->inscricao_avaliadores_token;
+    $this->url = route('avaliador.inscricao-apresentacao.store', [$this->evento, $this->token]);
 });
 
 it('mostra o formulário com os trabalhos aprovados e os avisos do processo', function () {
-    $this->actingAs($this->cand)->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertOk()
+    $this->actingAs($this->cand)->get($this->link)->assertOk()
         ->assertSee('Quero avaliar apresentações')->assertSee('não vincula')->assertSee($this->t1->codigo)->assertSee($this->t3->titulo);
 });
 
@@ -174,7 +176,7 @@ it('a gestão recusa com motivo e a pessoa vê o motivo, sem poder escolher de n
         ->assertSessionHas('success');
     expect($item->fresh()->status)->toBe('recusada')->and($item->fresh()->parecer)->toBe('Área incompatível')->and(ApresentacaoAvaliacao::count())->toBe(0);
 
-    $this->actingAs($this->cand)->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertSee('Área incompatível');
+    $this->actingAs($this->cand)->get($this->link)->assertSee('Área incompatível');
     $this->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t3->id]])->assertSessionHas('success');
     expect($item->fresh()->status)->toBe('recusada')->and(AvaliadorInscricaoTrabalho::where('trabalho_id', $this->t3->id)->exists())->toBeTrue();
 });
@@ -224,15 +226,15 @@ it('a tela da gestão lista candidatos, escolhas, avisos de conflito e a visão 
     $this->get(route('gestao.trabalhos.inscricoes-avaliadores.index', [$this->evento, 'q' => 'inexistente']))->assertOk()->assertSee('Nenhuma inscrição encontrada');
 });
 
-it('só a gestão do evento acessa a tela e as ações; a página pública divulga a inscrição aberta', function () {
+it('só a gestão do evento acessa a tela e as ações; o formulário abre com o link secreto', function () {
     $comum = mkUser('user', 'comum@gmail.com');
     $this->actingAs($comum)->get(route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento))->assertForbidden();
     $this->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [1]])->assertForbidden();
     $this->put(route('gestao.trabalhos.inscricoes-avaliadores.config', $this->evento), ['limite_trabalhos_avaliador' => 3])->assertForbidden();
 
-    $this->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertOk();
+    $this->get($this->link)->assertOk();
     auth()->logout();
-    $this->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertRedirect(route('login'));
+    $this->get($this->link)->assertRedirect(route('login'));
 });
 
 it('na aprovação a gestão também é protegida: horário sobreposto e conflito de interesse viram item ignorado', function () {
@@ -276,31 +278,98 @@ it('o limite pode ser alterado depois: reduzir não desfaz vínculos e aumentar 
     expect(AvaliadorInscricaoTrabalho::count())->toBe(3);
 });
 
-it('a gestão vê o link para divulgar e a mensagem pronta; o link leva ao formulário e pede login a visitantes', function () {
-    $link = route('evento.publico.avaliar-apresentacoes', $this->evento->slug);
-
+it('a gestão vê o link privado para divulgar e a mensagem pronta', function () {
     $this->actingAs($this->dono)->get(route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento))->assertOk()
-        ->assertSee('Link para divulgar nos grupos')->assertSee($link)->assertSee('Mensagem pronta para WhatsApp')->assertSee('até 2 trabalho(s)');
-
-    $this->actingAs($this->cand)->get($link)->assertRedirect(route('avaliador.inscricao-apresentacao.show', $this->evento));
-
-    auth()->logout();
-    $this->get($link)->assertRedirect(route('avaliador.inscricao-apresentacao.show', $this->evento));
-    $this->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertRedirect(route('login'));
-    $this->get(route('evento.publico.avaliar-apresentacoes', 'nao-existe'))->assertNotFound();
+        ->assertSee('Link para divulgar nos grupos')->assertSee($this->link)->assertSee('Link privado')
+        ->assertSee('Mensagem pronta para WhatsApp')->assertSee('até 2 trabalho(s)');
 });
 
-it('a página pública mostra o botão visível (verde) para se inscrever, e leva ao login se for visitante', function () {
-    $url = route('evento.publico.show', $this->evento->slug);
-    $form = route('avaliador.inscricao-apresentacao.show', $this->evento);
+it('o link não é público: sem o código (ou com código errado) a página não existe, e a página do evento não o divulga', function () {
+    $semCodigo = route('avaliador.inscricao-apresentacao.show', $this->evento);
+    $errado = route('avaliador.inscricao-apresentacao.show', [$this->evento, str_repeat('a', 40)]);
 
-    $html = $this->get($url)->assertOk()->assertSee('Seja avaliador(a) de apresentações')->assertSee('Entrar para me inscrever')->getContent();
-    expect($html)->toContain('class="btn btn-brand px-4"><i class="fa-solid fa-user-check');
+    $this->actingAs($this->cand)->get($semCodigo)->assertNotFound();
+    $this->get($errado)->assertNotFound();
+    $this->post(route('avaliador.inscricao-apresentacao.store', [$this->evento, str_repeat('b', 40)]), $this->dados + ['trabalhos' => [$this->t1->id]])->assertNotFound();
+    $this->post(route('avaliador.inscricao-apresentacao.store', $this->evento), $this->dados + ['trabalhos' => [$this->t1->id]])->assertNotFound();
+    expect(AvaliadorInscricao::count())->toBe(0);
 
-    $this->actingAs($this->cand)->get($url)->assertSee('Quero avaliar apresentações')->assertSee($form);
+    // com o código correto abre; visitante sem login é levado ao login
+    $this->get($this->link)->assertOk();
+    auth()->logout();
+    $this->get($this->link)->assertRedirect(route('login'));
 
-    $this->evento->trabalhoConfig->update(['inscricao_avaliadores_ativa' => false]);
-    $this->get($url)->assertDontSee('Seja avaliador(a) de apresentações');
+    // nenhuma página pública cita o link nem o cartão de inscrição
+    $html = $this->get(route('evento.publico.show', $this->evento->slug))->assertOk()->assertDontSee('Seja avaliador(a) de apresentações')->getContent();
+    expect($html)->not->toContain($this->token);
+    $this->actingAs($this->cand)->get(route('evento.publico.show', $this->evento->slug))->assertDontSee($this->token);
+    $this->get('/e/' . $this->evento->slug . '/avaliar-apresentacoes')->assertNotFound();
+});
+
+it('quem já se inscreveu continua com acesso sem o código (e-mail de aviso e edição das escolhas)', function () {
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]])->assertSessionHas('success');
+    $this->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertOk()->assertSee($this->t1->titulo);
+    $this->post(route('avaliador.inscricao-apresentacao.store', $this->evento), $this->dados + ['trabalhos' => [$this->t1->id, $this->t3->id]])->assertSessionHas('success');
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(2);
+});
+
+it('a gestão consegue abrir o formulário sem o código', function () {
+    $this->actingAs($this->dono)->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertOk();
+});
+
+it('gerar novo link invalida o antigo para quem ainda não se inscreveu, mas não tira quem já se inscreveu', function () {
+    $outra = mkUser('user', 'outra@gmail.com');
+    Participante::create(['user_id' => $outra->id, 'nome_completo' => 'Outra Pessoa Avaliadora', 'cpf' => '529.982.247-25', 'email' => 'outra@gmail.com', 'tipo_vinculo' => 'servidor']);
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]])->assertSessionHas('success');
+
+    $antigo = $this->link;
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.novo-link', $this->evento))
+        ->assertSessionHas('success')->assertSessionHas('link_salvo');
+    $novo = $this->servico->link($this->evento->fresh('trabalhoConfig'));
+    expect($novo)->not->toBe($antigo);
+
+    $this->actingAs($outra)->get($antigo)->assertNotFound();
+    $this->get($novo)->assertOk();
+    $this->actingAs($this->cand)->get($antigo)->assertOk();   // já inscrita: continua com acesso
+
+    $comum = mkUser('user', 'comum2@gmail.com');
+    $this->actingAs($comum)->post(route('gestao.trabalhos.inscricoes-avaliadores.novo-link', $this->evento))->assertForbidden();
+});
+
+it('ao salvar a abertura e o limite, a tela mostra o botão para copiar o link', function () {
+    $r = $this->actingAs($this->dono)->from(route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento))->put(route('gestao.trabalhos.inscricoes-avaliadores.config', $this->evento), [
+        'inscricao_avaliadores_ativa' => 1, 'limite_trabalhos_avaliador' => 4,
+    ])->assertSessionHas('success')->assertSessionHas('link_salvo', $this->link);
+
+    $this->followRedirects($r)->assertSee('Link da inscrição, pronto para compartilhar')->assertSee('Copiar link')->assertSee($this->link);
+    expect($this->evento->fresh('trabalhoConfig')->trabalhoConfig->limite_trabalhos_avaliador)->toBe(4);
+});
+
+it('alunos não conseguem se inscrever por padrão, nem com o link; a gestão pode liberar', function () {
+    $aluno = mkUser('user', 'aluno@gmail.com');
+    $aluno->update(['name' => 'Aluno Bem Comportado']);
+    Participante::create(['user_id' => $aluno->id, 'nome_completo' => 'Aluno Bem Comportado', 'cpf' => '529.982.247-25', 'email' => 'aluno@gmail.com', 'tipo_vinculo' => 'aluno', 'matricula' => '2024001']);
+
+    $this->actingAs($aluno)->get($this->link)->assertOk()->assertSee('Alunos não podem se inscrever')->assertDontSee('Seus dados');
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]])->assertSessionHas('error');
+    expect(AvaliadorInscricao::count())->toBe(0);
+
+    $this->actingAs($this->dono)->put(route('gestao.trabalhos.inscricoes-avaliadores.config', $this->evento), [
+        'inscricao_avaliadores_ativa' => 1, 'limite_trabalhos_avaliador' => 2, 'inscricao_avaliadores_aceita_alunos' => 1,
+    ])->assertSessionHas('success');
+
+    $this->actingAs($aluno)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]])->assertSessionHas('success');
+    expect(AvaliadorInscricao::count())->toBe(1);
+});
+
+it('servidor e convidado externo se inscrevem normalmente com o link', function () {
+    $ext = mkUser('user', 'externo@gmail.com');
+    $ext->update(['name' => 'Convidado Externo Silva']);
+    Participante::create(['user_id' => $ext->id, 'nome_completo' => 'Convidado Externo Silva', 'cpf' => '529.982.247-25', 'email' => 'externo@gmail.com', 'tipo_vinculo' => 'externo']);
+
+    $this->actingAs($ext)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]])->assertSessionHas('success');
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]])->assertSessionHas('success');
+    expect(AvaliadorInscricao::count())->toBe(2);
 });
 
 it('identifica conflito também como coautor, orientador e coorientador (por e-mail, CPF ou só pelo nome)', function (array $autor, ?string $esperado) {
@@ -340,7 +409,7 @@ it('os trabalhos em que a pessoa consta não são listados para escolha; só um 
     $meu = trabalhoNaSessao($this->evento, mkUser('user', 'orient-dono@gmail.com'), $this->s3);
     $meu->autores()->create(['nome_completo' => 'Diana Maria Candidata', 'tipo_autor' => 'orientador', 'ordem' => 3, 'instituicao' => 'IFPA']);
 
-    $r = $this->actingAs($this->cand)->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertOk()
+    $r = $this->actingAs($this->cand)->get($this->link)->assertOk()
         ->assertSee('Não listados por conflito de interesse')->assertSee($meu->codigo . ' (');
     // o trabalho vai nos dados da tela só para o controle de horário, marcado como "proprio" (a lista filtra esses)
     expect($r->getContent())->toContain('\\u0022proprio\\u0022:true');

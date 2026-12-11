@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Avaliador;
 
 use App\Http\Controllers\Controller;
+use App\Models\AvaliadorInscricao;
 use App\Models\AvaliadorInscricaoTrabalho;
 use App\Models\Evento;
 use App\Models\Trabalho;
@@ -18,22 +19,28 @@ class InscricaoApresentacaoController extends Controller
     {
     }
 
-    /** Endereço curto para divulgação: segue para o formulário (o login, se faltar, devolve a pessoa para ele). */
-    public function entrar(string $slug)
+    /**
+     * O link de inscrição não é público: abre para quem tem o código secreto que a gestão compartilhou,
+     * para quem já se inscreveu e para a gestão. Para os demais a página "não existe".
+     */
+    private function liberar(Request $request, Evento $evento, ?string $token): void
     {
-        $evento = Evento::where('slug', $slug)->firstOrFail();
         abort_unless($evento->trabalhoConfig, 404);
-
-        return redirect()->route('avaliador.inscricao-apresentacao.show', $evento);
+        $user = $request->user();
+        $liberado = $this->servico->tokenValido($evento, $token)
+            || $user->can('gerirTrabalhos', $evento)
+            || AvaliadorInscricao::where('evento_id', $evento->id)->where('user_id', $user->id)->exists();
+        abort_unless($liberado, 404);
     }
 
-    public function show(Request $request, Evento $evento, ParticipanteDaConta $contas)
+    public function show(Request $request, Evento $evento, ParticipanteDaConta $contas, ?string $token = null)
     {
-        abort_unless($evento->trabalhoConfig, 404);
+        $this->liberar($request, $evento, $token);
         $user = $request->user();
         $ctx = $this->servico->contexto($evento, $user);
         $motivoFechada = $this->servico->motivoFechada($evento);
         $participante = $contas->daConta($user);
+        $bloqueioPessoa = $this->servico->motivoPessoaBloqueada($evento, $user);
 
         // sem inscrição e com as inscrições fechadas, não há o que mostrar além do aviso
         $trabalhos = ($motivoFechada && !$ctx->inscricao) ? collect() : $ctx->trabalhos->values()->map(function (Trabalho $t) use ($ctx) {
@@ -58,16 +65,16 @@ class InscricaoApresentacaoController extends Controller
 
         return view('avaliador.inscricao-apresentacao', [
             'evento' => $evento, 'ctx' => $ctx, 'inscricao' => $ctx->inscricao, 'motivoFechada' => $motivoFechada,
-            'limite' => $this->servico->limite($evento), 'participante' => $participante, 'trabalhos' => $trabalhos,
+            'limite' => $this->servico->limite($evento), 'participante' => $participante, 'token' => $token, 'bloqueioPessoa' => $bloqueioPessoa, 'trabalhos' => $trabalhos,
             'vinculados' => $ctx->itens->where('status', 'aprovada')->count(),
             // trabalhos em que a pessoa consta (autoria, orientação...) não são oferecidos: só aparece um aviso com os códigos
             'ocultos' => $ctx->proprios->map(fn (Trabalho $t) => $t->codigo . ' (' . lcfirst(preg_replace('/^consta como |^é o /u', '', $ctx->conflitos[$t->id] ?? 'autor')) . ')')->values(),
         ]);
     }
 
-    public function store(Request $request, Evento $evento)
+    public function store(Request $request, Evento $evento, ?string $token = null)
     {
-        abort_unless($evento->trabalhoConfig, 404);
+        $this->liberar($request, $evento, $token);
         $dados = $request->validate([
             'telefone' => ['nullable', 'string', 'max:30'],
             'instituicao' => ['required', 'string', 'max:255'],

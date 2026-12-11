@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\ResultadoLote;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Inscrição de avaliadores das apresentações: a pessoa preenche o formulário e escolhe os trabalhos que quer avaliar.
@@ -31,6 +32,52 @@ class InscricaoAvaliadorApresentacaoService
     public function limite(Evento $evento): int
     {
         return max(1, (int) ($evento->trabalhoConfig?->limite_trabalhos_avaliador ?: 5));
+    }
+
+    // ------------------------------------------------------------------ link secreto e público-alvo
+
+    /** Código secreto do link de inscrição (criado na primeira vez que é pedido). */
+    public function token(Evento $evento): string
+    {
+        $c = $evento->trabalhoConfig;
+        if (!$c->inscricao_avaliadores_token) {
+            $c->update(['inscricao_avaliadores_token' => Str::random(40)]);
+        }
+
+        return $c->inscricao_avaliadores_token;
+    }
+
+    /** Link para compartilhar: leva ao formulário, mas só abre para quem tem o código (ou já se inscreveu). */
+    public function link(Evento $evento): string
+    {
+        return route('avaliador.inscricao-apresentacao.show', [$evento, $this->token($evento)]);
+    }
+
+    /** Gera outro código: os links antigos deixam de abrir o formulário para quem ainda não se inscreveu. */
+    public function novoToken(Evento $evento): string
+    {
+        $evento->trabalhoConfig->update(['inscricao_avaliadores_token' => Str::random(40)]);
+
+        return $this->link($evento);
+    }
+
+    public function tokenValido(Evento $evento, ?string $token): bool
+    {
+        $atual = $evento->trabalhoConfig?->inscricao_avaliadores_token;
+
+        return filled($token) && filled($atual) && hash_equals($atual, (string) $token);
+    }
+
+    /** Por que esta pessoa não pode se inscrever, independentemente das datas (null = pode). */
+    public function motivoPessoaBloqueada(Evento $evento, User $user): ?string
+    {
+        $c = $evento->trabalhoConfig;
+        $p = $this->contas->daConta($user);
+        if ($p && $p->tipo_vinculo === 'aluno' && !$c?->inscricao_avaliadores_aceita_alunos) {
+            return 'Esta inscrição é para servidores e profissionais convidados. Alunos não podem se inscrever como avaliadores.';
+        }
+
+        return null;
     }
 
     /** Por que a inscrição não está aberta (null = aberta). */
@@ -152,6 +199,9 @@ class InscricaoAvaliadorApresentacaoService
         }
         if (!$this->contas->daConta($user)) {
             throw new \DomainException('Complete seu cadastro (CPF) em "Minha Conta" antes de se inscrever como avaliador(a).');
+        }
+        if ($motivo = $this->motivoPessoaBloqueada($evento, $user)) {
+            throw new \DomainException($motivo);
         }
 
         $ids = collect($trabalhoIds)->map(fn ($i) => (int) $i)->filter()->unique()->values();

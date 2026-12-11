@@ -55,8 +55,6 @@ Route::prefix('e/{slug}/trabalhos-publicados')->name('anais.')->middleware('thro
 Route::prefix('e')->group(function () {
     Route::get('/{slug}', [EventoPublicoController::class, 'show'])->name('evento.publico.show');
     Route::get('/{slug}/programacao', [EventoPublicoController::class, 'programacao'])->name('evento.publico.programacao');
-    // Link para divulgar nos grupos: leva ao formulário (quem não está logado entra e volta para ele)
-    Route::get('/{slug}/avaliar-apresentacoes', [\App\Http\Controllers\Avaliador\InscricaoApresentacaoController::class, 'entrar'])->name('evento.publico.avaliar-apresentacoes');
     Route::get('/{slug}/noticias/{noticia}/anexos/{anexo}', [EventoPublicoController::class, 'anexoNoticia'])->whereNumber(['noticia', 'anexo'])->name('evento.publico.noticia.anexo');
     // A inscrição exige conta: quem não está logado é levado ao login/cadastro e volta ao evento depois
     Route::post('/{slug}', [EventoPublicoController::class, 'store'])->middleware('auth')->name('evento.publico.store');
@@ -177,8 +175,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // --- Inscrição como avaliador(a) das apresentações (a pessoa escolhe trabalhos; a gestão aprova os vínculos) ---
     Route::prefix('avaliador/inscricao-apresentacao/{evento}')->name('avaliador.inscricao-apresentacao.')->group(function () {
         $c = \App\Http\Controllers\Avaliador\InscricaoApresentacaoController::class;
-        Route::get('/', [$c, 'show'])->name('show');
-        Route::post('/', [$c, 'store'])->name('store');
+        // o código secreto na URL libera o formulário (o link não é divulgado em nenhuma página pública)
+        Route::get('/{token?}', [$c, 'show'])->where('token', '[A-Za-z0-9]{40}')->name('show');
+        Route::post('/{token?}', [$c, 'store'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1')->name('store');
         Route::delete('/escolhas/{item}', [$c, 'cancelar'])->name('cancelar');
     });
 
@@ -219,6 +218,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/evento/{evento}/inscricoes-avaliadores', [$ia, 'index'])->name('inscricoes-avaliadores.index');
         Route::put('/evento/{evento}/inscricoes-avaliadores/config', [$ia, 'config'])->name('inscricoes-avaliadores.config');
         Route::post('/evento/{evento}/inscricoes-avaliadores/decidir', [$ia, 'decidir'])->name('inscricoes-avaliadores.decidir');
+        Route::post('/evento/{evento}/inscricoes-avaliadores/novo-link', [$ia, 'novoLink'])->name('inscricoes-avaliadores.novo-link');
         Route::post('/evento/{evento}/inscricoes-avaliadores/{item}/desfazer', [$ia, 'desfazer'])->name('inscricoes-avaliadores.desfazer');
         $av = \App\Http\Controllers\Gestao\CertificadoAvaliadorGestaoController::class;
         Route::get('/evento/{evento}/certificados-avaliadores', [$av, 'index'])->name('avaliadores-certificados.index');
