@@ -1,6 +1,9 @@
 @php
     $v = fn ($campo, $padrao = null) => old($campo, $inscricao?->{$campo} ?? $padrao);
     $podeEditar = !$motivoFechada && $participante && !$bloqueioPessoa;
+    $bloqueada = $inscricao?->bloqueada() ?? false;            // enviada: só a gestão libera a alteração
+    $liberada = $inscricao && !$bloqueada;                      // a gestão liberou um novo envio
+    $editavel = $podeEditar && !$bloqueada;
     $marcadosIniciais = collect(old('trabalhos', $trabalhos->where('marcado', true)->where('status', '!=', 'aprovada')->pluck('id')->all()))->map(fn ($i) => (int) $i)->values();
 @endphp
 <x-app-layout>
@@ -21,11 +24,19 @@
                 <div class="alert alert-warning"><i class="fa-solid fa-user-lock me-1"></i> {{ $bloqueioPessoa }}</div>
             @elseif(!$participante)
                 <div class="alert alert-warning"><i class="fa-solid fa-id-card me-1"></i> Complete seu cadastro (CPF) em <a href="{{ route('profile.edit') }}">Minha Conta</a> antes de se inscrever.</div>
+            @elseif($bloqueada)
+                <div class="alert alert-secondary">
+                    <i class="fa-solid fa-lock me-1"></i> <strong>Inscrição enviada em {{ $inscricao->updated_at->format('d/m/Y \à\s H:i') }}.</strong>
+                    Ela está bloqueada para alterações. Se precisar mudar algo, peça à organização do evento para liberar a alteração: você será avisado(a) por e-mail.
+                </div>
             @else
+                @if($liberada)
+                    <div class="alert alert-warning"><i class="fa-solid fa-lock-open me-1"></i> <strong>A organização liberou a alteração da sua inscrição.</strong> Ajuste o que precisar e envie de novo: depois do envio, ela volta a ficar bloqueada.</div>
+                @endif
                 <div class="alert alert-info small">
                     <strong>Como funciona:</strong> preencha o formulário e escolha os trabalhos cuja apresentação você quer avaliar (até <strong>{{ $limite }}</strong>).
                     Escolher <u>não vincula</u> você ao trabalho: a organização analisa cada escolha e só então a avaliação aparece no seu painel.
-                    Trabalhos em que você é autor(a) ou coautor(a), e os que acontecem no mesmo horário de outro já escolhido, ficam bloqueados.
+                    Trabalhos em que você é autor(a) ou coautor(a), e os de sessões diferentes que acontecem no mesmo horário, ficam bloqueados; trabalhos da <u>mesma sessão</u> podem ser escolhidos juntos.
                     @if($evento->trabalhoConfig->inscricao_avaliadores_fim) Inscrições até <strong>{{ $evento->trabalhoConfig->inscricao_avaliadores_fim->format('d/m/Y \à\s H:i') }}</strong>. @endif
                 </div>
             @endif
@@ -37,6 +48,7 @@
                         <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 py-2 {{ !$loop->last ? 'border-bottom' : '' }}">
                             <div>
                                 <span class="fw-semibold">{{ $item->trabalho?->codigo }}</span> · {{ $item->trabalho?->titulo }}
+                                @if($item->trabalho)<div class="mt-1"><x-selos-trabalho :trabalho="$item->trabalho" /></div>@endif
                                 @if($item->status === 'recusada' && $item->parecer)<div class="small text-muted">Motivo: {{ $item->parecer }}</div>@endif
                             </div>
                             <div class="d-flex align-items-center gap-2">
@@ -47,7 +59,7 @@
                                     <span class="badge bg-secondary">{{ $item->statusRotulo() }}</span>
                                 @else
                                     <span class="badge bg-warning text-dark">{{ $item->statusRotulo() }}</span>
-                                    @if($podeEditar)
+                                    @if($editavel)
                                         <form method="POST" action="{{ route('avaliador.inscricao-apresentacao.cancelar', [$evento, $item]) }}" onsubmit="return confirm('Remover esta escolha?')">
                                             @csrf @method('DELETE')
                                             <button class="btn btn-sm btn-outline-danger" title="Remover escolha"><i class="fa-solid fa-xmark"></i></button>
@@ -62,8 +74,22 @@
                 </div>
             @endif
 
-            @if($podeEditar)
-            <form method="POST" action="{{ route('avaliador.inscricao-apresentacao.store', array_filter([$evento, $token])) }}" data-validar
+            @if($bloqueada && $podeEditar)
+                <div class="glass-card bg-white mb-3">
+                    <h6 class="fw-bold mb-2"><i class="fa-solid fa-user-pen me-1 text-success"></i> Dados enviados</h6>
+                    <dl class="row small mb-0">
+                        <dt class="col-sm-3 text-secondary">Instituição</dt><dd class="col-sm-9">{{ $inscricao->instituicao }}</dd>
+                        <dt class="col-sm-3 text-secondary">Área de atuação</dt><dd class="col-sm-9">{{ $inscricao->area_atuacao }}</dd>
+                        @if($inscricao->titulacao)<dt class="col-sm-3 text-secondary">Titulação</dt><dd class="col-sm-9">{{ $inscricao->titulacao }}</dd>@endif
+                        @if($inscricao->telefone)<dt class="col-sm-3 text-secondary">Telefone</dt><dd class="col-sm-9">{{ $inscricao->telefone }}</dd>@endif
+                        @if($inscricao->curriculo_url)<dt class="col-sm-3 text-secondary">Currículo</dt><dd class="col-sm-9"><a href="{{ $inscricao->curriculo_url }}" target="_blank" rel="noopener noreferrer">{{ $inscricao->curriculo_url }}</a></dd>@endif
+                        @if($inscricao->motivacao)<dt class="col-sm-3 text-secondary">Motivação</dt><dd class="col-sm-9">{{ $inscricao->motivacao }}</dd>@endif
+                    </dl>
+                </div>
+            @endif
+
+            @if($editavel)
+            <form method="POST" action="{{ route('avaliador.inscricao-apresentacao.store', array_filter([$evento, $token])) }}" data-validar onsubmit="return confirm('Depois de enviada, a inscrição fica bloqueada e só pode ser alterada se a organização liberar. Enviar agora?')"
                   x-data="inscricaoAvaliador({{ \Illuminate\Support\Js::from($trabalhos->values()) }}, {{ $limite }}, {{ $vinculados }}, {{ \Illuminate\Support\Js::from($marcadosIniciais) }})">
                 @csrf
                 <div class="glass-card bg-white mb-3">
@@ -124,8 +150,11 @@
                                     <input type="checkbox" class="form-check-input mt-1" name="trabalhos[]" :value="t.id" :checked="marcado(t)" :disabled="desabilitado(t)" @change="alternar(t)">
                                     <span class="flex-grow-1">
                                         <span class="fw-semibold" x-text="t.codigo"></span> · <span x-text="t.titulo"></span>
-                                        <span class="d-block small text-muted">
-                                            <span x-text="[t.tipo, t.modalidade, t.area].filter(Boolean).join(' · ')"></span>
+                                        <span class="d-flex flex-wrap gap-1 align-items-center mt-1">
+                                            <span class="badge fw-semibold" style="background:#e0f2fe;color:#075985;border:1px solid #7dd3fc" title="Sessão de apresentação e horário"><i class="fa-regular fa-calendar me-1"></i><span x-text="t.sessao"></span><span x-show="t.quando" x-text="' · ' + t.quando"></span></span>
+                                            <span class="badge fw-semibold" x-show="t.tipo_curto" :style="t.tipo_estilo" title="Tipo de trabalho"><i class="fa-solid fa-tag me-1"></i><span x-text="t.tipo_curto"></span></span>
+                                            <span class="badge fw-semibold" x-show="t.modalidade_curta" :style="t.modalidade_estilo" title="Modalidade de apresentação"><i class="fa-solid me-1" :class="t.modalidade_icone"></i><span x-text="t.modalidade_curta"></span></span>
+                                            <span class="small text-muted" x-show="t.area" x-text="t.area"></span>
                                         </span>
                                         <span class="d-block small text-danger" x-show="motivo(t)" x-text="motivo(t)"></span>
                                     </span>
@@ -136,7 +165,7 @@
                 </div>
 
                 <div class="d-flex justify-content-end">
-                    <button class="btn btn-primary-custom fw-bold px-4" type="submit"><i class="fa-solid fa-paper-plane me-1"></i> {{ $inscricao ? 'Atualizar inscrição' : 'Enviar inscrição' }}</button>
+                    <button class="btn btn-primary-custom fw-bold px-4" type="submit"><i class="fa-solid fa-paper-plane me-1"></i> {{ $inscricao ? 'Enviar alterações' : 'Enviar inscrição' }}</button>
                 </div>
             </form>
             @endif
@@ -152,7 +181,7 @@
                 alternar(t) { this.sel = this.sel.includes(t.id) ? this.sel.filter(i => i !== t.id) : [...this.sel, t.id]; },
                 choque(a, b) {
                     if (a.id === b.id || !a.ini || !b.ini) return false;
-                    if (a.sessao_id && a.sessao_id === b.sessao_id && a.usa_sessao && b.usa_sessao) return false;
+                    if (a.sessao_id && a.sessao_id === b.sessao_id) return false;   // mesma sessão: mesmo espaço, nunca conflita
                     return a.ini < b.fim && b.ini < a.fim;
                 },
                 conflitoCom(t) {

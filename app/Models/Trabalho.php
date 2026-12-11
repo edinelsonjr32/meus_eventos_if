@@ -57,6 +57,19 @@ class Trabalho extends Model
 
     public const MODALIDADES = ['poster' => 'Pôster', 'oral' => 'Apresentação oral/remoto'];
 
+    /** Selo da modalidade: [rótulo curto, ícone, fundo, texto, borda]. */
+    public const SELO_MODALIDADE = [
+        'poster' => ['Pôster (banner)', 'fa-image', '#cffafe', '#155e75', '#67e8f9'],
+        'oral' => ['Oral / virtual', 'fa-video', '#fef3c7', '#92400e', '#fcd34d'],
+    ];
+
+    public static function estiloModalidade(?string $modalidade): ?string
+    {
+        $s = self::SELO_MODALIDADE[$modalidade] ?? null;
+
+        return $s ? "background:{$s[2]};color:{$s[3]};border:1px solid {$s[4]}" : null;
+    }
+
     /** Texto completo exibido no formulário (igual ao do formulário original). */
     public const MODALIDADES_DESCRICAO = [
         'poster' => 'Pôster',

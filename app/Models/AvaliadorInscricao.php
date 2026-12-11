@@ -13,6 +13,17 @@ class AvaliadorInscricao extends Model
 
     protected $fillable = ['evento_id', 'user_id', 'telefone', 'instituicao', 'titulacao', 'area_atuacao', 'curriculo_url', 'motivacao'];
 
+    protected function casts(): array
+    {
+        return ['edicao_liberada_em' => 'datetime'];
+    }
+
+    /** Depois de enviada a inscrição fica bloqueada; só a gestão libera a alteração (vale para um novo envio). */
+    public function bloqueada(): bool
+    {
+        return $this->exists && $this->edicao_liberada_em === null;
+    }
+
     public function evento(): BelongsTo
     {
         return $this->belongsTo(Evento::class);

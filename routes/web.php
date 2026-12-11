@@ -220,6 +220,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/evento/{evento}/inscricoes-avaliadores/decidir', [$ia, 'decidir'])->name('inscricoes-avaliadores.decidir');
         Route::post('/evento/{evento}/inscricoes-avaliadores/novo-link', [$ia, 'novoLink'])->name('inscricoes-avaliadores.novo-link');
         Route::post('/evento/{evento}/inscricoes-avaliadores/{item}/desfazer', [$ia, 'desfazer'])->name('inscricoes-avaliadores.desfazer');
+        Route::delete('/evento/{evento}/inscricoes-avaliadores/{item}/excluir', [$ia, 'excluirEscolha'])->name('inscricoes-avaliadores.excluir');
+        Route::post('/evento/{evento}/inscricoes-avaliadores/{inscricao}/liberar-edicao', [$ia, 'liberarEdicao'])->name('inscricoes-avaliadores.liberar-edicao');
+        Route::post('/evento/{evento}/inscricoes-avaliadores/{inscricao}/bloquear-edicao', [$ia, 'bloquearEdicao'])->name('inscricoes-avaliadores.bloquear-edicao');
         $av = \App\Http\Controllers\Gestao\CertificadoAvaliadorGestaoController::class;
         Route::get('/evento/{evento}/certificados-avaliadores', [$av, 'index'])->name('avaliadores-certificados.index');
         Route::post('/evento/{evento}/certificados-avaliadores', [$av, 'emitir'])->name('avaliadores-certificados.emitir');

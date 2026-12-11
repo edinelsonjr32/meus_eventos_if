@@ -23,6 +23,32 @@ class TrabalhoConfig extends Model
     }
 
     /** Categorias do trabalho (mesmas opções do formulário utilizado na Semana de Ciência e Tecnologia). */
+    /** Cor do selo de cada tipo de trabalho: [fundo, texto, borda]. */
+    public const CORES_TIPO = [
+        'pesquisa' => ['#dbeafe', '#1e3a8a', '#93c5fd'],             // azul
+        'extensao' => ['#dcfce7', '#14532d', '#86efac'],             // verde
+        'projeto_integrador' => ['#ede9fe', '#4c1d95', '#c4b5fd'],   // roxo
+        'relato_experiencia' => ['#ffedd5', '#7c2d12', '#fdba74'],   // laranja
+        'ensino' => ['#fce7f3', '#831843', '#f9a8d4'],               // rosa
+        'outros' => ['#e5e7eb', '#374151', '#d1d5db'],               // cinza
+    ];
+
+    /** Estilo (CSS inline) do selo do tipo de trabalho. */
+    public static function estiloTipo(?string $tipo): string
+    {
+        [$fundo, $texto, $borda] = self::CORES_TIPO[$tipo] ?? self::CORES_TIPO['outros'];
+
+        return "background:{$fundo};color:{$texto};border:1px solid {$borda}";
+    }
+
+    /** Nome do tipo sem o complemento entre parênteses ("Projeto Integrador (alunos do IFPA)" vira "Projeto Integrador"). */
+    public static function rotuloCurtoTipo(?string $tipo): ?string
+    {
+        $r = self::TIPOS[$tipo] ?? null;
+
+        return $r ? trim(preg_replace('/\s*\(.*\)\s*$/u', '', $r)) : null;
+    }
+
     public const TIPOS = [
         'pesquisa' => 'Pesquisa',
         'extensao' => 'Extensão',

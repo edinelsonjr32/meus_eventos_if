@@ -27,6 +27,8 @@ class InscricaoAvaliadorApresentacaoService
     ) {
     }
 
+    private const MSG_BLOQUEADA = 'Sua inscrição já foi enviada e está bloqueada para alterações. Peça à organização para liberar a alteração.';
+
     // ------------------------------------------------------------------ janela e limite
 
     public function limite(Evento $evento): int
@@ -155,19 +157,23 @@ class InscricaoAvaliadorApresentacaoService
         return null;
     }
 
-    /** Dois trabalhos não podem ser avaliados por quem está em dois lugares ao mesmo tempo (a mesma sessão não conta). */
+    /**
+     * Dois trabalhos não podem ser avaliados por quem está em dois lugares ao mesmo tempo. Trabalhos da MESMA sessão
+     * nunca conflitam: acontecem no mesmo espaço e podem ser avaliados na janela da sessão (cerca de 2 horas),
+     * tenham ou não horário individual.
+     */
     public function choque(Trabalho $a, Trabalho $b): bool
     {
         if ($a->id === $b->id) {
+            return false;
+        }
+        if ($a->atividade_id && $a->atividade_id === $b->atividade_id) {
             return false;
         }
         $x = $this->intervalo($a);
         $y = $this->intervalo($b);
         if (!$x || !$y) {
             return false;
-        }
-        if ($x[2] && $x[2] === $y[2] && $x[3] && $y[3]) {
-            return false;   // mesma sessão, sem horário individual: apresentações em sequência
         }
 
         return $x[0] < $y[1] && $y[0] < $x[1];
@@ -240,64 +246,76 @@ class InscricaoAvaliadorApresentacaoService
 
         $ids = collect($trabalhoIds)->map(fn ($i) => (int) $i)->filter()->unique()->values();
 
-        $resultado = DB::transaction(function () use ($user, $evento, $dados, $ids) {
-            $ctx = $this->contexto($evento, $user);
-            $itens = $ctx->itens;
-            // o que já foi decidido não se altera por aqui
-            $fixos = $itens->filter(fn ($i) => in_array($i->status, ['aprovada', 'recusada'], true));
-            $desejados = $ids->reject(fn ($id) => $fixos->has($id))->values();
-
-            $ocup = $this->ocupacao($evento, $desejados);
-            foreach ($desejados as $id) {
-                $t = $ctx->trabalhos->get($id);
-                if (!$t) {
-                    throw new \DomainException('Um dos trabalhos escolhidos não está disponível para avaliação.');
+        try {
+            $resultado = DB::transaction(function () use ($user, $evento, $dados, $ids) {
+                $ctx = $this->contexto($evento, $user);
+                if ($ctx->inscricao?->bloqueada()) {
+                    throw new \DomainException(self::MSG_BLOQUEADA);
                 }
-                // trabalho que já tem os avaliadores previstos não aceita nova escolha (quem já havia escolhido antes mantém a sua)
-                if (!$itens->has($id) && ($ocup[$id]['situacao'] ?? null) === 'completo') {
-                    throw new \DomainException("{$t->codigo}: já tem o número de avaliadores previsto ({$ocup[$id]['vinculados']}). Escolha outro trabalho.");
+                $itens = $ctx->itens;
+                // o que já foi decidido não se altera por aqui
+                $fixos = $itens->filter(fn ($i) => in_array($i->status, ['aprovada', 'recusada'], true));
+                $desejados = $ids->reject(fn ($id) => $fixos->has($id))->values();
+
+                $ocup = $this->ocupacao($evento, $desejados);
+                foreach ($desejados as $id) {
+                    $t = $ctx->trabalhos->get($id);
+                    if (!$t) {
+                        throw new \DomainException('Um dos trabalhos escolhidos não está disponível para avaliação.');
+                    }
+                    // trabalho que já tem os avaliadores previstos não aceita nova escolha (quem já havia escolhido antes mantém a sua)
+                    if (!$itens->has($id) && ($ocup[$id]['situacao'] ?? null) === 'completo') {
+                        throw new \DomainException("{$t->codigo}: já tem o número de avaliadores previsto ({$ocup[$id]['vinculados']}). Escolha outro trabalho.");
+                    }
+                    if (isset($ctx->conflitos[$id])) {
+                        throw new \DomainException("Conflito de interesse em {$t->codigo}: você " . lcfirst($ctx->conflitos[$id]) . '.');
+                    }
+                    if (isset($ctx->avaliando[$id])) {
+                        throw new \DomainException("{$t->codigo}: você já foi vinculado(a) a esta apresentação.");
+                    }
                 }
-                if (isset($ctx->conflitos[$id])) {
-                    throw new \DomainException("Conflito de interesse em {$t->codigo}: você " . lcfirst($ctx->conflitos[$id]) . '.');
+
+                if ($itens->isEmpty() && $desejados->isEmpty()) {
+                    throw new \DomainException('Escolha ao menos um trabalho para avaliar.');
                 }
-                if (isset($ctx->avaliando[$id])) {
-                    throw new \DomainException("{$t->codigo}: você já foi vinculado(a) a esta apresentação.");
+
+                $limite = $this->limite($evento);
+                $ativas = $fixos->where('status', 'aprovada')->count() + $desejados->count();
+                if ($ativas > $limite) {
+                    throw new \DomainException("Você pode escolher até {$limite} " . ($limite === 1 ? 'trabalho' : 'trabalhos') . ' (já vinculados + escolhidos). Desmarque alguns para continuar.');
                 }
-            }
 
-            if ($itens->isEmpty() && $desejados->isEmpty()) {
-                throw new \DomainException('Escolha ao menos um trabalho para avaliar.');
-            }
-
-            $limite = $this->limite($evento);
-            $ativas = $fixos->where('status', 'aprovada')->count() + $desejados->count();
-            if ($ativas > $limite) {
-                throw new \DomainException("Você pode escolher até {$limite} " . ($limite === 1 ? 'trabalho' : 'trabalhos') . ' (já vinculados + escolhidos). Desmarque alguns para continuar.');
-            }
-
-            // horário: escolhidos x escolhidos, x vinculados, x quem já avalia por outro caminho e x os trabalhos da própria pessoa
-            $ocupados = $fixos->where('status', 'aprovada')->map(fn ($i) => $ctx->trabalhos->get($i->trabalho_id))->filter()
-                ->concat(collect(array_keys($ctx->avaliando))->map(fn ($id) => $ctx->trabalhos->get($id))->filter())
-                ->concat($ctx->proprios)->unique('id');
-            $escolhidos = $desejados->map(fn ($id) => $ctx->trabalhos->get($id));
-            foreach ($escolhidos as $i => $t) {
-                $com = $this->conflitoDeHorario($t, $ocupados->concat($escolhidos->slice($i + 1)));
-                if ($com) {
-                    throw new \DomainException("Conflito de horário: {$t->codigo} coincide com {$com}.");
+                // horário: escolhidos x escolhidos, x vinculados, x quem já avalia por outro caminho e x os trabalhos da própria pessoa
+                $ocupados = $fixos->where('status', 'aprovada')->map(fn ($i) => $ctx->trabalhos->get($i->trabalho_id))->filter()
+                    ->concat(collect(array_keys($ctx->avaliando))->map(fn ($id) => $ctx->trabalhos->get($id))->filter())
+                    ->concat($ctx->proprios)->unique('id');
+                $escolhidos = $desejados->map(fn ($id) => $ctx->trabalhos->get($id));
+                foreach ($escolhidos as $i => $t) {
+                    $com = $this->conflitoDeHorario($t, $ocupados->concat($escolhidos->slice($i + 1)));
+                    if ($com) {
+                        throw new \DomainException("Conflito de horário: {$t->codigo} coincide com {$com}.");
+                    }
                 }
-            }
 
-            $inscricao = $ctx->inscricao ?? new AvaliadorInscricao(['evento_id' => $evento->id, 'user_id' => $user->id]);
-            $nova = !$inscricao->exists;
-            $inscricao->fill($dados)->save();
+                $inscricao = $ctx->inscricao ?? new AvaliadorInscricao(['evento_id' => $evento->id, 'user_id' => $user->id]);
+                $nova = !$inscricao->exists;
+                $inscricao->fill($dados);
+                // a liberação da gestão vale para este envio: depois dele a inscrição volta a ficar bloqueada
+                $inscricao->edicao_liberada_em = null;
+                $inscricao->edicao_liberada_por = null;
+                $inscricao->save();
 
-            $inscricao->itens()->where('status', 'aguardando')->whereNotIn('trabalho_id', $desejados)->delete();
-            foreach ($desejados as $id) {
-                $inscricao->itens()->firstOrCreate(['trabalho_id' => $id], ['status' => 'aguardando']);
-            }
+                $inscricao->itens()->where('status', 'aguardando')->whereNotIn('trabalho_id', $desejados)->delete();
+                foreach ($desejados as $id) {
+                    $inscricao->itens()->firstOrCreate(['trabalho_id' => $id], ['status' => 'aguardando']);
+                }
 
-            return [$inscricao->load('itens'), $nova];
-        });
+                return [$inscricao->load('itens'), $nova];
+            });
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+            // dois envios ao mesmo tempo: o outro já gravou a inscrição, que agora está bloqueada
+            throw new \DomainException(self::MSG_BLOQUEADA);
+        }
 
         [$inscricao, $nova] = $resultado;
         $pendentes = $inscricao->itens->where('status', 'aguardando')->count();
@@ -316,6 +334,10 @@ class InscricaoAvaliadorApresentacaoService
     /** Remove uma escolha ainda não decidida. @throws \DomainException */
     public function cancelarEscolha(AvaliadorInscricaoTrabalho $item): void
     {
+        $item->loadMissing('inscricao');
+        if ($item->inscricao->bloqueada()) {
+            throw new \DomainException(self::MSG_BLOQUEADA);
+        }
         if ($item->status !== 'aguardando') {
             throw new \DomainException('Só dá para cancelar escolhas que ainda aguardam análise.');
         }
@@ -323,6 +345,45 @@ class InscricaoAvaliadorApresentacaoService
     }
 
     // ------------------------------------------------------------------ gestão
+
+    /** Libera a alteração da inscrição por um novo envio e avisa a pessoa. @throws \DomainException */
+    public function liberarEdicao(AvaliadorInscricao $inscricao, User $gestor): void
+    {
+        if (!$inscricao->bloqueada()) {
+            throw new \DomainException('A alteração desta inscrição já está liberada.');
+        }
+        $inscricao->forceFill(['edicao_liberada_em' => now(), 'edicao_liberada_por' => $gestor->id])->save();
+
+        Notificacoes::inscricaoAvaliador(
+            $inscricao,
+            'Alteração da inscrição liberada',
+            'A organização liberou a alteração da sua inscrição. Ajuste o que precisar e envie novamente: depois do envio, ela volta a ficar bloqueada.',
+            'info',
+            [],
+            'Alteração liberada'
+        );
+    }
+
+    /** Bloqueia de novo uma inscrição cuja alteração foi liberada e ainda não usada. @throws \DomainException */
+    public function bloquearEdicao(AvaliadorInscricao $inscricao): void
+    {
+        if ($inscricao->bloqueada()) {
+            throw new \DomainException('Esta inscrição já está bloqueada.');
+        }
+        $inscricao->forceFill(['edicao_liberada_em' => null, 'edicao_liberada_por' => null])->save();
+    }
+
+    /** Exclui uma escolha ainda não vinculada (aguardando ou recusada); a pessoa pode escolher o trabalho de novo. @throws \DomainException */
+    public function excluirEscolha(AvaliadorInscricaoTrabalho $item): void
+    {
+        DB::transaction(function () use ($item) {
+            $item = AvaliadorInscricaoTrabalho::lockForUpdate()->findOrFail($item->id);
+            if ($item->status === 'aprovada') {
+                throw new \DomainException('Esta escolha está vinculada à apresentação. Desfaça o vínculo antes de excluí-la.');
+            }
+            $item->delete();
+        });
+    }
 
     /** Avisos de uma escolha ainda em análise, para a gestão decidir (conflito, limite, horário). */
     public function avisos(AvaliadorInscricaoTrabalho $item, ?object $ctx = null): array

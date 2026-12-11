@@ -202,6 +202,15 @@
                                     <div class="fw-bold {{ $vinc >= $limite ? 'text-danger' : 'text-success' }}">{{ $vinc }} / {{ $limite }} vinculado(s)</div>
                                     <div class="progress my-1" style="height:6px"><div class="progress-bar {{ $vinc >= $limite ? 'bg-danger' : 'bg-success' }}" style="width:{{ $carga }}%"></div></div>
                                     <span class="text-secondary">inscrito em {{ $i->created_at->format('d/m/Y') }}</span>
+                                    <div class="mt-1">
+                                        @if($i->bloqueada())
+                                            <span class="badge text-bg-secondary" title="A pessoa não pode mais alterar a inscrição enviada"><i class="fa-solid fa-lock me-1"></i> Edição bloqueada</span>
+                                            <button type="submit" form="liberar-{{ $i->id }}" class="btn btn-sm btn-outline-primary py-0 mt-1" title="Permitir que a pessoa altere a inscrição (vale para um novo envio)" onclick="return confirm('Permitir que {{ addslashes($i->usuario?->name) }} altere a inscrição? Ela será avisada por e-mail.')"><i class="fa-solid fa-lock-open me-1"></i> Permitir alteração</button>
+                                        @else
+                                            <span class="badge text-bg-warning" title="Liberada em {{ $i->edicao_liberada_em->format('d/m/Y H:i') }}; volta a ser bloqueada quando a pessoa enviar"><i class="fa-solid fa-lock-open me-1"></i> Alteração liberada</span>
+                                            <button type="submit" form="bloquear-{{ $i->id }}" class="btn btn-sm btn-outline-secondary py-0 mt-1" title="Bloquear de novo, sem esperar o envio"><i class="fa-solid fa-lock me-1"></i> Bloquear</button>
+                                        @endif
+                                    </div>
                                     @if($espera > 0)
                                         <div class="mt-1">
                                             <button type="button" class="btn btn-sm btn-outline-secondary py-0" @click="pessoa({{ $i->id }}, true)">Marcar as {{ $espera }} desta pessoa</button>
@@ -227,9 +236,10 @@
                                             </td>
                                             <td>
                                                 <span class="fw-semibold">{{ $t?->codigo }}</span> · {{ $t?->titulo }}
-                                                <div class="small text-muted">
-                                                    {{ collect([$t?->area?->nome, $t?->sessao?->titulo, $iv ? $iv[0]->format('d/m H:i') . '–' . $iv[1]->format('H:i') : null])->filter()->implode(' · ') }}
-                                                </div>
+                                                @if($t)
+                                                    <div class="mt-1"><x-selos-trabalho :trabalho="$t" :quando="$iv ? $iv[0]->format('d/m H:i') . '–' . $iv[1]->format('H:i') : null" />
+                                                        @if($t->area?->nome)<span class="small text-muted ms-1">{{ $t->area->nome }}</span>@endif</div>
+                                                @endif
                                                 @if($o)
                                                     <div class="mt-1">@include('gestao.trabalhos._chip-ocupacao', ['o' => $o])
                                                         @if($o['aguardando'] > ($item->status === 'aguardando' ? 1 : 0))<span class="small text-muted ms-1"><i class="fa-regular fa-hourglass-half"></i> {{ $o['aguardando'] - ($item->status === 'aguardando' ? 1 : 0) }} outra(s) pessoa(s) também escolheu(ram)</span>@endif
@@ -247,8 +257,10 @@
                                                     <button type="submit" form="desfazer-{{ $item->id }}" class="btn btn-sm btn-outline-secondary py-0" title="Desfazer o vínculo (só se o avaliador ainda não iniciou)" onclick="return confirm('Desfazer este vínculo?')"><i class="fa-solid fa-rotate-left"></i></button>
                                                 @elseif($item->status === 'recusada')
                                                     <span class="badge bg-secondary">Recusada</span>
+                                                    <button type="submit" form="excluir-{{ $item->id }}" class="btn btn-sm btn-outline-danger py-0" title="Excluir esta escolha da inscrição" onclick="return confirm('Excluir {{ addslashes($t?->codigo) }} da inscrição de {{ addslashes($i->usuario?->name) }}? A pessoa poderá escolher o trabalho de novo.')"><i class="fa-solid fa-trash me-1"></i> Excluir</button>
                                                 @else
                                                     <span class="badge bg-warning text-dark">Aguardando</span>
+                                                    <button type="submit" form="excluir-{{ $item->id }}" class="btn btn-sm btn-outline-danger py-0" title="Excluir esta escolha da inscrição" onclick="return confirm('Excluir {{ addslashes($t?->codigo) }} da inscrição de {{ addslashes($i->usuario?->name) }}? A pessoa poderá escolher o trabalho de novo.')"><i class="fa-solid fa-trash me-1"></i> Excluir</button>
                                                 @endif
                                             </td>
                                         </tr>
@@ -272,7 +284,7 @@
                             <div class="d-flex justify-content-between flex-wrap gap-2">
                                 <div>
                                     <span class="fw-bold">{{ $t->codigo }}</span> · {{ $t->titulo }}
-                                    <div class="small text-muted">{{ collect([$t->area?->nome, $t->sessao?->titulo])->filter()->implode(' · ') }}</div>
+                                    <div class="mt-1"><x-selos-trabalho :trabalho="$t" />@if($t->area?->nome)<span class="small text-muted ms-1">{{ $t->area->nome }}</span>@endif</div>
                                 </div>
                                 <div class="small text-end">
                                     @include('gestao.trabalhos._chip-ocupacao', ['o' => $o])
@@ -327,9 +339,15 @@
 
             @if($visao === 'candidatos')
                 {{-- formulários de "desfazer" ficam fora do formulário principal (não se aninham) --}}
-                @foreach($inscricoes as $i) @foreach($i->itens->where('status', 'aprovada') as $item)
-                    <form id="desfazer-{{ $item->id }}" method="POST" action="{{ route('gestao.trabalhos.inscricoes-avaliadores.desfazer', [$evento, $item]) }}">@csrf</form>
-                @endforeach @endforeach
+                @foreach($inscricoes as $i)
+                    @foreach($i->itens->where('status', 'aprovada') as $item)
+                        <form id="desfazer-{{ $item->id }}" method="POST" action="{{ route('gestao.trabalhos.inscricoes-avaliadores.desfazer', [$evento, $item]) }}">@csrf</form>
+                    @endforeach
+                    @foreach($i->itens->where('status', '!=', 'aprovada') as $item)
+                        <form id="excluir-{{ $item->id }}" method="POST" action="{{ route('gestao.trabalhos.inscricoes-avaliadores.excluir', [$evento, $item]) }}">@csrf @method('DELETE')</form>
+                    @endforeach
+                    <form id="{{ $i->bloqueada() ? 'liberar' : 'bloquear' }}-{{ $i->id }}" method="POST" action="{{ route($i->bloqueada() ? 'gestao.trabalhos.inscricoes-avaliadores.liberar-edicao' : 'gestao.trabalhos.inscricoes-avaliadores.bloquear-edicao', [$evento, $i]) }}">@csrf</form>
+                @endforeach
             @endif
         </div>
     </div>

@@ -160,4 +160,48 @@ class InscricaoAvaliadorGestaoController extends Controller
 
         return back()->with('success', 'Vínculo desfeito: a escolha voltou para análise.');
     }
+    /** Exclui uma escolha que ainda não virou vínculo (aguardando ou recusada). */
+    public function excluirEscolha(Request $request, Evento $evento, AvaliadorInscricaoTrabalho $item)
+    {
+        $this->authorize('gerirTrabalhos', $evento);
+        $item->loadMissing('inscricao');
+        abort_unless($item->inscricao->evento_id === $evento->id, 404);
+
+        try {
+            $this->servico->excluirEscolha($item);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Escolha excluída da inscrição. A pessoa pode escolher o trabalho de novo, se a inscrição estiver aberta.');
+    }
+
+    /** Permite que a pessoa altere a inscrição já enviada (vale para um novo envio). */
+    public function liberarEdicao(Request $request, Evento $evento, AvaliadorInscricao $inscricao)
+    {
+        $this->authorize('gerirTrabalhos', $evento);
+        abort_unless($inscricao->evento_id === $evento->id, 404);
+
+        try {
+            $this->servico->liberarEdicao($inscricao, $request->user());
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Alteração liberada. A pessoa foi avisada por e-mail e a inscrição volta a ficar bloqueada depois do novo envio.');
+    }
+
+    public function bloquearEdicao(Request $request, Evento $evento, AvaliadorInscricao $inscricao)
+    {
+        $this->authorize('gerirTrabalhos', $evento);
+        abort_unless($inscricao->evento_id === $evento->id, 404);
+
+        try {
+            $this->servico->bloquearEdicao($inscricao);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Inscrição bloqueada de novo para alterações.');
+    }
 }

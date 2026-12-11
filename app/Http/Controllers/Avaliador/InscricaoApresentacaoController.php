@@ -56,7 +56,12 @@ class InscricaoApresentacaoController extends Controller
             return [
                 'id' => $t->id, 'codigo' => $t->codigo, 'titulo' => $t->titulo,
                 'tipo' => TrabalhoConfig::TIPOS[$t->tipo_trabalho] ?? null,
+                'tipo_curto' => TrabalhoConfig::rotuloCurtoTipo($t->tipo_trabalho),
+                'tipo_estilo' => TrabalhoConfig::estiloTipo($t->tipo_trabalho),
                 'modalidade' => Trabalho::MODALIDADES[$t->modalidade_apresentacao] ?? null,
+                'modalidade_curta' => Trabalho::SELO_MODALIDADE[$t->modalidade_apresentacao][0] ?? null,
+                'modalidade_icone' => Trabalho::SELO_MODALIDADE[$t->modalidade_apresentacao][1] ?? 'fa-display',
+                'modalidade_estilo' => Trabalho::estiloModalidade($t->modalidade_apresentacao),
                 'area' => $t->area?->nome, 'area_id' => $t->area_tematica_id,
                 'sessao_id' => $t->atividade_id, 'sessao' => $t->sessao?->titulo ?? 'Sem sessão definida',
                 'quando' => $iv ? $iv[0]->format('d/m/Y H:i') . ' às ' . $iv[1]->format('H:i') : null,
