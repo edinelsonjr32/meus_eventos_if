@@ -461,7 +461,7 @@
                         <a href="{{ route('admin.dashboard') }}" class="nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
                             <i class="fa-solid fa-gauge-high nav-ico"></i> Dashboard
                         </a>
-                        <a href="{{ route('admin.eventos.index') }}" class="nav-link {{ request()->routeIs('admin.eventos*') ? 'active' : '' }}">
+                        <a href="{{ route('admin.eventos.index') }}" class="nav-link {{ request()->routeIs('admin.eventos*') && !($ehRecepcao && request()->routeIs('admin.eventos.credenciamento.*')) ? 'active' : '' }}">
                             <i class="fa-solid fa-layer-group nav-ico"></i> Meus Eventos
                         </a>
                     @endif

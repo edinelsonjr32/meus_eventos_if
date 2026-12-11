@@ -257,3 +257,13 @@ it('o select de turma/curso do cadastro manual usa a busca (select2) e o envio c
     // sem turma, aluno não é cadastrado (a regra do servidor não mudou)
     $this->post(route('admin.eventos.credenciamento.storeManual', $this->evento), ['nome_completo' => 'Aluno Sem Turma', 'cpf' => '529.982.247-25', 'email' => 'al@x.com', 'tipo_vinculo' => 'aluno', 'matricula' => '123'])->assertSessionHasErrors('turma_id');
 });
+
+it('no credenciamento só o item "Recepção" fica destacado no menu; nas demais telas do evento, só "Meus Eventos"', function () {
+    $marcados = fn (string $html) => collect(preg_match_all('/<a href="[^"]*" class="nav-link active">\s*<i class="[^"]*"><\/i>\s*([^<]+)</', $html, $m) ? $m[1] : [])->map(fn ($t) => trim($t))->all();
+
+    $html = $this->actingAs($this->dono)->get(route('admin.eventos.credenciamento.index', $this->evento))->assertOk()->getContent();
+    expect($marcados($html))->toBe(['Recepção']);
+
+    $html = $this->get(route('admin.eventos.show', $this->evento->id))->assertOk()->getContent();
+    expect($marcados($html))->toBe(['Meus Eventos']);
+});
