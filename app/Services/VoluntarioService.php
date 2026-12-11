@@ -162,6 +162,10 @@ class VoluntarioService
             }
         }
 
+        if (!$ignorarConflito && ($externos = app(CandidatosDaDemanda::class)->conflitosExternos($demanda, $voluntario))) {
+            throw new \DomainException('Conflito de horário: o voluntário ' . $externos[0] . '. Marque "ignorar conflito" para vincular mesmo assim.');
+        }
+
         $voluntario->demandas()->attach($demanda->id);
 
         Notificacoes::voluntario($voluntario, 'Você foi vinculado(a) a uma atividade', 'A organização vinculou você a uma atividade. Confira os detalhes abaixo e, em caso de dúvida, procure o servidor responsável.', 'ok', Notificacoes::detalhesDaDemanda($demanda));
