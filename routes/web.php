@@ -55,6 +55,7 @@ Route::prefix('e/{slug}/trabalhos-publicados')->name('anais.')->middleware('thro
 Route::prefix('e')->group(function () {
     Route::get('/{slug}', [EventoPublicoController::class, 'show'])->name('evento.publico.show');
     Route::get('/{slug}/programacao', [EventoPublicoController::class, 'programacao'])->name('evento.publico.programacao');
+    Route::get('/{slug}/noticias/{noticia}/anexos/{anexo}', [EventoPublicoController::class, 'anexoNoticia'])->whereNumber(['noticia', 'anexo'])->name('evento.publico.noticia.anexo');
     // A inscrição exige conta: quem não está logado é levado ao login/cadastro e volta ao evento depois
     Route::post('/{slug}', [EventoPublicoController::class, 'store'])->middleware('auth')->name('evento.publico.store');
     Route::get('/{slug}/inscrever', [EventoPublicoController::class, 'inscrever'])->middleware('auth')->name('evento.publico.inscrever');
@@ -442,6 +443,7 @@ Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.'
         Route::get('noticias/{noticia}/editar', [$n, 'edit'])->name('noticias.edit');
         Route::put('noticias/{noticia}', [$n, 'update'])->name('noticias.update');
         Route::delete('noticias/{noticia}', [$n, 'destroy'])->name('noticias.destroy');
+        Route::get('noticias/{noticia}/anexos/{anexo}', [$n, 'baixarAnexo'])->name('noticias.anexo');
         Route::post('noticias/{noticia}/avisar', [$n, 'avisarDeNovo'])->name('noticias.avisar');
 
         $v = \App\Http\Controllers\Admin\VoluntarioGestaoController::class;

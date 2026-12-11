@@ -7,6 +7,21 @@
     <label class="small fw-bold">Texto</label>
     <x-editor-rico name="conteudo" :value="old('conteudo', $n?->conteudoHtml())" :upload-url="$upload" :altura="220" />
 </div>
+<div class="mb-3">
+    <label class="small fw-bold" for="anexos">Anexos <span class="text-muted fw-normal">(PDF, imagem, Word, Excel, PowerPoint, TXT, CSV ou ZIP — até 10 arquivos de 20 MB)</span></label>
+    <input type="file" name="anexos[]" id="anexos" class="form-control" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.csv,.zip">
+    @if($n && $n->anexos->isNotEmpty())
+        <div class="mt-2 small">
+            <div class="fw-bold mb-1">Já anexados (marque para remover ao salvar):</div>
+            @foreach($n->anexos as $a)
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="remover_anexos[]" value="{{ $a->id }}" id="rm{{ $a->id }}">
+                    <label class="form-check-label" for="rm{{ $a->id }}"><a href="{{ route('admin.noticias.anexo', [$n->evento_id, $n, $a]) }}" target="_blank" rel="noopener">{{ $a->nome_original }}</a> <span class="text-muted">({{ $a->tamanhoLegivel() }})</span></label>
+                </div>
+            @endforeach
+        </div>
+    @endif
+</div>
 <div class="row g-3 align-items-end">
     <div class="col-md-5">
         <label class="small fw-bold" for="publicado_em">Publicar em</label>

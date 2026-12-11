@@ -51,7 +51,7 @@ class EventoPublicoController extends Controller
         $cargaTotal = (float) $atividades->sum('carga_horaria');
         $anaisPublicados = (bool) optional($evento->anais)->publicado();
 
-        $noticias = $evento->noticias()->visiveis()->limit(30)->get();
+        $noticias = $evento->noticias()->visiveis()->with('anexos')->limit(30)->get();
         // Chamadas de voluntários abertas e as que ainda vão abrir
         $chamadasVoluntarios = $evento->chamadasVoluntarios()->where('ativa', true)->where(fn ($q) => $q->whereNull('fim')->orWhere('fim', '>=', now()))->orderBy('inicio')->get();
 
@@ -153,5 +153,16 @@ class EventoPublicoController extends Controller
     {
         $evento = Evento::where('slug', $slug)->firstOrFail();
         return view('publico.eventos.sucesso', compact('evento'));
+    }
+
+    /** Baixa um anexo de notícia: só de notícia que já está no ar (rascunho e agendada dão 404 ao visitante). */
+    public function anexoNoticia(string $slug, int $noticia, int $anexo)
+    {
+        $evento = Evento::where('slug', $slug)->firstOrFail();
+        $n = $evento->noticias()->whereKey($noticia)->firstOrFail();
+        abort_unless($n->estaNoAr(), 404);
+        $a = $n->anexos()->whereKey($anexo)->firstOrFail();
+
+        return \App\Http\Controllers\Admin\NoticiaEventoController::entregar($a);
     }
 }

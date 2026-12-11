@@ -8,7 +8,7 @@
 
     <div class="card border-0 shadow-sm rounded-4">
         <div class="card-body p-4">
-            <form method="POST" action="{{ route('admin.noticias.update', [$evento, $noticia]) }}">
+            <form method="POST" action="{{ route('admin.noticias.update', [$evento, $noticia]) }}" enctype="multipart/form-data">
                 @csrf @method('PUT')
                 @include('admin.noticias._form')
                 <button class="btn btn-primary-custom fw-bold mt-3"><i class="fa-solid fa-floppy-disk me-1"></i> Salvar alterações</button>

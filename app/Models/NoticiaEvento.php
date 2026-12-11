@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\HtmlSeguro;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Notícia ou informação publicada na página pública de um evento. */
 class NoticiaEvento extends Model
@@ -18,6 +19,17 @@ class NoticiaEvento extends Model
     public function evento(): BelongsTo
     {
         return $this->belongsTo(Evento::class);
+    }
+
+    public function anexos(): HasMany
+    {
+        return $this->hasMany(NoticiaAnexo::class, 'noticia_id')->orderBy('id');
+    }
+
+    /** No ar para o visitante: publicada e com a data já chegada. */
+    public function estaNoAr(): bool
+    {
+        return $this->publicada && $this->publicado_em->lte(now());
     }
 
     /** O que o visitante vê: publicadas e com a data já chegada; fixadas primeiro, depois as mais novas. */

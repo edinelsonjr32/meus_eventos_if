@@ -13,7 +13,7 @@
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
             <h5 class="fw-bold mb-3"><i class="fa-solid fa-plus me-1"></i> Nova notícia</h5>
-            <form method="POST" action="{{ route('admin.noticias.store', $evento) }}">
+            <form method="POST" action="{{ route('admin.noticias.store', $evento) }}" enctype="multipart/form-data">
                 @csrf
                 @include('admin.noticias._form', ['noticia' => null])
                 <button class="btn btn-primary-custom fw-bold mt-3"><i class="fa-solid fa-paper-plane me-1"></i> Salvar notícia</button>
