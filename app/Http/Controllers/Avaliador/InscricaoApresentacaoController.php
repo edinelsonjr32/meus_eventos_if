@@ -43,7 +43,13 @@ class InscricaoApresentacaoController extends Controller
         $bloqueioPessoa = $this->servico->motivoPessoaBloqueada($evento, $user);
 
         // sem inscrição e com as inscrições fechadas, não há o que mostrar além do aviso
-        $trabalhos = ($motivoFechada && !$ctx->inscricao) ? collect() : $ctx->trabalhos->values()->map(function (Trabalho $t) use ($ctx) {
+        // trabalhos que já têm os avaliadores previstos não são oferecidos (a não ser que a pessoa já os tenha escolhido ou os avalie)
+        $ocupacao = $this->servico->ocupacao($evento, $ctx->trabalhos->keys());
+        $lotado = fn (Trabalho $t) => ($ocupacao[$t->id]['situacao'] ?? null) === 'completo'
+            && !$ctx->itens->has($t->id) && !isset($ctx->avaliando[$t->id]) && !isset($ctx->conflitos[$t->id]);
+        $lotados = $ctx->trabalhos->filter($lotado)->count();
+
+        $trabalhos = ($motivoFechada && !$ctx->inscricao) ? collect() : $ctx->trabalhos->values()->reject($lotado)->values()->map(function (Trabalho $t) use ($ctx) {
             $item = $ctx->itens->get($t->id);
             $iv = $this->servico->intervalo($t);
 
@@ -70,6 +76,7 @@ class InscricaoApresentacaoController extends Controller
         $semArea = $visiveis->filter(fn ($t) => !$t['area_id'])->count();
 
         return view('avaliador.inscricao-apresentacao', [
+            'lotados' => $lotados, 'metaAvaliadores' => $this->servico->meta($evento),
             'areas' => $areas, 'semArea' => $semArea, 'totalVisiveis' => $visiveis->count(),
             'evento' => $evento, 'ctx' => $ctx, 'inscricao' => $ctx->inscricao, 'motivoFechada' => $motivoFechada,
             'limite' => $this->servico->limite($evento), 'participante' => $participante, 'token' => $token, 'bloqueioPessoa' => $bloqueioPessoa, 'trabalhos' => $trabalhos,

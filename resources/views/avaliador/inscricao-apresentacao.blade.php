@@ -106,6 +106,9 @@
                         </div>
                     @endif
 
+                    @if($lotados > 0)
+                        <div class="small text-muted mb-3"><i class="fa-solid fa-circle-check me-1"></i> {{ $lotados }} {{ $lotados === 1 ? 'trabalho não aparece' : 'trabalhos não aparecem' }} porque já {{ $lotados === 1 ? 'tem' : 'têm' }} o número de avaliadores previsto ({{ $metaAvaliadores }}).</div>
+                    @endif
                     @if($ocultos->isNotEmpty())
                         <div class="small text-muted mb-3"><i class="fa-solid fa-eye-slash me-1"></i> Não listados por conflito de interesse (você consta no trabalho): {{ $ocultos->implode('; ') }}.</div>
                     @endif

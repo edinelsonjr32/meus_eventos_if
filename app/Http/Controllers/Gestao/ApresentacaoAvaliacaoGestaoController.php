@@ -8,7 +8,10 @@ use App\Models\ApresentacaoAvaliacaoNota;
 use App\Models\Evento;
 use App\Models\Trabalho;
 use App\Models\User;
+use App\Models\Atividade;
+use App\Services\ApresentacaoService;
 use App\Services\AvaliacaoApresentacaoService;
+use App\Support\ResultadoLote;
 use App\Services\TrabalhoWorkflow;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -17,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 /** Gestão da avaliação das apresentações: critérios, peso, atribuição de avaliadores (individual ou em lote) e acompanhamento. */
 class ApresentacaoAvaliacaoGestaoController extends Controller
 {
-    public function __construct(private AvaliacaoApresentacaoService $servico, private TrabalhoWorkflow $workflow)
+    public function __construct(private AvaliacaoApresentacaoService $servico, private TrabalhoWorkflow $workflow, private ApresentacaoService $apresentacoes)
     {
     }
 
@@ -30,18 +33,21 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
 
         $trabalhos = $this->consulta($request, $evento, $atividadeId)
             ->with(['sessao', 'avaliacoesApresentacao.avaliador', 'avaliacoes.avaliador', 'autores', 'evento.trabalhoConfig', 'certificados'])
-            ->orderBy('atividade_id')->orderBy('codigo')->paginate(20)->withQueryString();
+            ->orderBy('atividade_id')->orderBy('codigo')->paginate(\App\Support\PorPagina::valor($request))->withQueryString();
 
         $criterios = $evento->criteriosApresentacao()->where('ativo', true)->get();
 
         $avaliadores = $this->workflow->avaliadoresDoEvento($evento);
+        $inscricoes = app(\App\Services\InscricaoAvaliadorApresentacaoService::class);
 
         return view('gestao.trabalhos.apresentacoes', [
+            'limiteAvaliadores' => $inscricoes->meta($evento),
+            'ocupacao' => $inscricoes->ocupacao($evento, $trabalhos->getCollection()->pluck('id')),
             'evento' => $evento,
             'restricoes' => $this->workflow->restricoesAvaliadores($trabalhos->getCollection()->load('avaliacoesApresentacao'), $avaliadores, 'apresentacao'),
             'config' => $config,
             'trabalhos' => $trabalhos,
-            'atividades' => $evento->atividades()->sessoesDeTrabalhos()->orderBy('data_inicio')->get(),
+            'atividades' => $evento->atividades()->sessoesDeTrabalhos()->withCount('trabalhosDaSessao')->orderBy('data_inicio')->get(),
             'atividadeId' => $atividadeId,
             'criterios' => $criterios,
             'criteriosUsados' => ApresentacaoAvaliacaoNota::whereIn('criterio_id', $criterios->pluck('id'))->pluck('criterio_id')->unique()->values()->all(),
@@ -53,6 +59,9 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
 
     /** Situações de filtro da fila de apresentações. */
     public const SITUACOES = [
+        'abaixo_limite' => 'Abaixo do limite de avaliadores (faltam avaliadores)',
+        'limite_atingido' => 'Limite de avaliadores atingido',
+        'acima_limite' => 'Acima do limite de avaliadores',
         'sem_avaliador' => 'Sem avaliador atribuído',
         'em_avaliacao' => 'Avaliação em andamento',
         'avaliados' => 'Avaliação concluída',
@@ -85,7 +94,13 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
         if ($avaliador = $request->integer('avaliador')) {
             $query->whereHas('avaliacoesApresentacao', fn ($q) => $q->where('avaliador_id', $avaliador)->where('status', '!=', 'recusada'));
         }
+        // Limite de avaliadores por apresentação: conta quem não recusou e não é desempate (mesma regra da ocupação)
+        $limite = app(\App\Services\InscricaoAvaliadorApresentacaoService::class)->meta($evento);
+        $vinculos = fn ($q) => $q->where('status', '!=', 'recusada')->where('desempate', false);
         match ($request->input('situacao')) {
+            'abaixo_limite' => $query->has('avaliacoesApresentacao', '<', $limite, 'and', $vinculos),
+            'limite_atingido' => $query->whereHas('avaliacoesApresentacao', $vinculos, '>=', $limite),
+            'acima_limite' => $query->whereHas('avaliacoesApresentacao', $vinculos, '>', $limite),
             'sem_avaliador' => $query->whereDoesntHave('avaliacoesApresentacao', $ativas),
             'em_avaliacao' => $query->whereHas('avaliacoesApresentacao', fn ($q) => $q->whereIn('status', $andamento)),
             'avaliados' => $query->whereHas('avaliacoesApresentacao', fn ($q) => $q->where('status', 'concluida'))
@@ -109,6 +124,7 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
             'peso_apresentacao' => ['required', 'integer', 'min:0', 'max:100'],
             'autor_ve_nota_apresentacao' => ['nullable', 'boolean'],
             'desempate_apresentacao' => ['nullable', 'boolean'],
+            'avaliadores_por_apresentacao' => ['nullable', 'integer', 'min:1', 'max:10'],
             'sincronizar_criterios' => ['nullable', 'boolean'],
             'criterios' => ['nullable', 'array', 'max:15'],
             'criterios.*.id' => ['nullable', 'integer'],
@@ -134,6 +150,8 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
                 'peso_apresentacao' => $dados['peso_apresentacao'],
                 'autor_ve_nota_apresentacao' => (bool) ($dados['autor_ve_nota_apresentacao'] ?? false),
                 'desempate_apresentacao' => (bool) ($dados['desempate_apresentacao'] ?? false),
+                // sem o campo no envio, mantém o limite atual
+                'avaliadores_por_apresentacao' => $dados['avaliadores_por_apresentacao'] ?? $evento->trabalhoConfig->avaliadores_por_apresentacao ?? 2,
             ]);
 
             if ($sincronizar) {
@@ -199,6 +217,11 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
     public function lote(Request $request, Evento $evento)
     {
         $this->authorize('gerirTrabalhos', $evento);
+
+        if ($request->input('acao') === 'sessao') {
+            return $this->loteSessao($request, $evento);
+        }
+
         $dados = $request->validate([
             'acao' => ['nullable', 'in:atribuir'],
             'trabalhos' => ['required', 'array', 'min:1'], 'trabalhos.*' => ['integer'],
@@ -218,6 +241,54 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
         }
 
         return $resultado->aplicar(back(), 'atribuição(ões)');
+    }
+
+    /** Vincula (ou remove, com atividade_id = 0) a sessão de apresentação de vários trabalhos de uma vez. */
+    private function loteSessao(Request $request, Evento $evento)
+    {
+        $dados = $request->validate([
+            'trabalhos' => ['required', 'array', 'min:1', 'max:300'], 'trabalhos.*' => ['integer'],
+            'atividade_id' => ['required', 'integer', 'min:0'],
+        ], ['trabalhos.required' => 'Selecione ao menos um trabalho.', 'atividade_id.required' => 'Escolha a sessão.']);
+
+        $atividade = null;
+        if ((int) $dados['atividade_id'] > 0) {
+            $atividade = Atividade::where('evento_id', $evento->id)->find($dados['atividade_id']);
+            if (!$atividade) {
+                return back()->with('error', 'Sessão inválida para este evento.');
+            }
+            if (!$atividade->sessao_trabalhos) {
+                return back()->with('error', "\"{$atividade->titulo}\" não é uma sessão de apresentação de trabalhos. Marque essa opção na edição da atividade.");
+            }
+        }
+
+        $trabalhos = $evento->trabalhos()->where('status', 'aprovado')->whereIn('id', $dados['trabalhos'])->with('evento.trabalhoConfig')->get();
+        $resultado = new ResultadoLote();
+        foreach ($trabalhos as $trabalho) {
+            if ($atividade && (int) $trabalho->atividade_id === $atividade->id) {
+                $resultado->ignorar($trabalho->codigo, 'Já estava nesta sessão');
+
+                continue;
+            }
+            if (!$atividade && !$trabalho->atividade_id) {
+                $resultado->ignorar($trabalho->codigo, 'Não estava em nenhuma sessão');
+
+                continue;
+            }
+            try {
+                $this->apresentacoes->definirSessao($trabalho, $atividade);
+                $resultado->ok();
+            } catch (\DomainException $e) {
+                $resultado->ignorar($trabalho->codigo, $e->getMessage());
+            }
+        }
+
+        $faltando = count($dados['trabalhos']) - $trabalhos->count();
+        if ($faltando > 0) {
+            $resultado->ignorar("{$faltando} item(ns)", 'Trabalho não aprovado ou não encontrado neste evento');
+        }
+
+        return $resultado->aplicar(back(), $atividade ? 'vinculação(ões) à sessão' : 'remoção(ões) da sessão');
     }
 
     public function remover(ApresentacaoAvaliacao $avaliacao)

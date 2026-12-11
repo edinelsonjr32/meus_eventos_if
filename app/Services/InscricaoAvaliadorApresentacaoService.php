@@ -247,10 +247,15 @@ class InscricaoAvaliadorApresentacaoService
             $fixos = $itens->filter(fn ($i) => in_array($i->status, ['aprovada', 'recusada'], true));
             $desejados = $ids->reject(fn ($id) => $fixos->has($id))->values();
 
+            $ocup = $this->ocupacao($evento, $desejados);
             foreach ($desejados as $id) {
                 $t = $ctx->trabalhos->get($id);
                 if (!$t) {
                     throw new \DomainException('Um dos trabalhos escolhidos não está disponível para avaliação.');
+                }
+                // trabalho que já tem os avaliadores previstos não aceita nova escolha (quem já havia escolhido antes mantém a sua)
+                if (!$itens->has($id) && ($ocup[$id]['situacao'] ?? null) === 'completo') {
+                    throw new \DomainException("{$t->codigo}: já tem o número de avaliadores previsto ({$ocup[$id]['vinculados']}). Escolha outro trabalho.");
                 }
                 if (isset($ctx->conflitos[$id])) {
                     throw new \DomainException("Conflito de interesse em {$t->codigo}: você " . lcfirst($ctx->conflitos[$id]) . '.');

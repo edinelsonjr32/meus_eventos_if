@@ -81,6 +81,11 @@
                             <label class="form-check-label" for="apVe">Autor vê a nota e os pareceres da apresentação (anônimos)</label>
                         </div>
                     </div>
+                    <div class="col-md-2">
+                        <label class="small fw-bold text-secondary" for="apLimite">Avaliadores por apresentação</label>
+                        <input type="number" min="1" max="10" name="avaliadores_por_apresentacao" id="apLimite" data-mascara="inteiro" data-nome="Limite de avaliadores" class="form-control" value="{{ old('avaliadores_por_apresentacao', $limiteAvaliadores) }}" required>
+                        <div class="form-text">Limite por trabalho. Cada trabalho mostra se está completo ou quantos faltam. Vale também para as inscrições de avaliadores.</div>
+                    </div>
                     <div class="col-md-3">
                         <label class="small fw-bold text-secondary">Peso da apresentação na nota geral (%)</label>
                         <input type="number" min="0" max="100" name="peso_apresentacao" data-mascara="inteiro" data-nome="Peso da apresentação" class="form-control" value="{{ old('peso_apresentacao', $config->peso_apresentacao ?? 30) }}" required>
@@ -115,7 +120,7 @@
                 <div class="row g-2 filtros-grid">
                     <div class="col-md-4"><input type="text" name="q" value="{{ request('q') }}" class="form-control form-control-sm" placeholder="Título, protocolo, autor ou CPF" aria-label="Buscar trabalho"></div>
                     <div class="col-md-4">
-                        <select name="atividade" class="form-select form-select-sm" aria-label="Filtrar por sessão">
+                        <select name="atividade" onchange="this.form.submit()" class="form-select form-select-sm" aria-label="Filtrar por sessão">
                             <option value="">Todas as sessões de apresentação</option>
                             @foreach($atividades as $a)
                                 <option value="{{ $a->id }}" @selected($atividadeId === $a->id)>{{ $a->titulo }} ({{ $a->data_inicio->format('d/m H:i') }})</option>
@@ -123,29 +128,30 @@
                         </select>
                     </div>
                     <div class="col-md-4">
-                        <select name="situacao" class="form-select form-select-sm" aria-label="Filtrar por situação">
+                        <select name="situacao" onchange="this.form.submit()" class="form-select form-select-sm" aria-label="Filtrar por situação">
                             <option value="">Todas as situações</option>
                             @foreach($situacoes as $v => $r) <option value="{{ $v }}" @selected(request('situacao') === $v)>{{ $r }}</option> @endforeach
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <select name="avaliador" class="form-select form-select-sm" aria-label="Filtrar por avaliador">
+                        <select name="avaliador" onchange="this.form.submit()" class="form-select form-select-sm" aria-label="Filtrar por avaliador">
                             <option value="">Qualquer avaliador</option>
                             @foreach($avaliadores as $av) <option value="{{ $av->id }}" @selected((int) request('avaliador') === $av->id)>{{ $av->name }}</option> @endforeach
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <select name="tipo" class="form-select form-select-sm" aria-label="Filtrar por categoria">
+                        <select name="tipo" onchange="this.form.submit()" class="form-select form-select-sm" aria-label="Filtrar por categoria">
                             <option value="">Todas as categorias</option>
                             @foreach(\App\Models\TrabalhoConfig::TIPOS as $v => $r) <option value="{{ $v }}" @selected(request('tipo') === $v)>{{ $r }}</option> @endforeach
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <select name="area" class="form-select form-select-sm" aria-label="Filtrar por área">
+                        <select name="area" onchange="this.form.submit()" class="form-select form-select-sm" aria-label="Filtrar por área">
                             <option value="">Todas as áreas</option>
                             @foreach($areas as $ar) <option value="{{ $ar->id }}" @selected((int) request('area') === $ar->id)>{{ $ar->nome }}</option> @endforeach
                         </select>
                     </div>
+                    <div class="col-md-2">@include('gestao.trabalhos._por-pagina')</div>
                     <div class="col-md-3 d-flex gap-1">
                         <button class="btn btn-sm btn-dark flex-fill"><i class="fa-solid fa-filter"></i> Filtrar</button>
                         <a href="{{ route('gestao.trabalhos.apresentacoes.index', $evento) }}" class="btn btn-sm btn-outline-secondary"><i class="fa-solid fa-eraser"></i> Limpar</a>
@@ -156,8 +162,23 @@
                 </div>
             </form>
 
-            @if($config->avaliacao_apresentacao_ativa && $trabalhos->total() > 0)
-                <x-lote-avaliadores :action="route('gestao.trabalhos.apresentacoes.lote', $evento)" :avaliadores="$avaliadores" :restricoes="$restricoes" />
+            @php
+                $filtrosAtivos = collect([
+                    request('q') ? 'busca "' . e(request('q')) . '"' : null,
+                    request('area') ? 'área: ' . e($areas->firstWhere('id', (int) request('area'))?->nome ?? '—') : null,
+                ])->filter();
+            @endphp
+            <div class="small text-muted mb-2">
+                <strong>{{ $trabalhos->total() }}</strong> trabalho(s) encontrado(s){!! $filtrosAtivos->isNotEmpty() ? ' · filtrando por ' . $filtrosAtivos->implode(' · ') : '' !!}
+            </div>
+
+
+            @if($trabalhos->total() > 0)
+                <x-lote-avaliadores :action="route('gestao.trabalhos.apresentacoes.lote', $evento)" :avaliadores="$avaliadores" :restricoes="$restricoes" :sessoes="$atividades"
+                    :acoes="array_values(array_filter([
+                        $config->avaliacao_apresentacao_ativa ? ['valor' => 'atribuir', 'rotulo' => 'Atribuir avaliadores', 'icone' => 'fa-user-plus', 'tom' => 'btn-outline-success'] : null,
+                        ['valor' => 'sessao', 'rotulo' => 'Vincular à sessão', 'icone' => 'fa-calendar-plus', 'tom' => 'btn-outline-primary'],
+                    ]))" />
             @endif
 
             <div class="lt">
@@ -189,6 +210,17 @@
                                 <small>{{ $t->sessao?->data_inicio?->format('d/m H:i') }}</small>
                             </div>
                             <div class="lt-aval"><span class="lt-rot">Aval.</span>{{ $concluidas }}/{{ $totalAv }}<div class="barra"><i style="width: {{ $totalAv ? min(100, round($concluidas / $totalAv * 100)) : 0 }}%"></i></div></div>
+                            @php
+                                $oc = $ocupacao[$t->id] ?? ['vinculados' => 0];
+                                $vinc = (int) $oc['vinculados'];
+                                [$limRot, $limCor] = match (true) {
+                                    $vinc === 0 => ['Sem avaliador (0/' . $limiteAvaliadores . ')', 'danger'],
+                                    $vinc < $limiteAvaliadores => ['Faltam ' . ($limiteAvaliadores - $vinc) . ' (' . $vinc . '/' . $limiteAvaliadores . ')', 'warning'],
+                                    $vinc === $limiteAvaliadores => ['Completo (' . $vinc . '/' . $limiteAvaliadores . ')', 'success'],
+                                    default => ['Acima do limite (' . $vinc . '/' . $limiteAvaliadores . ')', 'info'],
+                                };
+                            @endphp
+                            <div class="mt-1"><span class="badge text-bg-{{ $limCor }}" title="Avaliadores vinculados em relação ao limite de {{ $limiteAvaliadores }} por apresentação (recusas e desempate não contam)">{{ $limRot }}</span></div>
                             <div class="lt-data"><span class="lt-rot">Nota</span><strong>{{ $fmt($t->notaGeral()) }}</strong></div>
                         </div>
 

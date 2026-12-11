@@ -457,8 +457,8 @@ it('conta os avaliadores de cada apresentação: recusas e desempate não entram
 
 it('a gestão é avisada e a aprovação é recusada quando o trabalho já tem a meta de avaliadores', function () {
     $this->evento->trabalhoConfig->update(['avaliadores_por_apresentacao' => 1]);
-    avaliadorDireto($this->t3, 'ja@gmail.com');
     $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]]);
+    avaliadorDireto($this->t3, 'ja@gmail.com');
     $item = AvaliadorInscricaoTrabalho::sole();
 
     $this->actingAs($this->dono)->get(route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento))->assertOk()
@@ -472,8 +472,8 @@ it('a gestão é avisada e a aprovação é recusada quando o trabalho já tem a
 
 it('marcando "ultrapassar a meta" a gestão vincula mesmo assim', function () {
     $this->evento->trabalhoConfig->update(['avaliadores_por_apresentacao' => 1]);
-    avaliadorDireto($this->t3, 'ja@gmail.com');
     $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]]);
+    avaliadorDireto($this->t3, 'ja@gmail.com');
     $item = AvaliadorInscricaoTrabalho::sole();
 
     $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [$item->id], 'forcar' => 1])
@@ -536,4 +536,30 @@ it('os cartões do topo mostram a cobertura das apresentações', function () {
 
     $this->actingAs($this->dono)->get(route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento))->assertOk()
         ->assertSee('Trabalhos sem avaliador')->assertSee('Cobertura das apresentações: 1 de 4 trabalho(s) com 1 avaliador(es)')->assertSee('25%');
+});
+
+it('o formulário não lista trabalho que já tem o limite de avaliadores e a escolha dele é recusada no servidor', function () {
+    $this->evento->trabalhoConfig->update(['avaliadores_por_apresentacao' => 1]);
+    avaliadorDireto($this->t3, 'ja-lotou@gmail.com');   // t3 já tem 1 avaliador = limite
+
+    $this->actingAs($this->cand)->get($this->link)->assertOk()
+        ->assertDontSee($this->t3->titulo)->assertSee($this->t1->titulo)
+        ->assertSee('1 trabalho não aparece')->assertSee('número de avaliadores previsto (1)');
+
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]])
+        ->assertSessionHas('error');
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(0);
+});
+
+it('trabalho abaixo do limite continua disponível, e quem já havia escolhido o trabalho o mantém', function () {
+    $this->evento->trabalhoConfig->update(['avaliadores_por_apresentacao' => 2]);
+    avaliadorDireto($this->t3, 'um@gmail.com');   // 1 de 2: ainda tem vaga
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]])->assertSessionHasNoErrors();
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(1);
+
+    // outro avaliador direto lota o trabalho: a pessoa que já escolheu continua vendo e salvando a escolha
+    avaliadorDireto($this->t3, 'dois@gmail.com');
+    $this->actingAs($this->cand)->get($this->link)->assertOk()->assertSee($this->t3->titulo);
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]])->assertSessionHasNoErrors();
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(1);
 });

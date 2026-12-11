@@ -403,3 +403,55 @@ it('anonimato dos autores: avaliador não vê nomes na avaliação da apresenta�
     $html = $this->actingAs($this->dono)->get(route('gestao.trabalhos.config', $outro))->getContent();
     expect($html)->toMatch('/name="avaliacao_cega" value="1" id="cega"\s+checked/');
 });
+
+// ---------------- limite de avaliadores por apresentação ----------------
+
+it('o limite de avaliadores por apresentação é salvo na configuração e mostrado na tela', function () {
+    $dono = mkUser('admin', 'dono-lim@ex.com');
+    $ev = mkEvento($dono);
+    $ev->trabalhoConfig->update(['avaliacao_apresentacao_ativa' => false]);
+
+    $this->actingAs($dono)->get(route('gestao.trabalhos.apresentacoes.index', $ev))->assertOk()
+        ->assertSee('name="avaliadores_por_apresentacao"', false);
+
+    $this->actingAs($dono)->put(route('gestao.trabalhos.apresentacoes.config', $ev), [
+        'peso_apresentacao' => 30, 'avaliadores_por_apresentacao' => 3, 'sincronizar_criterios' => 1,
+    ])->assertSessionHasNoErrors();
+    expect($ev->trabalhoConfig->fresh()->avaliadores_por_apresentacao)->toBe(3);
+
+    // sem o campo no envio, o valor atual é mantido; valores fora de 1–10 são recusados
+    $this->put(route('gestao.trabalhos.apresentacoes.config', $ev), ['peso_apresentacao' => 40, 'sincronizar_criterios' => 1])->assertSessionHasNoErrors();
+    expect($ev->trabalhoConfig->fresh()->avaliadores_por_apresentacao)->toBe(3);
+    $this->put(route('gestao.trabalhos.apresentacoes.config', $ev), ['peso_apresentacao' => 40, 'avaliadores_por_apresentacao' => 0, 'sincronizar_criterios' => 1])
+        ->assertSessionHasErrors('avaliadores_por_apresentacao');
+    $this->put(route('gestao.trabalhos.apresentacoes.config', $ev), ['peso_apresentacao' => 40, 'avaliadores_por_apresentacao' => 11, 'sincronizar_criterios' => 1])
+        ->assertSessionHasErrors('avaliadores_por_apresentacao');
+});
+
+it('cada trabalho mostra a situação em relação ao limite e o filtro separa por ela', function () {
+    $dono = mkUser('admin', 'dono-lim2@ex.com');
+    $ev = mkEvento($dono);
+    $autor = mkUser('participante', 'autor-lim2@ex.com');
+    $ev->trabalhoConfig->update(['avaliacao_apresentacao_ativa' => true, 'avaliadores_por_apresentacao' => 2]);
+    $vazio = mkTrabalho($ev, $autor, ['titulo' => 'T vazio'], 'aprovado');
+    $parcial = mkTrabalho($ev, $autor, ['titulo' => 'T parcial'], 'aprovado');
+    $completo = mkTrabalho($ev, $autor, ['titulo' => 'T completo'], 'aprovado');
+    $excedido = mkTrabalho($ev, $autor, ['titulo' => 'T excedido'], 'aprovado');
+
+    $av = fn ($t, $mail, $extra = []) => \App\Models\ApresentacaoAvaliacao::create(array_merge(
+        ['trabalho_id' => $t->id, 'avaliador_id' => mkUser('avaliador', $mail)->id, 'status' => 'pendente'], $extra));
+    $av($parcial, 'p1@ex.com');
+    $av($completo, 'c1@ex.com'); $av($completo, 'c2@ex.com');
+    $av($excedido, 'e1@ex.com'); $av($excedido, 'e2@ex.com'); $av($excedido, 'e3@ex.com');
+    // recusa e desempate não contam para o limite
+    $av($vazio, 'v1@ex.com', ['status' => 'recusada']);
+    $av($parcial, 'p2@ex.com', ['desempate' => true]);
+
+    $this->actingAs($dono)->get(route('gestao.trabalhos.apresentacoes.index', $ev))->assertOk()
+        ->assertSee('Sem avaliador (0/2)')->assertSee('Faltam 1 (1/2)')->assertSee('Completo (2/2)')->assertSee('Acima do limite (3/2)');
+
+    $lista = fn ($situacao) => $this->get(route('gestao.trabalhos.apresentacoes.index', [$ev, 'situacao' => $situacao]))->assertOk();
+    $lista('abaixo_limite')->assertSee('T vazio')->assertSee('T parcial')->assertDontSee('T completo')->assertDontSee('T excedido');
+    $lista('limite_atingido')->assertSee('T completo')->assertSee('T excedido')->assertDontSee('T vazio')->assertDontSee('T parcial');
+    $lista('acima_limite')->assertSee('T excedido')->assertDontSee('T completo')->assertDontSee('T vazio');
+});
