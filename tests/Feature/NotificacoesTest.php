@@ -206,7 +206,7 @@ it('usuário exclui a própria inscrição de voluntário, menos se aprovado ou 
     expect(Voluntario::count())->toBe(1);
 });
 
-it('autor exclui o próprio trabalho em rascunho, retirado ou reprovado; em andamento ou aprovado, não', function () {
+it('autor exclui o próprio trabalho em rascunho, retirado ou rejeitado na triagem sem avaliação; em andamento, aprovado ou reprovado, não', function () {
     $this->actingAs($this->autor);
     $rascunho = mkTrabalho($this->evento, $this->autor, [], 'rascunho');
     $this->get(route('trabalhos.show', $rascunho))->assertSee('Excluir trabalho');
@@ -222,12 +222,17 @@ it('autor exclui o próprio trabalho em rascunho, retirado ou reprovado; em anda
         expect(\App\Models\Trabalho::find($t->id))->not->toBeNull();
     }
 
-    foreach (['retirado', 'reprovado'] as $status) {
+    foreach (['retirado', 'rejeitado_triagem'] as $status) {
         $t = mkTrabalho($this->evento, $this->autor, [], $status);
         $this->get(route('trabalhos.index'))->assertSee(route('trabalhos.excluir', $t), false);
         $this->delete(route('trabalhos.excluir', $t))->assertSessionHas('success');
         expect(\App\Models\Trabalho::find($t->id))->toBeNull();
     }
+
+    $reprovado = mkTrabalho($this->evento, $this->autor, [], 'reprovado');
+    $this->get(route('trabalhos.index'))->assertDontSee('Excluir este trabalho', false);
+    $this->delete(route('trabalhos.excluir', $reprovado))->assertForbidden();
+    expect(\App\Models\Trabalho::find($reprovado->id))->not->toBeNull();
 });
 
 it('trava: chamada de minicursos com propostas não pode ser excluída (nem por outro caminho), sem erro e com botão travado', function () {

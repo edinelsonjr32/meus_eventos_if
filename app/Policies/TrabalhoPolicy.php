@@ -30,10 +30,10 @@ class TrabalhoPolicy
         return $trabalho->submetido_por === $user->id && $trabalho->editavel();
     }
 
-    /** Excluir: somente o submetente, em rascunho, retirado, rejeitado na triagem ou reprovado (a exclusão é lógica e fica no histórico). */
+    /** Excluir: somente o submetente, em rascunho, retirado ou rejeitado na triagem, e nunca depois de avaliado (a exclusão é lógica e fica no histórico). */
     public function excluir(User $user, Trabalho $trabalho): bool
     {
-        return $trabalho->submetido_por === $user->id && in_array($trabalho->status, Trabalho::EXCLUIVEIS, true);
+        return $trabalho->excluivelPeloAutor($user);
     }
 
     /** Retirar: o submetente, antes de qualquer decisão. */

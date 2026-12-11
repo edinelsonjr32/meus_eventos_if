@@ -132,7 +132,10 @@ class TrabalhoWorkflow
     /** Exclusão lógica pelo autor: o trabalho some das listas, e o histórico fica guardado. @throws \DomainException */
     public function excluir(Trabalho $trabalho, User $user): void
     {
-        if ($trabalho->submetido_por !== $user->id || !in_array($trabalho->status, Trabalho::EXCLUIVEIS, true)) {
+        if ($trabalho->submetido_por === $user->id && $trabalho->foiAvaliado()) {
+            throw new \DomainException('Este trabalho já foi avaliado e não pode ser excluído. Ele faz parte do processo do evento; em caso de dúvida, fale com a organização.');
+        }
+        if (!$trabalho->excluivelPeloAutor($user)) {
             throw new \DomainException('Este trabalho não pode ser excluído. Se ele está em andamento, retire-o antes.');
         }
         $this->registrar($trabalho, $user, $trabalho->status, $trabalho->status, 'Excluído pelo autor');

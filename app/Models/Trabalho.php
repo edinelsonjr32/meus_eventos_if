@@ -12,8 +12,11 @@ class Trabalho extends Model
 {
     use SoftDeletes;
 
-    /** Situações em que o autor pode excluir o próprio trabalho (rascunho, retirado ou sem aprovação); em andamento, retire antes. */
-    public const EXCLUIVEIS = ['rascunho', 'retirado', 'rejeitado_triagem', 'reprovado'];
+    /**
+     * Situações em que o autor pode excluir o próprio trabalho (rascunho, retirado ou rejeitado na triagem); em andamento, retire antes.
+     * Mesmo nessas, trabalho já avaliado não é excluído pelo autor (ver foiAvaliado()).
+     */
+    public const EXCLUIVEIS = ['rascunho', 'retirado', 'rejeitado_triagem'];
 
     public const RASCUNHO = 'rascunho';
     public const SUBMETIDO = 'submetido';
@@ -388,6 +391,25 @@ class Trabalho extends Model
     public function statusRotulo(): string
     {
         return self::STATUS[$this->status] ?? $this->status;
+    }
+
+    /**
+     * Já passou por avaliação? Vale avaliação concluída (texto ou apresentação), decisão registrada ou reprovação.
+     * Depois disso o registro pertence ao processo do evento: o autor não o exclui.
+     */
+    public function foiAvaliado(): bool
+    {
+        return $this->decisao !== null
+            || $this->status === 'reprovado'
+            || $this->avaliacoes()->where(fn ($q) => $q->where('status', 'concluida')->orWhereNotNull('concluida_em'))->exists()
+            || $this->avaliacoesApresentacao()->where(fn ($q) => $q->where('status', 'concluida')->orWhereNotNull('concluida_em'))->exists();
+    }
+
+    /** O autor pode excluir? Só o submetente, em situação excluível e sem avaliação feita. */
+    public function excluivelPeloAutor(?User $user): bool
+    {
+        return $user !== null && $this->submetido_por === $user->id
+            && in_array($this->status, self::EXCLUIVEIS, true) && !$this->foiAvaliado();
     }
 
     /** O autor ainda pode editar o conteúdo? */
