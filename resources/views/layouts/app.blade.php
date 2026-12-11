@@ -402,7 +402,7 @@
             @php
                 $ehAvaliador = \Illuminate\Support\Facades\DB::table('evento_user')->where('user_id', Auth::id())->where('role', 'avaliador')->exists();
                 $ehAdmin = Auth::user()->role === 'admin';
-                $ehRecepcao = !$ehAdmin && \Illuminate\Support\Facades\DB::table('evento_user')->where('user_id', Auth::id())->where('role', 'recepcao')->exists();
+                $ehRecepcao = \Illuminate\Support\Facades\DB::table('evento_user')->where('user_id', Auth::id())->where('role', 'recepcao')->exists();   // vale também para administrador designado à recepção de um evento que não criou
                 $ehGestorFreq = \Illuminate\Support\Facades\DB::table('evento_user')->where('user_id', Auth::id())->where('role', 'gestor_frequencia')->exists();
                 $ehGestorTrab = !$ehAdmin && \App\Models\Evento::gestaoTrabalhosPor(Auth::user())->exists();
                 $naoLidas = Auth::user()->unreadNotifications()->count();

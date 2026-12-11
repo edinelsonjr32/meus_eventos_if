@@ -219,3 +219,17 @@ it('co-administrador continua credenciando e o admin de outro evento não', func
     $this->actingAs($co)->get(route('admin.eventos.credenciamento.index', $this->evento))->assertOk();
     $this->actingAs(mkUser('admin', 'outro@x.com'))->get(route('admin.eventos.credenciamento.index', $this->evento))->assertForbidden();
 });
+
+it('o item "Recepção" do menu aparece para quem foi designado, inclusive administrador de outro evento, e não para quem não foi', function () {
+    $outroAdmin = mkUser('admin', 'outro-admin@x.com');
+    $this->actingAs($outroAdmin)->get(route('notificacoes.index'))->assertOk()->assertDontSee('href="' . route('recepcao.index') . '"', false);
+
+    mkPapel($outroAdmin, $this->evento, 'recepcao');   // admin que não criou este evento, designado à recepção
+    $this->actingAs($outroAdmin)->get(route('notificacoes.index'))->assertOk()->assertSee('href="' . route('recepcao.index') . '"', false);
+    $this->get(route('recepcao.index'))->assertOk()->assertSee($this->evento->titulo);
+
+    $comum = recepcionista($this);
+    $this->actingAs($comum)->get(route('notificacoes.index'))->assertSee('href="' . route('recepcao.index') . '"', false);
+
+    $this->actingAs(mkUser('user', 'sem-papel@x.com'))->get(route('notificacoes.index'))->assertDontSee('href="' . route('recepcao.index') . '"', false);
+});
