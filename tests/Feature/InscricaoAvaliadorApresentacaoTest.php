@@ -289,3 +289,16 @@ it('a gestão vê o link para divulgar e a mensagem pronta; o link leva ao formu
     $this->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertRedirect(route('login'));
     $this->get(route('evento.publico.avaliar-apresentacoes', 'nao-existe'))->assertNotFound();
 });
+
+it('a página pública mostra o botão visível (verde) para se inscrever, e leva ao login se for visitante', function () {
+    $url = route('evento.publico.show', $this->evento->slug);
+    $form = route('avaliador.inscricao-apresentacao.show', $this->evento);
+
+    $html = $this->get($url)->assertOk()->assertSee('Seja avaliador(a) de apresentações')->assertSee('Entrar para me inscrever')->getContent();
+    expect($html)->toContain('class="btn btn-brand px-4"><i class="fa-solid fa-user-check');
+
+    $this->actingAs($this->cand)->get($url)->assertSee('Quero avaliar apresentações')->assertSee($form);
+
+    $this->evento->trabalhoConfig->update(['inscricao_avaliadores_ativa' => false]);
+    $this->get($url)->assertDontSee('Seja avaliador(a) de apresentações');
+});
