@@ -88,3 +88,12 @@ it('não libera depois da decisão da comissão', function () {
     $this->t->update(['status' => 'aprovado', 'decisao' => 'aprovado']);
     expect(fn () => $this->svc->liberarEdicao($this->a->fresh(), $this->gestor))->toThrow(DomainException::class, 'antes da decisão');
 });
+
+it('o painel do trabalho abre (sem erro 500) com a edição liberada, lida do banco como data', function () {
+    $this->svc->liberarEdicao($this->a->fresh(), $this->gestor);
+    $liberada = TrabalhoAvaliacao::find($this->a->id);
+
+    expect($liberada->edicao_liberada_em)->toBeInstanceOf(\Illuminate\Support\Carbon::class);
+    $this->actingAs($this->gestor)->get(route('gestao.trabalhos.show', $this->t))
+        ->assertOk()->assertSee('Alteração liberada em ' . $liberada->edicao_liberada_em->format('d/m/Y H:i'));
+});

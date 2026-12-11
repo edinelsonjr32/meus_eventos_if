@@ -23,7 +23,7 @@ class TrabalhoAvaliacao extends Model
     ];
 
     protected $casts = [
-        'desempate' => 'boolean', 'prazo' => 'datetime', 'concluida_em' => 'datetime', 'lembrete_enviado_em' => 'datetime', 'nota_final' => 'float',
+        'desempate' => 'boolean', 'prazo' => 'datetime', 'concluida_em' => 'datetime', 'lembrete_enviado_em' => 'datetime', 'edicao_liberada_em' => 'datetime', 'nota_final' => 'float',
     ];
 
     public const RECOMENDACOES = [
