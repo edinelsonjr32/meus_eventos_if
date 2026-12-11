@@ -327,6 +327,11 @@ it('identifica conflito também como coautor, orientador e coorientador (por e-m
     'nome curto (2 palavras) com e-mail de outra pessoa: vale o e-mail' => [['nome_completo' => 'Diana Candidata', 'email' => 'homonima@gmail.com', 'tipo_autor' => 'coautor'], null],
     'nome longo (3+ palavras) bate mesmo com e-mail diferente do da conta' => [['nome_completo' => 'Diana Maria Candidata', 'email' => 'outro-email@gmail.com', 'tipo_autor' => 'orientador'], 'nome coincide'],
     'nome longo bate mesmo com CPF diferente' => [['nome_completo' => 'Candidata Maria Diana', 'cpf' => '529.982.247-25', 'tipo_autor' => 'coorientador'], 'coorientador'],
+    'grafia Souza/Sousa e Luiz/Luis' => [['nome_completo' => 'Candidata Diana Maria', 'tipo_autor' => 'orientador'], 'orientador'],
+    'letras trocadas por equivalentes (k/c, z/s)' => [['nome_completo' => 'Diana Maria Kandidata', 'tipo_autor' => 'coautor'], 'coautor'],
+    'um erro de digitação em uma palavra (nome de 3+ palavras)' => [['nome_completo' => 'Diana Maria Candidato', 'tipo_autor' => 'orientador'], 'orientador'],
+    'duas palavras diferentes não bate' => [['nome_completo' => 'Diana Marta Candidato', 'tipo_autor' => 'coautor'], null],
+    'erro de digitação em nome de 2 palavras não vale' => [['nome_completo' => 'Diane Candidata', 'tipo_autor' => 'coautor'], null],
     'nome de uma palavra só não basta' => [['nome_completo' => 'Diana', 'tipo_autor' => 'coautor'], null],
     'nome parecido, mas diferente' => [['nome_completo' => 'Diana Maria Candidato Souza', 'tipo_autor' => 'coautor'], null],
 ]);
@@ -339,4 +344,17 @@ it('os trabalhos em que a pessoa consta não são listados para escolha; só um 
         ->assertSee('Não listados por conflito de interesse')->assertSee($meu->codigo . ' (');
     // o trabalho vai nos dados da tela só para o controle de horário, marcado como "proprio" (a lista filtra esses)
     expect($r->getContent())->toContain('\\u0022proprio\\u0022:true');
+});
+
+it('caso real: orientador escrito "Souza Júnior" sem e-mail nem CPF é reconhecido para a conta "Sousa junior"', function () {
+    $conta = mkUser('user', 'edinelson.sousa@ifpa.edu.br');
+    $conta->update(['name' => 'Edinelson Luís de Sousa junior']);
+    $t = trabalhoNaSessao($this->evento, mkUser('user', 'quem-submeteu@gmail.com'), $this->s3);
+    $t->autores()->create(['nome_completo' => 'Edinelson Luís de Souza Júnior', 'tipo_autor' => 'orientador', 'ordem' => 4, 'instituicao' => 'IFPA']);
+
+    expect(app(App\Services\TrabalhoWorkflow::class)->conflitoDeInteresse($t->fresh(), $conta))->toContain('orientador')->toContain('nome coincide');
+    // e quem tem o mesmo primeiro nome, mas é outra pessoa, não é barrado
+    $outra = mkUser('user', 'outra-pessoa@gmail.com');
+    $outra->update(['name' => 'Edinelson Teste']);
+    expect(app(App\Services\TrabalhoWorkflow::class)->conflitoDeInteresse($t->fresh(), $outra))->toBeNull();
 });

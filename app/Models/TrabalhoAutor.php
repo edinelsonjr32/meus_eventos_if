@@ -43,7 +43,9 @@ class TrabalhoAutor extends Model
     /**
      * Autor que os dados não identificam (listado só pelo nome, ou com e-mail/CPF diferentes dos da conta): o nome
      * completo é o indício. Vale só para o conflito de interesse, nunca para dar acesso a algo.
-     * Compara sem acentos, maiúsculas e ordem, ignorando "de/da/do/e"; exige 2 palavras (3 se o autor tem identificação).
+     * Compara sem acentos, maiúsculas e ordem, ignorando "de/da/do/e", e tolera grafias comuns (Sousa/Souza,
+     * Luis/Luiz, Kátia/Cátia, letras dobradas) e, em nomes de 3+ palavras, um erro de digitação em uma só palavra.
+     * Exige 2 palavras (3 se o autor tem identificação).
      */
     public function coincidePorNome(User $usuario): bool
     {
@@ -54,9 +56,9 @@ class TrabalhoAutor extends Model
         if (count($meu) < ($identificado ? 3 : 2)) {
             return false;
         }
-        $candidatos = array_filter([$usuario->name, $usuario->participante?->nome_completo]);
-        foreach ($candidatos as $nome) {
-            if (self::palavrasDoNome($nome) === $meu) {
+
+        foreach (array_filter([$usuario->name, $usuario->participante?->nome_completo]) as $nome) {
+            if (self::nomesSemelhantes($meu, self::palavrasDoNome($nome))) {
                 return true;
             }
         }
@@ -64,12 +66,39 @@ class TrabalhoAutor extends Model
         return false;
     }
 
-    /** @return array<int,string> palavras significativas do nome, sem acento, em minúsculas e ordenadas */
+    /** @param  array<int,string>  $a  @param  array<int,string>  $b */
+    private static function nomesSemelhantes(array $a, array $b): bool
+    {
+        if (count($a) !== count($b)) {
+            return false;
+        }
+        // palavras iguais (na grafia normalizada) saem dos dois lados; sobrando uma só de cada, vale um erro de digitação
+        $sobraA = array_values(array_diff($a, $b));
+        $sobraB = array_values(array_diff($b, $a));
+        if ($sobraA === [] && $sobraB === []) {
+            return true;
+        }
+        if (count($a) < 3 || count($sobraA) !== 1 || count($sobraB) !== 1) {
+            return false;
+        }
+        [$x, $y] = [$sobraA[0], $sobraB[0]];
+
+        return strlen($x) >= 5 && strlen($y) >= 5 && $x[0] === $y[0] && levenshtein($x, $y) <= 1;
+    }
+
+    /** @return array<int,string> palavras significativas do nome, sem acento, em minúsculas, com grafia normalizada */
     private static function palavrasDoNome(?string $nome): array
     {
         $texto = \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii((string) $nome));
         $palavras = preg_split('/[^a-z]+/', $texto, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $palavras = array_values(array_unique(array_filter($palavras, fn ($p) => !in_array($p, ['de', 'da', 'do', 'das', 'dos', 'e'], true))));
+        $palavras = array_filter($palavras, fn ($p) => !in_array($p, ['de', 'da', 'do', 'das', 'dos', 'e'], true));
+        $palavras = array_map(function (string $p) {
+            $p = strtr($p, ['ph' => 'f', 'th' => 't', 'ck' => 'c']);
+            $p = preg_replace('/(.)\1+/', '$1', $p);                        // ss, rr, tt... viram uma letra
+
+            return strtr($p, ['z' => 's', 'y' => 'i', 'w' => 'v', 'k' => 'c']);   // Souza=Sousa, Luiz=Luis, Kátia=Cátia
+        }, $palavras);
+        $palavras = array_values(array_unique($palavras));
         sort($palavras);
 
         return $palavras;
