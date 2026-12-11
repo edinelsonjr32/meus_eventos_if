@@ -26,6 +26,7 @@ class InscricaoAvaliadorGestaoController extends Controller
         $status = in_array($request->query('status'), ['aguardando', 'aprovada', 'recusada', 'todas'], true) ? $request->query('status') : 'aguardando';
         $situacao = in_array($request->query('situacao'), ['sem_avaliador', 'abaixo_meta', 'completo', 'com_interessados'], true) ? $request->query('situacao') : '';
         $q = trim((string) $request->query('q'));
+        $areaId = (int) $request->query('area') ?: null;
         $meta = $this->servico->meta($evento);
 
         $dados = [];
@@ -55,6 +56,7 @@ class InscricaoAvaliadorGestaoController extends Controller
                 'inscricoesAvaliadores as aprovadas_count' => fn ($i) => $i->where('status', 'aprovada'),
             ])->where('evento_id', $evento->id)->where('status', 'aprovado')
                 ->when($q !== '', fn ($qq) => $qq->where(fn ($w) => $w->where('titulo', 'like', "%{$q}%")->orWhere('codigo', 'like', "%{$q}%")))
+                ->when($areaId, fn ($qq) => $qq->where('area_tematica_id', $areaId))
                 ->when($situacao === 'sem_avaliador', fn ($qq) => $qq->whereDoesntHave('avaliacoesApresentacao', $vinc))
                 ->when($situacao === 'abaixo_meta', fn ($qq) => $qq->has('avaliacoesApresentacao', '>=', 1, 'and', $vinc)->has('avaliacoesApresentacao', '<', $meta, 'and', $vinc))
                 ->when($situacao === 'completo', fn ($qq) => $qq->has('avaliacoesApresentacao', '>=', $meta, 'and', $vinc))
@@ -77,7 +79,7 @@ class InscricaoAvaliadorGestaoController extends Controller
 
         return view('gestao.trabalhos.inscricoes-avaliadores', $dados + [
             'evento' => $evento, 'config' => $evento->trabalhoConfig, 'resumo' => $this->servico->resumo($evento), 'limite' => $this->servico->limite($evento),
-            'link' => $this->servico->link($evento), 'visao' => $visao, 'status' => $status, 'situacao' => $situacao, 'meta' => $meta, 'q' => $q, 'aberta' => $this->servico->aberta($evento), 'motivoFechada' => $this->servico->motivoFechada($evento),
+            'link' => $this->servico->link($evento), 'visao' => $visao, 'status' => $status, 'situacao' => $situacao, 'areaId' => $areaId, 'areas' => $evento->areasTematicas()->get(), 'meta' => $meta, 'q' => $q, 'aberta' => $this->servico->aberta($evento), 'motivoFechada' => $this->servico->motivoFechada($evento),
         ]);
     }
 

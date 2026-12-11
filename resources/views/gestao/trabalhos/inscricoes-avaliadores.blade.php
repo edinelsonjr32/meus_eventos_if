@@ -148,6 +148,14 @@
                         </select>
                     @endif
                 </div>
+                @if($visao === 'trabalhos' && $areas->isNotEmpty())
+                    <div class="col-md-3">
+                        <select name="area" class="form-select form-select-sm">
+                            <option value="">Todas as áreas</option>
+                            @foreach($areas as $a)<option value="{{ $a->id }}" @selected($areaId === $a->id)>{{ $a->nome }}</option>@endforeach
+                        </select>
+                    </div>
+                @endif
                 <div class="col-auto"><button class="btn btn-sm btn-primary-custom fw-bold">Filtrar</button>
                     <a href="{{ $rota(['visao' => $visao]) }}" class="btn btn-sm btn-outline-secondary">Limpar</a></div>
             </form>

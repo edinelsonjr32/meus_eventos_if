@@ -51,7 +51,7 @@ class InscricaoApresentacaoController extends Controller
                 'id' => $t->id, 'codigo' => $t->codigo, 'titulo' => $t->titulo,
                 'tipo' => TrabalhoConfig::TIPOS[$t->tipo_trabalho] ?? null,
                 'modalidade' => Trabalho::MODALIDADES[$t->modalidade_apresentacao] ?? null,
-                'area' => $t->area?->nome,
+                'area' => $t->area?->nome, 'area_id' => $t->area_tematica_id,
                 'sessao_id' => $t->atividade_id, 'sessao' => $t->sessao?->titulo ?? 'Sem sessão definida',
                 'quando' => $iv ? $iv[0]->format('d/m/Y H:i') . ' às ' . $iv[1]->format('H:i') : null,
                 'ini' => $iv ? $iv[0]->timestamp : null, 'fim' => $iv ? $iv[1]->timestamp : null, 'usa_sessao' => $iv ? $iv[3] : false,
@@ -63,7 +63,14 @@ class InscricaoApresentacaoController extends Controller
             ];
         });
 
+        // botões de área temática: só as áreas dos trabalhos que a pessoa pode escolher, com a quantidade de cada uma
+        $visiveis = $trabalhos->reject(fn ($t) => $t['proprio'])->values();
+        $areas = $visiveis->filter(fn ($t) => $t['area_id'])->groupBy('area_id')->map(fn ($g) => ['id' => $g->first()['area_id'], 'nome' => $g->first()['area'], 'n' => $g->count()])
+            ->sortBy('nome', SORT_NATURAL | SORT_FLAG_CASE)->values();
+        $semArea = $visiveis->filter(fn ($t) => !$t['area_id'])->count();
+
         return view('avaliador.inscricao-apresentacao', [
+            'areas' => $areas, 'semArea' => $semArea, 'totalVisiveis' => $visiveis->count(),
             'evento' => $evento, 'ctx' => $ctx, 'inscricao' => $ctx->inscricao, 'motivoFechada' => $motivoFechada,
             'limite' => $this->servico->limite($evento), 'participante' => $participante, 'token' => $token, 'bloqueioPessoa' => $bloqueioPessoa, 'trabalhos' => $trabalhos,
             'vinculados' => $ctx->itens->where('status', 'aprovada')->count(),

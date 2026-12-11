@@ -89,12 +89,27 @@
                         <h6 class="fw-bold text-success m-0"><i class="fa-solid fa-person-chalkboard me-1"></i> Trabalhos que quero avaliar</h6>
                         <span class="badge" :class="usados >= limite ? 'bg-danger' : 'bg-success'"><span x-text="usados"></span> de {{ $limite }} escolhidos</span>
                     </div>
-                    <input type="search" x-model="busca" class="form-control form-control-sm mb-3" placeholder="Buscar por código, título ou área...">
+                    <input type="search" x-model="busca" class="form-control form-control-sm mb-2" placeholder="Buscar por código, título ou área...">
+
+                    @if($areas->isNotEmpty())
+                        <div class="mb-3">
+                            <div class="small fw-bold text-secondary mb-1"><i class="fa-solid fa-layer-group me-1"></i> Filtrar por área temática</div>
+                            <div class="d-flex flex-wrap gap-1">
+                                <button type="button" class="btn btn-sm" :class="area === '' ? 'btn-success' : 'btn-outline-success'" @click="area = ''">Todas <span class="badge text-bg-light ms-1">{{ $totalVisiveis }}</span></button>
+                                @foreach($areas as $a)
+                                    <button type="button" class="btn btn-sm" :class="area === '{{ $a['id'] }}' ? 'btn-success' : 'btn-outline-success'" @click="area = '{{ $a['id'] }}'">{{ $a['nome'] }} <span class="badge text-bg-light ms-1">{{ $a['n'] }}</span></button>
+                                @endforeach
+                                @if($semArea > 0)
+                                    <button type="button" class="btn btn-sm" :class="area === 'sem' ? 'btn-secondary' : 'btn-outline-secondary'" @click="area = 'sem'">Sem área definida <span class="badge text-bg-light ms-1">{{ $semArea }}</span></button>
+                                @endif
+                            </div>
+                        </div>
+                    @endif
 
                     @if($ocultos->isNotEmpty())
                         <div class="small text-muted mb-3"><i class="fa-solid fa-eye-slash me-1"></i> Não listados por conflito de interesse (você consta no trabalho): {{ $ocultos->implode('; ') }}.</div>
                     @endif
-                    <template x-if="grupos().length === 0"><p class="text-muted small mb-0">Nenhum trabalho aprovado disponível para avaliação da apresentação.</p></template>
+                    <template x-if="grupos().length === 0"><p class="text-muted small mb-0">Nenhum trabalho encontrado com esses filtros.</p></template>
                     <template x-for="g in grupos()" :key="g.chave">
                         <div class="mb-3">
                             <div class="fw-bold small text-uppercase text-secondary border-bottom pb-1 mb-2">
@@ -128,7 +143,7 @@
     <script>
         function inscricaoAvaliador(trabalhos, limite, vinculados, marcados) {
             return {
-                lista: trabalhos, limite, vinculados, sel: marcados, busca: '',
+                lista: trabalhos, limite, vinculados, sel: marcados, busca: '', area: '',
                 get usados() { return this.vinculados + this.sel.length; },
                 marcado(t) { return t.status === 'aprovada' || this.sel.includes(t.id); },
                 alternar(t) { this.sel = this.sel.includes(t.id) ? this.sel.filter(i => i !== t.id) : [...this.sel, t.id]; },
@@ -153,7 +168,7 @@
                 desabilitado(t) { return t.status === 'aprovada' || t.status === 'recusada' || !!t.bloqueio || (!this.sel.includes(t.id) && !!this.motivo(t)); },
                 grupos() {
                     const termo = this.busca.trim().toLowerCase();
-                    const itens = this.lista.filter(t => !t.proprio).filter(t => !termo || [t.codigo, t.titulo, t.area, t.sessao].filter(Boolean).join(' ').toLowerCase().includes(termo));
+                    const itens = this.lista.filter(t => !t.proprio).filter(t => !this.area || (this.area === 'sem' ? !t.area_id : String(t.area_id) === this.area)).filter(t => !termo || [t.codigo, t.titulo, t.area, t.sessao].filter(Boolean).join(' ').toLowerCase().includes(termo));
                     const mapa = new Map();
                     itens.forEach(t => {
                         const chave = t.sessao_id || 0;
