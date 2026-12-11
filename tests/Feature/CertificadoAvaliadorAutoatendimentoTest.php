@@ -119,3 +119,14 @@ it('certificado sem lista (modelo antigo) continua com uma única página', func
 
     expect($html)->not->toContain('Trabalhos avaliados</h2>');
 });
+
+it('a 2ª página da lista não repete o brasão', function () {
+    $render = fn () => view('certificados.modelo_oficial', [
+        'textoCabecalho' => 'X', 'textoCorpo' => 'corpo', 'textoRodape' => '', 'imgFundo' => null, 'imgBrasao' => 'data:image/png;base64,AAAA',
+        'assinaturas' => collect(), 'hashCert' => 'H', 'urlValidacao' => 'http://x', 'emitidoEm' => now(),
+        'trabalhosAvaliados' => collect([$this->t1]),
+    ])->render();
+
+    // o brasão aparece uma única vez: no cabeçalho da 1ª página
+    expect(substr_count($render(), 'data:image/png;base64,AAAA'))->toBe(1);
+});

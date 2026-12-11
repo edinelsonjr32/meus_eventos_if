@@ -58,7 +58,7 @@
         .qr-code { float: right; width: 70px; height: 70px; margin-top: -20px; }
 
         /* 2ª página opcional: lista de trabalhos avaliados (mesmo fundo e mesma identidade da 1ª) */
-        .pagina-lista { page-break-before: always; padding: 45px 60px 0 60px; text-align: center; position: relative; z-index: 10; }
+        .pagina-lista { page-break-before: always; padding: 60px 60px 0 60px; text-align: center; position: relative; z-index: 10; }
         .pagina-lista h2 { text-transform: uppercase; color: #064e3b; font-size: 26px; margin: 8px 0 4px 0; border-bottom: 2px solid #daa520; display: inline-block; padding-bottom: 4px; }
         .pagina-lista .sub { font-size: 13px; color: #444; margin: 8px 0 14px 0; }
         .lista-trabalhos { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
@@ -139,9 +139,6 @@
     @if(!empty($trabalhosAvaliados) && $trabalhosAvaliados->isNotEmpty())
         @foreach($trabalhosAvaliados->chunk(9) as $grupo)
             <div class="pagina-lista">
-                @if($imgBrasao)
-                    <img src="{{ $imgBrasao }}" style="height: 55px;">
-                @endif
                 <div><h2>Trabalhos avaliados</h2></div>
                 <div class="sub">
                     Relação dos {{ $trabalhosAvaliados->count() }} {{ $trabalhosAvaliados->count() === 1 ? 'trabalho avaliado' : 'trabalhos avaliados' }} na fase de avaliação escrita
