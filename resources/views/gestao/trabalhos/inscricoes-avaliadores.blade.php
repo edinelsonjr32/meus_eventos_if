@@ -23,6 +23,29 @@
                 <span class="sb" style="background:#f1f5f9;color:#475569;border-color:#cbd5e1;"><i class="fa-solid fa-ban"></i> {{ $resumo['recusadas'] }} recusada(s)</span>
             </div>
 
+            {{-- Link para divulgar nos grupos --}}
+            @php
+                $c = $config;
+                $mensagem = "📢 *Inscrições para avaliador(a) de apresentações* — {$evento->titulo}\n\n"
+                    . "Quer avaliar apresentações de trabalhos? Faça sua inscrição e escolha até {$limite} trabalho(s) para avaliar."
+                    . ($c->inscricao_avaliadores_fim ? "\n⏰ Inscrições até " . $c->inscricao_avaliadores_fim->format('d/m/Y \à\s H:i') . '.' : '')
+                    . "\n\n👉 {$link}\n\nA organização analisa as escolhas e confirma os vínculos por e-mail.";
+            @endphp
+            <div class="glass-card bg-white mb-3" x-data="{ copiado: '' , copiar(t, k) { navigator.clipboard.writeText(t).then(() => { this.copiado = k; setTimeout(() => this.copiado = '', 2000); }); } }">
+                <h6 class="fw-bold text-success mb-2"><i class="fa-solid fa-share-nodes me-1"></i> Link para divulgar nos grupos</h6>
+                <div class="input-group input-group-sm mb-2">
+                    <input type="text" class="form-control" readonly value="{{ $link }}" id="linkInscricao" onclick="this.select()">
+                    <button type="button" class="btn btn-outline-success" @click="copiar(document.getElementById('linkInscricao').value, 'link')"><i class="fa-regular fa-copy me-1"></i> <span x-text="copiado === 'link' ? 'Copiado!' : 'Copiar link'"></span></button>
+                    <a class="btn btn-outline-secondary" href="{{ $link }}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Abrir</a>
+                </div>
+                <details>
+                    <summary class="small fw-bold text-success" style="cursor:pointer;">Mensagem pronta para WhatsApp</summary>
+                    <textarea class="form-control form-control-sm mt-2 font-monospace" rows="7" readonly id="msgInscricao">{{ $mensagem }}</textarea>
+                    <button type="button" class="btn btn-sm btn-outline-success mt-2" @click="copiar(document.getElementById('msgInscricao').value, 'msg')"><i class="fa-regular fa-copy me-1"></i> <span x-text="copiado === 'msg' ? 'Copiada!' : 'Copiar mensagem'"></span></button>
+                </details>
+                @unless($aberta)<div class="small text-warning mt-2"><i class="fa-solid fa-triangle-exclamation me-1"></i> As inscrições não estão abertas agora ({{ lcfirst(rtrim($motivoFechada, '.')) }}). O link só funciona para inscrever depois que elas abrirem.</div>@endunless
+            </div>
+
             {{-- Janela e limite --}}
             <form method="POST" action="{{ route('gestao.trabalhos.inscricoes-avaliadores.config', $evento) }}" class="glass-card bg-white mb-4" data-validar>
                 @csrf @method('PUT')

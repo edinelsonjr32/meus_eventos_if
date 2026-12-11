@@ -55,6 +55,8 @@ Route::prefix('e/{slug}/trabalhos-publicados')->name('anais.')->middleware('thro
 Route::prefix('e')->group(function () {
     Route::get('/{slug}', [EventoPublicoController::class, 'show'])->name('evento.publico.show');
     Route::get('/{slug}/programacao', [EventoPublicoController::class, 'programacao'])->name('evento.publico.programacao');
+    // Link para divulgar nos grupos: leva ao formulário (quem não está logado entra e volta para ele)
+    Route::get('/{slug}/avaliar-apresentacoes', [\App\Http\Controllers\Avaliador\InscricaoApresentacaoController::class, 'entrar'])->name('evento.publico.avaliar-apresentacoes');
     Route::get('/{slug}/noticias/{noticia}/anexos/{anexo}', [EventoPublicoController::class, 'anexoNoticia'])->whereNumber(['noticia', 'anexo'])->name('evento.publico.noticia.anexo');
     // A inscrição exige conta: quem não está logado é levado ao login/cadastro e volta ao evento depois
     Route::post('/{slug}', [EventoPublicoController::class, 'store'])->middleware('auth')->name('evento.publico.store');

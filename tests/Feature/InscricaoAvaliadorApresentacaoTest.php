@@ -275,3 +275,17 @@ it('o limite pode ser alterado depois: reduzir não desfaz vínculos e aumentar 
     $this->post($this->url, $this->dados + ['trabalhos' => [$this->t1b->id]])->assertSessionHas('success');
     expect(AvaliadorInscricaoTrabalho::count())->toBe(3);
 });
+
+it('a gestão vê o link para divulgar e a mensagem pronta; o link leva ao formulário e pede login a visitantes', function () {
+    $link = route('evento.publico.avaliar-apresentacoes', $this->evento->slug);
+
+    $this->actingAs($this->dono)->get(route('gestao.trabalhos.inscricoes-avaliadores.index', $this->evento))->assertOk()
+        ->assertSee('Link para divulgar nos grupos')->assertSee($link)->assertSee('Mensagem pronta para WhatsApp')->assertSee('até 2 trabalho(s)');
+
+    $this->actingAs($this->cand)->get($link)->assertRedirect(route('avaliador.inscricao-apresentacao.show', $this->evento));
+
+    auth()->logout();
+    $this->get($link)->assertRedirect(route('avaliador.inscricao-apresentacao.show', $this->evento));
+    $this->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertRedirect(route('login'));
+    $this->get(route('evento.publico.avaliar-apresentacoes', 'nao-existe'))->assertNotFound();
+});

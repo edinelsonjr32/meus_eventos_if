@@ -56,7 +56,7 @@ class InscricaoAvaliadorGestaoController extends Controller
 
         return view('gestao.trabalhos.inscricoes-avaliadores', $dados + [
             'evento' => $evento, 'config' => $evento->trabalhoConfig, 'resumo' => $this->servico->resumo($evento), 'limite' => $this->servico->limite($evento),
-            'visao' => $visao, 'status' => $status, 'q' => $q, 'aberta' => $this->servico->aberta($evento), 'motivoFechada' => $this->servico->motivoFechada($evento),
+            'link' => route('evento.publico.avaliar-apresentacoes', $evento->slug), 'visao' => $visao, 'status' => $status, 'q' => $q, 'aberta' => $this->servico->aberta($evento), 'motivoFechada' => $this->servico->motivoFechada($evento),
         ]);
     }
 

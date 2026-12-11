@@ -18,6 +18,15 @@ class InscricaoApresentacaoController extends Controller
     {
     }
 
+    /** Endereço curto para divulgação: segue para o formulário (o login, se faltar, devolve a pessoa para ele). */
+    public function entrar(string $slug)
+    {
+        $evento = Evento::where('slug', $slug)->firstOrFail();
+        abort_unless($evento->trabalhoConfig, 404);
+
+        return redirect()->route('avaliador.inscricao-apresentacao.show', $evento);
+    }
+
     public function show(Request $request, Evento $evento, ParticipanteDaConta $contas)
     {
         abort_unless($evento->trabalhoConfig, 404);
