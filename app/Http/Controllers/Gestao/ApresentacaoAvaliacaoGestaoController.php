@@ -28,8 +28,7 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
         $config = $evento->trabalhoConfig;
         $atividadeId = $request->integer('atividade') ?: null;
 
-        $trabalhos = $evento->trabalhos()->where('status', 'aprovado')
-            ->when($atividadeId, fn ($q) => $q->where('atividade_id', $atividadeId))
+        $trabalhos = $this->consulta($request, $evento, $atividadeId)
             ->with(['sessao', 'avaliacoesApresentacao.avaliador', 'avaliacoes.avaliador', 'autores', 'evento.trabalhoConfig', 'certificados'])
             ->orderBy('atividade_id')->orderBy('codigo')->paginate(20)->withQueryString();
 
@@ -47,7 +46,57 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
             'criterios' => $criterios,
             'criteriosUsados' => ApresentacaoAvaliacaoNota::whereIn('criterio_id', $criterios->pluck('id'))->pluck('criterio_id')->unique()->values()->all(),
             'avaliadores' => $avaliadores,
+            'areas' => $evento->areasTematicas,
+            'situacoes' => self::SITUACOES,
         ]);
+    }
+
+    /** Situações de filtro da fila de apresentações. */
+    public const SITUACOES = [
+        'sem_avaliador' => 'Sem avaliador atribuído',
+        'em_avaliacao' => 'Avaliação em andamento',
+        'avaliados' => 'Avaliação concluída',
+        'apresentado' => 'Marcado como apresentado',
+        'nao_apresentado' => 'Ainda não apresentado',
+        'aprovado' => 'Aprovado após a apresentação',
+        'reprovado' => 'Reprovado após a apresentação',
+    ];
+
+    /** Trabalhos aprovados do evento com os filtros da tela (busca, sessão, categoria, área, situação e avaliador). */
+    private function consulta(Request $request, Evento $evento, ?int $atividadeId)
+    {
+        $ativas = fn ($q) => $q->where('status', '!=', 'recusada');
+        $andamento = ['pendente', 'em_andamento'];
+
+        $query = $evento->trabalhos()->where('status', 'aprovado')
+            ->when($atividadeId, fn ($q) => $q->where('atividade_id', $atividadeId));
+
+        if ($busca = trim((string) $request->input('q'))) {
+            $like = '%' . addcslashes($busca, '%_\\') . '%';
+            $query->where(fn ($q) => $q->where('titulo', 'like', $like)->orWhere('codigo', 'like', $like)
+                ->orWhereHas('autores', fn ($a) => $a->where('nome_completo', 'like', $like)->orWhere('cpf', 'like', $like)));
+        }
+        if ($tipo = $request->input('tipo')) {
+            $query->where('tipo_trabalho', $tipo);
+        }
+        if ($area = $request->integer('area')) {
+            $query->where('area_tematica_id', $area);
+        }
+        if ($avaliador = $request->integer('avaliador')) {
+            $query->whereHas('avaliacoesApresentacao', fn ($q) => $q->where('avaliador_id', $avaliador)->where('status', '!=', 'recusada'));
+        }
+        match ($request->input('situacao')) {
+            'sem_avaliador' => $query->whereDoesntHave('avaliacoesApresentacao', $ativas),
+            'em_avaliacao' => $query->whereHas('avaliacoesApresentacao', fn ($q) => $q->whereIn('status', $andamento)),
+            'avaliados' => $query->whereHas('avaliacoesApresentacao', fn ($q) => $q->where('status', 'concluida'))
+                ->whereDoesntHave('avaliacoesApresentacao', fn ($q) => $q->whereIn('status', $andamento)),
+            'apresentado' => $query->where('apresentado', true),
+            'nao_apresentado' => $query->where(fn ($q) => $q->where('apresentado', false)->orWhereNull('apresentado')),
+            'aprovado', 'reprovado' => $query->where('resultado_apresentacao', $request->input('situacao')),
+            default => null,
+        };
+
+        return $query;
     }
 
     public function salvarConfig(Request $request, Evento $evento)

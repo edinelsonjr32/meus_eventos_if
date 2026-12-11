@@ -112,18 +112,47 @@
             </div>
 
             <form method="GET" class="glass-card bg-white mb-3">
-                <div class="row g-2 align-items-center">
-                    <div class="col-md-5">
-                        <select name="atividade" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Filtrar por sessão">
+                <div class="row g-2 filtros-grid">
+                    <div class="col-md-4"><input type="text" name="q" value="{{ request('q') }}" class="form-control form-control-sm" placeholder="Título, protocolo, autor ou CPF" aria-label="Buscar trabalho"></div>
+                    <div class="col-md-4">
+                        <select name="atividade" class="form-select form-select-sm" aria-label="Filtrar por sessão">
                             <option value="">Todas as sessões de apresentação</option>
                             @foreach($atividades as $a)
                                 <option value="{{ $a->id }}" @selected($atividadeId === $a->id)>{{ $a->titulo }} ({{ $a->data_inicio->format('d/m H:i') }})</option>
                             @endforeach
                         </select>
                     </div>
-                    <div class="col-md-7 small text-muted">
-                        Marque <strong>Apresentado</strong> na linha do trabalho (ou deixe a frequência do autor confirmar). Os avaliadores lançam a nota da apresentação separadamente.
+                    <div class="col-md-4">
+                        <select name="situacao" class="form-select form-select-sm" aria-label="Filtrar por situação">
+                            <option value="">Todas as situações</option>
+                            @foreach($situacoes as $v => $r) <option value="{{ $v }}" @selected(request('situacao') === $v)>{{ $r }}</option> @endforeach
+                        </select>
                     </div>
+                    <div class="col-md-3">
+                        <select name="avaliador" class="form-select form-select-sm" aria-label="Filtrar por avaliador">
+                            <option value="">Qualquer avaliador</option>
+                            @foreach($avaliadores as $av) <option value="{{ $av->id }}" @selected((int) request('avaliador') === $av->id)>{{ $av->name }}</option> @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <select name="tipo" class="form-select form-select-sm" aria-label="Filtrar por categoria">
+                            <option value="">Todas as categorias</option>
+                            @foreach(\App\Models\TrabalhoConfig::TIPOS as $v => $r) <option value="{{ $v }}" @selected(request('tipo') === $v)>{{ $r }}</option> @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <select name="area" class="form-select form-select-sm" aria-label="Filtrar por área">
+                            <option value="">Todas as áreas</option>
+                            @foreach($areas as $ar) <option value="{{ $ar->id }}" @selected((int) request('area') === $ar->id)>{{ $ar->nome }}</option> @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-3 d-flex gap-1">
+                        <button class="btn btn-sm btn-dark flex-fill"><i class="fa-solid fa-filter"></i> Filtrar</button>
+                        <a href="{{ route('gestao.trabalhos.apresentacoes.index', $evento) }}" class="btn btn-sm btn-outline-secondary"><i class="fa-solid fa-eraser"></i> Limpar</a>
+                    </div>
+                </div>
+                <div class="small text-muted mt-2">
+                    Marque <strong>Apresentado</strong> na linha do trabalho (ou deixe a frequência do autor confirmar). Os avaliadores lançam a nota da apresentação separadamente.
                 </div>
             </form>
 
@@ -204,7 +233,7 @@
                         </div>
                     </div>
                 @empty
-                    <div class="text-center text-muted py-5"><i class="fa-regular fa-folder-open fs-3 d-block mb-2 opacity-50"></i> Nenhum trabalho aprovado{{ $atividadeId ? ' nesta sessão' : '' }}. Trabalhos com ressalvas entram aqui depois da correção e da aprovação.</div>
+                    <div class="text-center text-muted py-5"><i class="fa-regular fa-folder-open fs-3 d-block mb-2 opacity-50"></i> @if(request()->hasAny(['q', 'situacao', 'avaliador', 'tipo', 'area', 'atividade']) && collect(request()->only(['q', 'situacao', 'avaliador', 'tipo', 'area', 'atividade']))->filter()->isNotEmpty())Nenhum trabalho encontrado com esses filtros.@else Nenhum trabalho aprovado{{ $atividadeId ? ' nesta sessão' : '' }}. Trabalhos com ressalvas entram aqui depois da correção e da aprovação.@endif</div>
                 @endforelse
             </div>
 
