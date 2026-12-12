@@ -121,7 +121,7 @@
             da atividade <span class="highlight">&nbsp; {{ $atividade->titulo }} &nbsp;</span>,
             parte integrante do evento <strong>{{ $evento->titulo }}</strong>,
             realizado em {{ $atividade->data_inicio->format('d/m/Y') }},
-            contabilizando a carga horária total de <strong>{{ $atividade->carga_horaria }} horas</strong>.
+            contabilizando a carga horária total de <strong>{{ \App\Support\Horas::formatar($atividade->carga_horaria) }} horas</strong>.
         </div>
 
         <div class="footer-signatures">

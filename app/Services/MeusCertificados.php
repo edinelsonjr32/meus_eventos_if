@@ -25,7 +25,7 @@ class MeusCertificados
             ->filter(fn ($r) => $r->atividade?->evento && $r->atividade->emiteCertificado())
             ->each(fn ($r) => $itens->push((object) [
                 'titulo' => $r->atividade->titulo,
-                'descricao' => $r->funcaoRotulo() . ' · ' . $r->atividade->evento->titulo . ' · ' . (float) $r->atividade->carga_horaria . 'h',
+                'descricao' => $r->funcaoRotulo() . ' · ' . $r->atividade->evento->titulo . ' · ' . \App\Support\Horas::curto($r->atividade->carga_horaria),
                 'url' => route('certificado.atividade.meu', $r),
             ]));
 

@@ -36,6 +36,7 @@ class AtividadeController extends Controller
     {
         $this->authorize('gerenciar', $evento);
         $this->normalizarCurriculos($request);
+        $request->merge(['carga_horaria' => \App\Support\Horas::normalizar($request->input('carga_horaria'))]);
 
         $validated = $request->validate([
             'titulo' => 'required|string|max:255',
@@ -47,21 +48,21 @@ class AtividadeController extends Controller
             'ignorar_conflito' => 'nullable|boolean',
             'data_inicio' => 'required_without:turnos|nullable|date',
             'turnos' => 'nullable|array|max:31',
-            'carga_horaria' => 'required|integer|min:1|max:1000',
+            'carga_horaria' => self::REGRA_HORAS,
             'gera_certificado' => 'nullable|boolean',
             'sessao_trabalhos' => 'nullable|boolean',
             'qr_rotativo' => 'nullable|boolean',
             'vagas' => 'nullable|integer|min:0',
             'voluntarios_necessarios' => 'nullable|integer|min:0|max:200',
             ...self::REGRAS_MINISTRANTES,
-        ], ['local_id.exists' => 'Escolha um local ativo cadastrado neste evento.'] + self::MENSAGENS_MINISTRANTES);
+        ], ['local_id.exists' => 'Escolha um local ativo cadastrado neste evento.'] + self::MENSAGENS_MINISTRANTES + self::MENSAGENS_HORAS);
 
         if ($erro = $this->erroNosMinistrantes($request)) {
             return back()->withInput()->withErrors(['ministrantes' => $erro]);
         }
 
         // CORREÇÃO 1: Cast para (int) para evitar TypeError no Carbon
-        $horas = (int) $validated['carga_horaria'];
+        $horas = (float) $validated['carga_horaria'];
 
         // CORREÇÃO 2: Cálculo seguro da data_fim
         $turnos = Disponibilidade::normalizar($request->input('turnos'), $evento->diasDoEvento()->all()) ?: null;
@@ -97,6 +98,16 @@ class AtividadeController extends Controller
 
         return back()->with('success', 'Atividade adicionada com sucesso à programação!');
     }
+
+    /** Carga horária em horas, com fração: 0,5 = 30 minutos (mínimo de 15 minutos, duas casas decimais). */
+    private const REGRA_HORAS = ['required', 'numeric', 'decimal:0,2', 'min:0.25', 'max:1000'];
+
+    private const MENSAGENS_HORAS = [
+        'carga_horaria.numeric' => 'Informe a carga horária em horas. Use 0,5 para 30 minutos.',
+        'carga_horaria.decimal' => 'Use no máximo duas casas decimais na carga horária (ex.: 0,5 ou 1,25).',
+        'carga_horaria.min' => 'A carga horária mínima é de 15 minutos (0,25 hora).',
+        'carga_horaria.max' => 'A carga horária máxima é de 1.000 horas.',
+    ];
 
     /** Quem ministra (nome, foto e currículo à mão): até 10 por atividade, todos opcionais. */
     private const REGRAS_MINISTRANTES = [
@@ -221,7 +232,7 @@ class AtividadeController extends Controller
     }
 
     /** Início e fim: do primeiro ao último turno marcado, ou o início informado mais a carga horária. */
-    private function intervalo(?array $turnos, ?string $inicio, int $horas): array
+    private function intervalo(?array $turnos, ?string $inicio, float $horas): array
     {
         $periodos = Turnos::periodos($turnos);
         if ($periodos->isNotEmpty()) {
@@ -229,7 +240,7 @@ class AtividadeController extends Controller
         }
         $de = Carbon::parse($inicio);
 
-        return [$de, $de->copy()->addHours($horas)];
+        return [$de, $de->copy()->addMinutes((int) round($horas * 60))];
     }
 
     /** Mensagem de erro se o local já está ocupado no horário ou não comporta as vagas (null = tudo certo ou conflito ignorado). */
@@ -274,6 +285,7 @@ class AtividadeController extends Controller
     {
         $this->authorize('gerenciar', $atividade->evento);
         $this->normalizarCurriculos($request);
+        $request->merge(['carga_horaria' => \App\Support\Horas::normalizar($request->input('carga_horaria'))]);
 
         $dados = $request->validate([
             'titulo' => 'required|string|max:255',
@@ -286,7 +298,7 @@ class AtividadeController extends Controller
             'data_inicio' => 'nullable|date',   // conferido abaixo, conforme haja turnos
             'modo' => 'nullable|in:horario,turnos',
             'turnos' => 'nullable|array|max:31',
-            'carga_horaria' => 'required|integer|min:1|max:1000',
+            'carga_horaria' => self::REGRA_HORAS,
             'gera_certificado' => 'nullable|boolean',
             'sessao_trabalhos' => 'nullable|boolean',
             'qr_rotativo' => 'nullable|boolean',
@@ -294,7 +306,7 @@ class AtividadeController extends Controller
             'voluntarios_necessarios' => 'nullable|integer|min:0|max:200',
             ...self::REGRAS_MINISTRANTES,
             'frequencia_fecha_em' => 'nullable|date',
-        ], ['local_id.exists' => 'Escolha um local ativo cadastrado neste evento.'] + self::MENSAGENS_MINISTRANTES);
+        ], ['local_id.exists' => 'Escolha um local ativo cadastrado neste evento.'] + self::MENSAGENS_MINISTRANTES + self::MENSAGENS_HORAS);
 
         $inscritos = $atividade->inscritos()->count();
         if (!empty($dados['vagas']) && $dados['vagas'] < $inscritos) {
@@ -317,7 +329,7 @@ class AtividadeController extends Controller
         if (!$turnos && blank($dados['data_inicio'] ?? null)) {
             return back()->withInput()->withErrors(['data_inicio' => 'Informe a data e hora de início ou marque os turnos.']);
         }
-        [$inicio, $fimNovo] = $this->intervalo($turnos, $dados['data_inicio'] ?? null, (int) $dados['carga_horaria']);
+        [$inicio, $fimNovo] = $this->intervalo($turnos, $dados['data_inicio'] ?? null, (float) $dados['carga_horaria']);
         if ($erro = $this->conflitoDeLocal($atividade->evento_id, $dados['local_id'] ?? null, $inicio, $fimNovo, $dados['vagas'] ?? null, $request->boolean('ignorar_conflito'), $atividade->id, Turnos::periodos($turnos))) {
             return back()->withInput()->withErrors(['local_id' => $erro]);
         }
@@ -337,7 +349,7 @@ class AtividadeController extends Controller
             'data_inicio' => $inicio,
             'data_fim' => $fimNovo,
             'turnos' => $turnos,
-            'carga_horaria' => (int) $dados['carga_horaria'],
+            'carga_horaria' => (float) $dados['carga_horaria'],
             'gera_certificado' => $request->boolean('gera_certificado', true),
             'sessao_trabalhos' => $sessao,
             'qr_rotativo' => $request->boolean('qr_rotativo', $atividade->qr_rotativo),

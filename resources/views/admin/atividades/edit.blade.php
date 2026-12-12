@@ -48,7 +48,7 @@
                         <div x-show="modo === 'horario'" x-cloak>
                             <label class="small fw-bold text-secondary" for="inicio">Data e hora de início *</label>
                             <input id="inicio" type="datetime-local" name="data_inicio" class="form-control" :disabled="modo !== 'horario'" :required="modo === 'horario'" value="{{ $inicioSugerido }}">
-                            <div class="form-text small">O término é calculado pela carga horária ({{ $atividade->carga_horaria }} h hoje). @if(!empty($atividade->turnos)) <strong>Ao salvar neste modo, os dias e turnos desta atividade são removidos.</strong> @endif</div>
+                            <div class="form-text small">O término é calculado pela carga horária ({{ \App\Support\Horas::curto($atividade->carga_horaria) }} hoje). @if(!empty($atividade->turnos)) <strong>Ao salvar neste modo, os dias e turnos desta atividade são removidos.</strong> @endif</div>
                         </div>
 
                         <div x-show="modo === 'turnos'" x-cloak>
@@ -81,8 +81,10 @@
                     </div>
                     <div class="col-md-6">
                         <label class="small fw-bold text-secondary" for="ch">Carga horária (horas) *</label>
-                        <input id="ch" type="number" name="carga_horaria" class="form-control" min="1" max="1000" required value="{{ old('carga_horaria', $atividade->carga_horaria) }}">
-                        <div class="form-text small">Consta no certificado de presença. No horário específico, o término é calculado por ela.</div>
+                        <div x-data="{ h: @js((string) old('carga_horaria', $atividade->carga_horaria + 0)), get rotulo() { const m = Math.round(parseFloat(String(this.h).replace(',', '.')) * 60); if (!m || m < 1) return ''; const hh = Math.floor(m / 60), mm = m % 60; return hh ? hh + 'h' + (mm ? String(mm).padStart(2, '0') : '') : mm + ' min'; } }">
+                            <input id="ch" type="number" name="carga_horaria" x-model="h" class="form-control" step="0.25" min="0.25" max="1000" inputmode="decimal" required aria-describedby="ch-ajuda">
+                            <div id="ch-ajuda" class="form-text small">Em horas; use 0,5 para 30 minutos. <strong class="text-success" x-text="rotulo ? '= ' + rotulo : ''"></strong> Consta no certificado de presença. No horário específico, o término é calculado por ela.</div>
+                        </div>
                     </div>
                     <div class="col-md-6">
                         <label class="small fw-bold text-secondary" for="fecha">Fechar a frequência automaticamente em</label>

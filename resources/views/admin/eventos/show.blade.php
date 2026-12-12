@@ -157,8 +157,11 @@
 
                     <div class="row g-2 mb-3">
                         <div class="col-6">
-                            <label class="form-label small fw-bold text-secondary">HORAS</label>
-                            <input type="number" name="carga_horaria" value="4" class="form-control">
+                            <label class="form-label small fw-bold text-secondary" for="ch-nova">HORAS</label>
+                            <div x-data="{ h: '4', get rotulo() { const m = Math.round(parseFloat(String(this.h).replace(',', '.')) * 60); if (!m || m < 1) return ''; const hh = Math.floor(m / 60), mm = m % 60; return hh ? hh + 'h' + (mm ? String(mm).padStart(2, '0') : '') : mm + ' min'; } }">
+                                <input id="ch-nova" type="number" name="carga_horaria" x-model="h" step="0.25" min="0.25" max="1000" inputmode="decimal" required class="form-control" aria-describedby="ch-nova-ajuda">
+                                <div id="ch-nova-ajuda" class="form-text small">Use 0,5 para 30 min. <strong class="text-success" x-text="rotulo ? '= ' + rotulo : ''"></strong></div>
+                            </div>
                         </div>
                         <div class="col-6">
                             <label class="form-label small fw-bold text-secondary">VAGAS</label>
@@ -275,7 +278,7 @@
                                             {{ $atividade->tipoRotulo() }}
                                         </span>
                                         <span class="text-secondary small font-monospace">
-                                            <i class="fa-regular fa-clock me-1"></i> {{ $atividade->carga_horaria }}h
+                                            <i class="fa-regular fa-clock me-1"></i> {{ \App\Support\Horas::curto($atividade->carga_horaria) }}
                                         </span>
                                         @if($atividade->frequencia_liberada_em)
                                             <span class="badge rounded-pill bg-success" title="Aparece para o Gestor de Frequência"><i class="fa-solid fa-lock-open me-1"></i> Frequência liberada</span>

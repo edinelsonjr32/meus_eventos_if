@@ -119,6 +119,7 @@ class Atividade extends Model
         'qr_rotativo' => 'boolean',
         'frequencia_liberada_em' => 'datetime',
         'turnos' => 'array',
+        'carga_horaria' => 'float',
     ];
 
     /** Sugestões de tipo (o campo é livre: qualquer outro texto também vale). */

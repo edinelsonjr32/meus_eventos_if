@@ -23,7 +23,7 @@
         'organizer' => ['@type' => 'Organization', 'name' => 'IFPA Campus Óbidos', 'url' => url('/')],
         'url' => route('evento.publico.show', $evento->slug),
     ] + ($imagemSeo ? ['image' => [\Illuminate\Support\Str::startsWith($imagemSeo, 'http') ? $imagemSeo : url($imagemSeo)]] : []);
-    $fmtHoras = fn ($h) => rtrim(rtrim(number_format($h, 1, ',', ''), '0'), ',') . 'h';
+    $fmtHoras = fn ($h) => \App\Support\Horas::curto($h);
 @endphp
 <x-publico-layout :titulo="$evento->titulo" :descricao="$descSeo" :imagem="$imagemSeo" :url="route('evento.publico.show', $evento->slug)" :jsonld="$jsonLd" :marca="$cor" :mascara="true">
     <x-slot:estilos>

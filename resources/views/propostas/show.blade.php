@@ -23,7 +23,7 @@
                     <div class="col-md-6"><i class="fa-regular fa-calendar me-1 text-success"></i> <strong>{{ $at->data_inicio->format('d/m/Y H:i') }}</strong> a {{ $at->data_fim->format('H:i') }}</div>
                     <div class="col-md-6"><i class="fa-solid fa-location-dot me-1 text-success"></i> {{ $at->local }}@if($at->espaco) · <strong>{{ $at->espaco }}</strong>@endif</div>
                     <div class="col-md-6"><i class="fa-solid fa-users me-1 text-success"></i> Capacidade: {{ $at->vagas }} · {{ $at->inscritos()->count() }} inscrito(s)</div>
-                    <div class="col-md-6"><i class="fa-regular fa-clock me-1 text-success"></i> {{ $at->carga_horaria }} h de certificado</div>
+                    <div class="col-md-6"><i class="fa-regular fa-clock me-1 text-success"></i> {{ \App\Support\Horas::curto($at->carga_horaria) }} de certificado</div>
                     @if($at->equipamentos)<div class="col-12"><i class="fa-solid fa-screwdriver-wrench me-1 text-success"></i> Equipamentos: {{ $at->equipamentos }}</div>@endif
                 </div>
                 <div class="mt-3">

@@ -200,7 +200,7 @@ class PropostaService
         $campos = [
             'titulo' => $proposta->titulo, 'descricao' => HtmlSeguro::paraTexto($proposta->resumo), 'tipo' => $proposta->tipo, 'responsavel' => $this->responsavelDaAtividade($proposta),
             'local_id' => $local->id, 'local' => $local->rotulo(), 'espaco' => null, 'equipamentos' => $d['equipamentos'] ?? null, 'observacoes_organizacao' => $d['observacoes_organizacao'] ?? null,
-            'carga_horaria' => (int) $d['carga_horaria'], 'vagas' => (int) $d['vagas'], 'data_inicio' => $inicio, 'data_fim' => $fim, 'turnos' => $turnos, 'proposta_id' => $proposta->id,
+            'carga_horaria' => (float) $d['carga_horaria'], 'vagas' => (int) $d['vagas'], 'data_inicio' => $inicio, 'data_fim' => $fim, 'turnos' => $turnos, 'proposta_id' => $proposta->id,
         ];
 
         $atividade = $proposta->atividade_id ? Atividade::find($proposta->atividade_id) : null;

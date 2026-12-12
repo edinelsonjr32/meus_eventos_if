@@ -27,6 +27,7 @@ class DecidirPropostaRequest extends FormRequest
         $this->merge([
             'ignorar_conflito' => $this->boolean('ignorar_conflito'),
             'fora_disponibilidade' => $this->boolean('fora_disponibilidade'),
+            'carga_horaria' => \App\Support\Horas::normalizar($this->input('carga_horaria')),
             'turnos' => Disponibilidade::normalizar($this->input('turnos'), $this->route('evento')->diasDoEvento()->all()),
         ]);
     }
@@ -47,7 +48,7 @@ class DecidirPropostaRequest extends FormRequest
             'equipamentos' => ['nullable', 'string', 'max:2000'],
             'observacoes_organizacao' => ['nullable', 'string', 'max:2000'],
             'vagas' => [$a ? 'required' : 'nullable', 'integer', 'min:1', 'max:2000'],
-            'carga_horaria' => [$a ? 'required' : 'nullable', 'integer', 'min:1', 'max:200'],
+            'carga_horaria' => [$a ? 'required' : 'nullable', 'numeric', 'decimal:0,2', 'min:0.25', 'max:200'],
             'ignorar_conflito' => ['boolean'],
         ];
     }
@@ -66,7 +67,9 @@ class DecidirPropostaRequest extends FormRequest
             'vagas.required' => 'Informe a capacidade máxima.',
             'vagas.min' => 'A capacidade mínima é de 1 vaga.',
             'carga_horaria.required' => 'Informe a carga horária do certificado.',
-            'carga_horaria.min' => 'A carga horária mínima é de 1 hora.',
+            'carga_horaria.min' => 'A carga horária mínima é de 15 minutos (0,25 hora).',
+            'carga_horaria.numeric' => 'Informe a carga horária em horas. Use 0,5 para 30 minutos.',
+            'carga_horaria.decimal' => 'Use no máximo duas casas decimais na carga horária (ex.: 0,5 ou 1,25).',
         ];
     }
 
@@ -91,8 +94,8 @@ class DecidirPropostaRequest extends FormRequest
 
             // A carga horária do certificado não pode passar do tempo da atividade
             $horas = $periodos->isNotEmpty() ? Turnos::horas($this->input('turnos')) : (int) ceil($inicio->diffInMinutes($fim) / 60);
-            if ((int) $this->input('carga_horaria') > $horas) {
-                $validator->errors()->add('carga_horaria', "A carga horária ({$this->input('carga_horaria')} h) é maior que a duração da atividade ({$horas} h).");
+            if ((float) $this->input('carga_horaria') > $horas) {
+                $validator->errors()->add('carga_horaria', "A carga horária (" . \App\Support\Horas::curto($this->input('carga_horaria')) . ") é maior que a duração da atividade ({$horas} h).");
             }
         }];
     }

@@ -64,7 +64,7 @@
                         </div>
                         <div class="col-6 data-row border-0">
                             <span class="data-label">Carga Horária</span>
-                            <div class="data-value">{{ $frequencia->atividade->carga_horaria }}h</div>
+                            <div class="data-value">{{ \App\Support\Horas::curto($frequencia->atividade->carga_horaria) }}</div>
                         </div>
                     </div>
                 </div>

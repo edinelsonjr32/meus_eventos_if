@@ -47,7 +47,7 @@
                                 </td>
                                 <td>{{ $a->responsavel ?: '—' }}</td>
                                 <td>@if($a->local){{ $a->local }}@else<span class="badge text-bg-warning">sem local</span>@endif</td>
-                                <td>{{ (float) $a->carga_horaria }}h</td>
+                                <td>{{ \App\Support\Horas::curto($a->carga_horaria) }}</td>
                                 <td>{{ $a->vagas ?: '—' }}</td>
                             </tr>
                         @endforeach

@@ -75,7 +75,7 @@ class CertificadoController extends Controller
             '{PARTICIPANTE}'    => e(mb_strtoupper($participante->nome_completo)),
             '{ATIVIDADE}'       => e($atividade->titulo),
             '{EVENTO}'          => e($evento->titulo),
-            '{CARGA_HORARIA}'   => e($atividade->carga_horaria),
+            '{CARGA_HORARIA}'   => e(\App\Support\Horas::formatar($atividade->carga_horaria)),
             '{DATA_EVENTO}'     => e($atividade->data_inicio->format('d/m/Y')),
             '{DATA_EMISSAO}'    => e($frequencia->created_at->format('d/m/Y')),
             '{TIPO_PARTICIPACAO}' => e(mb_strtoupper($frequencia->tipo_participacao == 'ouvinte' ? 'ouvinte' : $frequencia->tipo_participacao)),

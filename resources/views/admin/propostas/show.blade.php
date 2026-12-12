@@ -49,7 +49,7 @@
                     <div class="small">
                         <div><strong>{{ $a->data_inicio->format('d/m/Y H:i') }}</strong> a {{ $a->data_fim->format('H:i') }}</div>
                         <div><i class="fa-solid fa-location-dot me-1"></i> {{ $a->local }}@if($a->espaco) · <strong>{{ $a->espaco }}</strong>@endif</div>
-                        <div>Capacidade: {{ $a->vagas }} · {{ $a->inscritos()->count() }} inscrito(s) · {{ $a->carga_horaria }} h</div>
+                        <div>Capacidade: {{ $a->vagas }} · {{ $a->inscritos()->count() }} inscrito(s) · {{ \App\Support\Horas::curto($a->carga_horaria) }}</div>
                         @if($a->equipamentos)<div class="mt-1">Equipamentos: {{ $a->equipamentos }}</div>@endif
                     </div>
                     <a href="{{ route('admin.atividades.edit', $a->id) }}#presenca-equipe" class="btn btn-sm btn-primary-custom w-100 mt-3"><i class="fa-solid fa-award"></i> Presença e certificados da equipe</a>
@@ -98,7 +98,7 @@
                                 </select>
                                 <div class="form-text">@if($proposta->requer_laboratorio && $proposta->espaco_solicitado)Pedido do proponente: <strong>{{ $proposta->espaco_solicitado }}</strong>. @endif Dois eventos no mesmo local e horário são barrados. <a href="{{ route('admin.locais.index', $evento->id) }}" target="_blank">Gerenciar locais</a></div></div>
                             <div class="col-6"><label class="small">Capacidade máxima *</label><input type="number" name="vagas" min="1" class="form-control form-control-sm" value="{{ $v('vagas', $a?->vagas ?? $proposta->vagas_sugeridas) }}"></div>
-                            <div class="col-6"><label class="small">Carga horária (h) *</label><input type="number" name="carga_horaria" min="1" class="form-control form-control-sm" value="{{ $v('carga_horaria', $a?->carga_horaria ?? $proposta->carga_horaria_prevista) }}"></div>
+                            <div class="col-6"><label class="small">Carga horária (h) *</label><input type="number" name="carga_horaria" min="0.25" step="0.25" inputmode="decimal" class="form-control form-control-sm" value="{{ $v('carga_horaria', $a?->carga_horaria ?? $proposta->carga_horaria_prevista) }}"></div>
                             <div class="col-12"><label class="small">Equipamentos que serão disponibilizados</label><textarea name="equipamentos" rows="2" class="form-control form-control-sm">{{ $v('equipamentos', $a?->equipamentos ?? $proposta->equipamentos_solicitados) }}</textarea></div>
                             <div class="col-12"><label class="small">Observações da organização (internas)</label><textarea name="observacoes_organizacao" rows="2" class="form-control form-control-sm">{{ $v('observacoes_organizacao', $a?->observacoes_organizacao) }}</textarea></div>
                         </div>

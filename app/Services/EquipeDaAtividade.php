@@ -130,7 +130,7 @@ class EquipeDaAtividade
         $corpo = sprintf(
             'Certificamos que <b>%s</b> atuou como <b>%s</b> na atividade <b>%s</b> (%s) do evento <b>%s</b>, realizada em %s, com carga horária de <b>%s horas</b>.',
             e(mb_strtoupper($p->nome_completo)), e(mb_strtolower($registro->funcaoRotulo())), e($atividade->titulo),
-            e(mb_strtolower($atividade->tipoRotulo())), e($evento->titulo), e($atividade->data_inicio->format('d/m/Y')), e((string) (float) $atividade->carga_horaria)
+            e(mb_strtolower($atividade->tipoRotulo())), e($evento->titulo), e($atividade->data_inicio->format('d/m/Y')), e(\App\Support\Horas::formatar($atividade->carga_horaria))
         );
 
         return Pdf::loadView('certificados.modelo_oficial', [

@@ -35,7 +35,7 @@
                     </div>
                     <div class="data-row"><span class="data-label">Função</span><div class="fw-bold">{{ $registro->funcaoRotulo() }}</div></div>
                     <div class="data-row"><span class="data-label">Atividade</span><div class="fw-bold">{{ $registro->atividade->titulo }}</div></div>
-                    <div class="data-row"><span class="data-label">Carga horária</span><div class="fw-bold">{{ (float) $registro->atividade->carga_horaria }}h</div></div>
+                    <div class="data-row"><span class="data-label">Carga horária</span><div class="fw-bold">{{ \App\Support\Horas::curto($registro->atividade->carga_horaria) }}</div></div>
                     <div class="data-row"><span class="data-label">Evento</span><div class="fw-bold">{{ $registro->atividade->evento->titulo }}</div></div>
                     <div class="data-row border-0"><span class="data-label">Emitido em</span><div class="fw-bold">{{ $registro->certificado_emitido_em->format('d/m/Y') }}</div></div>
                 </div>

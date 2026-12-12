@@ -198,7 +198,7 @@
                                                 <div class="text-center px-3 border-end d-none d-md-block" style="min-width: 100px;">
                                                     <span class="d-block fw-bold fs-5 text-dark">{{ $atividade->data_inicio->format('H:i') }}</span>
                                                     <span class="d-block text-secondary small">até {{ $atividade->data_fim->format('H:i') }}</span>
-                                                    <span class="text-secondary small">{{ $atividade->carga_horaria }}h</span>
+                                                    <span class="text-secondary small">{{ \App\Support\Horas::curto($atividade->carga_horaria) }}</span>
                                                 </div>
                                                 <div class="d-md-none text-secondary small fw-bold">
                                                     <i class="fa-regular fa-clock me-1"></i> {{ $atividade->data_inicio->format('H:i') }} – {{ $atividade->data_fim->format('H:i') }} ({{ $atividade->carga_horaria }}h)

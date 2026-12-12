@@ -46,7 +46,7 @@
                         <td><strong>{{ $a->titulo }}</strong><br><span class="tipo">{{ $a->tipoRotulo() }}</span>@if($varias)<br><span class="turnos" style="color: {{ $a->cor_turnos[0] }}">TURNO {{ $a->parte }} DE {{ $a->partes }} · {{ $a->quando() }}</span>@endif</td>
                         <td>{{ $a->responsavel ?: '—' }}</td>
                         <td>{{ $a->local ?: 'A definir' }}</td>
-                        <td>{{ (float) $a->carga_horaria }}h</td>
+                        <td>{{ \App\Support\Horas::curto($a->carga_horaria) }}</td>
                         <td>{{ $a->vagas ?: '—' }}</td>
                     </tr>
                 @endforeach
