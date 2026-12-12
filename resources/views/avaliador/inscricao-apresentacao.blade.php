@@ -181,7 +181,8 @@
                 alternar(t) { this.sel = this.sel.includes(t.id) ? this.sel.filter(i => i !== t.id) : [...this.sel, t.id]; },
                 choque(a, b) {
                     if (a.id === b.id || !a.ini || !b.ini) return false;
-                    if (a.sessao_id && a.sessao_id === b.sessao_id) return false;   // mesma sessão: mesmo espaço, nunca conflita
+                    // pôsteres da mesma sessão: mesmo espaço, nunca conflitam; virtuais agendados conflitam por horário, mesmo em salas diferentes
+                    if (!(a.virtual && b.virtual) && a.sessao_id && a.sessao_id === b.sessao_id) return false;
                     return a.ini < b.fim && b.ini < a.fim;
                 },
                 conflitoCom(t) {
@@ -193,7 +194,7 @@
                     if (t.status === 'aprovada') return null;
                     if (t.bloqueio) return t.bloqueio;
                     const c = this.conflitoCom(t);
-                    if (c && !this.sel.includes(t.id)) return 'Conflito de horário com ' + c.codigo + (c.proprio ? ' (você apresenta este trabalho)' : '') + '.';
+                    if (c && !this.sel.includes(t.id)) return 'Conflito de horário com ' + c.codigo + (c.proprio ? ' (você apresenta este trabalho)' : (t.virtual && c.virtual ? ' (apresentação virtual' + (c.sala ? ', ' + c.sala : '') + ')' : '')) + '.';
                     if (!this.sel.includes(t.id) && this.usados >= this.limite) return 'Limite de ' + this.limite + ' trabalhos atingido.';
                     return null;
                 },

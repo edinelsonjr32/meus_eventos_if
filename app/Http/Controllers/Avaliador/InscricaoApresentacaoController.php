@@ -66,6 +66,7 @@ class InscricaoApresentacaoController extends Controller
                 'sessao_id' => $t->atividade_id, 'sessao' => $t->sessao?->titulo ?? 'Sem sessão definida',
                 'quando' => $iv ? $iv[0]->format('d/m/Y H:i') . ' às ' . $iv[1]->format('H:i') : null,
                 'ini' => $iv ? $iv[0]->timestamp : null, 'fim' => $iv ? $iv[1]->timestamp : null, 'usa_sessao' => $iv ? $iv[3] : false,
+                'virtual' => $this->servico->ehVirtualAgendada($t), 'sala' => $t->sala?->nome,
                 'status' => $item?->status,
                 'parecer' => $item?->status === 'recusada' ? $item->parecer : null,
                 'bloqueio' => $ctx->conflitos[$t->id] ?? (isset($ctx->avaliando[$t->id]) && $item?->status !== 'aprovada' ? 'Você já avalia esta apresentação.' : null),

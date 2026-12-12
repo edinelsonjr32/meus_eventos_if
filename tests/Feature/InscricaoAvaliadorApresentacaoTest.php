@@ -3,6 +3,7 @@
 use App\Models\ApresentacaoAvaliacao;
 use App\Models\Atividade;
 use App\Models\AvaliadorInscricao;
+use App\Models\SalaApresentacao;
 use App\Models\AvaliadorInscricaoTrabalho;
 use App\Models\Participante;
 use App\Services\InscricaoAvaliadorApresentacaoService;
@@ -320,14 +321,14 @@ it('o link não é público: sem o código (ou com código errado) a página nã
 
 it('quem já se inscreveu continua com acesso sem o código (e-mail de aviso e edição das escolhas)', function () {
     $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]])->assertSessionHas('success');
-    $this->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertOk()->assertSee($this->t1->titulo);
+    $this->get($this->link)->assertOk()->assertSee($this->t1->titulo);
     liberarEdicaoDe($this->cand);
     $this->post(route('avaliador.inscricao-apresentacao.store', $this->evento), $this->dados + ['trabalhos' => [$this->t1->id, $this->t3->id]])->assertSessionHas('success');
     expect(AvaliadorInscricaoTrabalho::count())->toBe(2);
 });
 
 it('a gestão consegue abrir o formulário sem o código', function () {
-    $this->actingAs($this->dono)->get(route('avaliador.inscricao-apresentacao.show', $this->evento))->assertOk();
+    $this->actingAs($this->dono)->get($this->link)->assertOk();
 });
 
 it('gerar novo link invalida o antigo para quem ainda não se inscreveu, mas não tira quem já se inscreveu', function () {
@@ -585,8 +586,8 @@ it('trabalhos da mesma sessão nunca conflitam, nem com horário individual coin
 
     // os dois trabalhos da sessão s1 com o mesmo horário individual (antes isso contava como choque)
     $horario = ['apresentacao_inicio' => now()->addDays(2)->setTime(9, 0), 'apresentacao_fim' => now()->addDays(2)->setTime(9, 30)];
-    $this->t1->forceFill($horario)->save();
-    $this->t1b->forceFill($horario)->save();
+    $this->t1->forceFill($horario + ['modalidade_apresentacao' => 'poster'])->save();
+    $this->t1b->forceFill($horario + ['modalidade_apresentacao' => 'poster'])->save();
     expect($this->servico->choque($this->t1->fresh(), $this->t1b->fresh()))->toBeFalse();
 
     $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id, $this->t1b->id]])->assertSessionHasNoErrors()->assertSessionHas('success');
@@ -827,4 +828,79 @@ it('a recusa do texto não impede escolher o mesmo trabalho na inscrição das a
     expect($l)->not->toBeNull()->and($l['bloqueio'])->toBeNull();
     $this->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]])->assertSessionHas('success');
     expect(AvaliadorInscricaoTrabalho::pluck('trabalho_id')->all())->toBe([$this->t3->id]);
+});
+
+
+// ---------------- apresentações virtuais em salas diferentes ----------------
+
+function virtualNa($teste, $sessao, string $nomeSala, int $ini, int $fim)
+{
+    $sala = SalaApresentacao::firstOrCreate(['evento_id' => $teste->evento->id, 'nome' => $nomeSala], ['link' => 'https://meet.google.com/' . strtolower(str_replace(' ', '-', $nomeSala))]);
+    $t = trabalhoNaSessao($teste->evento, $teste->dono, $sessao);
+    $t->forceFill([
+        'modalidade_apresentacao' => 'oral', 'sala_apresentacao_id' => $sala->id,
+        'apresentacao_inicio' => now()->addDays(2)->setTime($ini, 0), 'apresentacao_fim' => now()->addDays(2)->setTime($fim, 0),
+    ])->save();
+
+    return $t->fresh();
+}
+
+it('apresentações virtuais da mesma sessão em salas diferentes conflitam quando os horários se sobrepõem', function () {
+    $a = virtualNa($this, $this->s1, 'Sala Azul', 9, 10);
+    $b = virtualNa($this, $this->s1, 'Sala Verde', 9, 10);
+
+    expect($this->servico->choque($a, $b))->toBeTrue();
+
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$a->id, $b->id]])
+        ->assertSessionHas('error');
+    expect(session('error'))->toContain('Conflito de horário')
+        ->and(AvaliadorInscricaoTrabalho::count())->toBe(0);
+});
+
+it('a mensagem do conflito virtual cita a sala do outro trabalho', function () {
+    $a = virtualNa($this, $this->s1, 'Sala Azul', 9, 10);
+    $b = virtualNa($this, $this->s1, 'Sala Verde', 9, 10);
+
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$a->id, $b->id]])->assertSessionHas('error');
+    expect(session('error'))->toContain('apresentação virtual')->and(session('error'))->toMatch('/Sala (Azul|Verde)/');
+});
+
+it('apresentações virtuais em horários seguidos (sem sobreposição) são aceitas, mesmo em salas diferentes', function () {
+    $a = virtualNa($this, $this->s1, 'Sala Azul', 9, 10);
+    $b = virtualNa($this, $this->s1, 'Sala Verde', 10, 11);
+
+    expect($this->servico->choque($a, $b))->toBeFalse();
+
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$a->id, $b->id]])
+        ->assertSessionHasNoErrors()->assertSessionHas('success');
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(2);
+});
+
+it('pôsteres da mesma sessão continuam sem conflito e oral com pôster da mesma sessão também', function () {
+    expect($this->servico->choque($this->t1->fresh(), $this->t1b->fresh()))->toBeFalse();
+
+    $v = virtualNa($this, $this->s1, 'Sala Azul', 9, 10);
+    expect($this->servico->choque($v, $this->t1b->fresh()))->toBeFalse();
+});
+
+it('sessões diferentes que se sobrepõem continuam conflitando', function () {
+    expect($this->servico->choque($this->t1->fresh(), $this->t2->fresh()))->toBeTrue();
+});
+
+it('a tela envia virtual e sala de cada trabalho e a regra no navegador respeita as salas virtuais', function () {
+    $v = virtualNa($this, $this->s1, 'Sala Azul', 9, 10);
+
+    $html = $this->actingAs($this->cand)->get($this->link)->assertOk()->getContent();
+    expect($html)->toContain('Sala Azul')
+        ->and($html)->toContain('a.virtual && b.virtual')
+        ->and($html)->toContain('apresentação virtual');
+});
+
+it('a gestão é avisada do conflito entre virtuais ao aprovar a segunda escolha', function () {
+    $a = virtualNa($this, $this->s1, 'Sala Azul', 9, 10);
+    $b = virtualNa($this, $this->s1, 'Sala Verde', 9, 10);
+    $ocupados = collect([$a]);
+
+    $m = (new ReflectionMethod($this->servico, 'conflitoDeHorario'))->invoke($this->servico, $b, $ocupados);
+    expect($m)->toContain($a->codigo)->toContain('apresentação virtual')->toContain('Sala Azul');
 });

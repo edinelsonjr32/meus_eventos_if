@@ -163,17 +163,26 @@ class InscricaoAvaliadorApresentacaoService
         return null;
     }
 
+    /** Apresentação virtual (oral) com sala, dia e hora marcados na agenda das orais. */
+    public function ehVirtualAgendada(Trabalho $t): bool
+    {
+        return $t->modalidade_apresentacao === 'oral' && $t->apresentacao_inicio && $t->apresentacao_fim;
+    }
+
     /**
-     * Dois trabalhos não podem ser avaliados por quem está em dois lugares ao mesmo tempo. Trabalhos da MESMA sessão
-     * nunca conflitam: acontecem no mesmo espaço e podem ser avaliados na janela da sessão (cerca de 2 horas),
-     * tenham ou não horário individual.
+     * Dois trabalhos não podem ser avaliados por quem está em dois lugares ao mesmo tempo.
+     * - Pôsteres da MESMA sessão nunca conflitam: acontecem no mesmo espaço e podem ser avaliados na janela da
+     *   sessão (cerca de 2 horas).
+     * - Apresentações VIRTUAIS agendadas conflitam sempre que os horários se sobrepõem, mesmo na mesma sessão e em
+     *   salas diferentes: não dá para estar em duas salas virtuais ao mesmo tempo.
      */
     public function choque(Trabalho $a, Trabalho $b): bool
     {
         if ($a->id === $b->id) {
             return false;
         }
-        if ($a->atividade_id && $a->atividade_id === $b->atividade_id) {
+        $virtuais = $this->ehVirtualAgendada($a) && $this->ehVirtualAgendada($b);
+        if (!$virtuais && $a->atividade_id && $a->atividade_id === $b->atividade_id) {
             return false;
         }
         $x = $this->intervalo($a);
@@ -193,7 +202,7 @@ class InscricaoAvaliadorApresentacaoService
      */
     public function contexto(Evento $evento, User $user): object
     {
-        $trabalhos = Trabalho::with(['sessao', 'area', 'autores.participante'])
+        $trabalhos = Trabalho::with(['sessao', 'sala', 'area', 'autores.participante'])
             ->where('evento_id', $evento->id)->where('status', 'aprovado')->orderBy('codigo')->get();
 
         $conflitos = [];
@@ -223,6 +232,13 @@ class InscricaoAvaliadorApresentacaoService
     {
         foreach ($outros as $o) {
             if ($this->choque($trabalho, $o)) {
+                if ($this->ehVirtualAgendada($trabalho) && $this->ehVirtualAgendada($o)) {
+                    $o->loadMissing('sala');
+                    $sala = $o->sala?->nome;
+
+                    return "{$o->codigo} no mesmo horário (apresentação virtual" . ($sala ? ", {$sala}" : '') . ')';
+                }
+
                 return "{$o->codigo} no mesmo horário";
             }
         }
