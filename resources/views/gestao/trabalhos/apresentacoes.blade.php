@@ -52,6 +52,37 @@
                 @endif
             </div>
 
+            {{-- Divulgação pública: turnos e apresentações presenciais e virtuais, fora do ar até a gestão publicar --}}
+            @php $linkDivulgacao = route('evento.publico.apresentacoes', $evento->slug); @endphp
+            <div class="card border-0 shadow-sm mb-3" x-data="{ copiado: false }">
+                <div class="card-body py-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                        <div>
+                            <div class="fw-bold"><i class="fa-solid fa-bullhorn me-1 text-success"></i> Divulgação das apresentações</div>
+                            <div class="small text-secondary">Página pública com as sessões presenciais (dias, turnos e local) e as salas virtuais (dia e horário). O link das salas não aparece nela: só autores e avaliadores acessam, entrando na conta.</div>
+                        </div>
+                        <form method="POST" action="{{ route('gestao.trabalhos.apresentacoes.divulgacao', $evento) }}" class="d-flex align-items-center gap-2">
+                            @csrf @method('PUT')
+                            <div class="form-check form-switch mb-0">
+                                <input type="hidden" name="divulgar_apresentacoes" value="0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="divulgarAp" name="divulgar_apresentacoes" value="1" @checked($config->divulgar_apresentacoes)>
+                                <label class="form-check-label small fw-bold" for="divulgarAp">Publicada</label>
+                            </div>
+                            <button class="btn btn-sm btn-success fw-bold">Salvar</button>
+                        </form>
+                    </div>
+                    @if($config->divulgar_apresentacoes)
+                        <div class="input-group input-group-sm mt-2">
+                            <input type="text" class="form-control" readonly value="{{ $linkDivulgacao }}" id="linkDivulgacao" onclick="this.select()">
+                            <button type="button" class="btn btn-outline-success" @click="navigator.clipboard.writeText(document.getElementById('linkDivulgacao').value).then(() => { copiado = true; setTimeout(() => copiado = false, 2500) })"><i class="fa-regular fa-copy me-1"></i> <span x-text="copiado ? 'Copiado!' : 'Copiar link'"></span></button>
+                            <a class="btn btn-outline-secondary" href="{{ $linkDivulgacao }}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square me-1"></i> Abrir</a>
+                        </div>
+                    @else
+                        <div class="small text-secondary mt-2"><i class="fa-solid fa-eye-slash me-1"></i> Fora do ar: quem abrir o endereço vê "página não encontrada". Ligue a chave e salve quando a agenda estiver pronta.</div>
+                    @endif
+                </div>
+            </div>
+
             <div class="alert alert-light border small">
                 <strong>Regra de aprovação:</strong> o trabalho só é <strong>Aprovado (100%)</strong> quando é aprovado na <em>parte escrita</em> <u>e</u> na <em>apresentação</em> A apresentação não elimina sozinha: a nota entra na <em>média final</em> (texto + apresentação, pelos pesos) e só fica abaixo do mínimo se a média final ficar abaixo da nota mínima de aprovação. Aprovado só no texto aparece como <strong>Aprovado na parte escrita</strong>; só os aprovados nas duas partes entram nos Trabalhos Publicados.<br><strong>Como funciona:</strong> 1) o trabalho é <em>aprovado</em> (texto); 2) ele é apresentado na sessão/feira — marque <strong>Apresentado</strong> na linha do trabalho (ou deixe a frequência do autor marcar sozinha); 3) os avaliadores lançam a nota da <strong>apresentação</strong>; 4) o ranking soma texto e apresentação. Marcar "apresentado" só serve ao certificado; a nota da apresentação é separada.
             </div>

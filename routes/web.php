@@ -55,6 +55,7 @@ Route::prefix('e/{slug}/trabalhos-publicados')->name('anais.')->middleware('thro
 Route::prefix('e')->group(function () {
     Route::get('/{slug}', [EventoPublicoController::class, 'show'])->name('evento.publico.show');
     Route::get('/{slug}/programacao', [EventoPublicoController::class, 'programacao'])->name('evento.publico.programacao');
+    Route::get('/{slug}/apresentacoes', [EventoPublicoController::class, 'apresentacoes'])->name('evento.publico.apresentacoes');
     Route::get('/{slug}/noticias/{noticia}/anexos/{anexo}', [EventoPublicoController::class, 'anexoNoticia'])->whereNumber(['noticia', 'anexo'])->name('evento.publico.noticia.anexo');
     // A inscrição exige conta: quem não está logado é levado ao login/cadastro e volta ao evento depois
     Route::post('/{slug}', [EventoPublicoController::class, 'store'])->middleware('auth')->name('evento.publico.store');
@@ -265,6 +266,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('/evento/{evento}/agenda-orais/{trabalho}', [$ag, 'limpar'])->name('agenda.limpar');
         Route::get('/evento/{evento}/apresentacoes', [$ap, 'index'])->name('apresentacoes.index');
         Route::put('/evento/{evento}/apresentacoes/config', [$ap, 'salvarConfig'])->name('apresentacoes.config');
+        Route::put('/evento/{evento}/apresentacoes/divulgacao', [$ap, 'divulgacao'])->name('apresentacoes.divulgacao');
         Route::post('/evento/{evento}/apresentacoes/lote', [$ap, 'lote'])->name('apresentacoes.lote');
         Route::post('/apresentacoes/{trabalho}/avaliadores', [$ap, 'atribuir'])->name('apresentacoes.atribuir');
         Route::post('/apresentacoes/{trabalho}/desempate', [$ap, 'desempate'])->name('apresentacoes.desempate');

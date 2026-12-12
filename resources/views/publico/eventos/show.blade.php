@@ -229,6 +229,9 @@
                     @if($atividades->isNotEmpty())
                         <a href="{{ route('evento.publico.programacao', $evento->slug) }}" class="btn btn-outline-brand btn-sm mb-3"><i class="fa-solid fa-table-cells me-1"></i> Ver por sala e horário</a>
                     @endif
+                    @if($evento->trabalhoConfig?->divulgar_apresentacoes)
+                        <a href="{{ route('evento.publico.apresentacoes', $evento->slug) }}" class="btn btn-outline-brand btn-sm mb-3"><i class="fa-solid fa-person-chalkboard me-1"></i> Apresentações de trabalhos</a>
+                    @endif
 
                     @if($atividades->isEmpty())
                         <div class="text-center py-5 text-muted">

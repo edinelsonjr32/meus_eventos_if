@@ -87,6 +87,50 @@ class EventoPublicoController extends Controller
         ]);
     }
 
+    /**
+     * Divulgação das apresentações de trabalhos: sessões presenciais (pôster) e salas virtuais (oral/remoto) com horário.
+     * Só vai ao ar quando a gestão publica. O link da sala virtual não vai ao HTML: só quem pode entra pelo botão.
+     */
+    public function apresentacoes(Request $request, string $slug, \App\Services\AgendaApresentacoes $agenda)
+    {
+        $evento = Evento::where('slug', $slug)->firstOrFail();
+        abort_unless($evento->trabalhoConfig?->divulgar_apresentacoes, 404);
+
+        $trabalhos = $evento->trabalhos()->where('status', 'aprovado')
+            ->with(['autores', 'area', 'sala', 'sessao'])
+            ->orderBy('codigo')->get();
+
+        // Presencial: tudo o que não é oral, agrupado pela sessão (a sessão pode ter vários dias e turnos)
+        $presenciais = $trabalhos->where('modalidade_apresentacao', '!=', 'oral');
+        $comSessao = $presenciais->filter(fn ($t) => $t->sessao);   // sessão removida = sem sessão
+        $sessoes = $comSessao->groupBy('atividade_id')->map(function ($itens) {
+            $sessao = $itens->first()->sessao;
+            $periodos = MapaDeAtividades::ocorrencias(collect([$sessao]));
+
+            return ['sessao' => $sessao, 'periodos' => $periodos, 'inicio' => $periodos->first()->data_inicio, 'trabalhos' => $itens->values()];
+        })->sortBy('inicio')->values();
+        $semSessao = $presenciais->reject(fn ($t) => $t->sessao)->values();
+
+        // Virtual: por dia e horário da apresentação, com a sala
+        $virtuais = $trabalhos->where('modalidade_apresentacao', 'oral');
+        $virtualPorDia = $virtuais->whereNotNull('apresentacao_inicio')->sortBy('apresentacao_inicio')->groupBy(fn ($t) => $t->apresentacao_inicio->format('Y-m-d'));
+        $virtualSemHorario = $virtuais->whereNull('apresentacao_inicio')->values();
+
+        // Quem pode entrar na sala (autor, avaliador da apresentação, gestão) vê o botão; os demais, só o nome da sala
+        $user = $request->user();
+        $podeEntrar = $user ? $virtuais->filter(fn ($t) => $t->agendado() && $agenda->podeEntrar($user, $t))->pluck('id')->flip() : collect();
+
+        return view('publico.eventos.apresentacoes', [
+            'evento' => $evento,
+            'sessoes' => $sessoes,
+            'semSessao' => $semSessao,
+            'virtualPorDia' => $virtualPorDia,
+            'virtualSemHorario' => $virtualSemHorario,
+            'podeEntrar' => $podeEntrar,
+            'totais' => ['presencial' => $presenciais->count(), 'virtual' => $virtuais->count()],
+        ]);
+    }
+
     /** Guarda o evento como destino e leva ao login ou ao cadastro (a inscrição exige conta). */
     public function acesso(Request $request, string $slug, string $modo)
     {

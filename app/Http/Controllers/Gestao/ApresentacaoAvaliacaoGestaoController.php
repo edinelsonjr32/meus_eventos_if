@@ -121,6 +121,18 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
         return $query;
     }
 
+    /** Liga ou desliga a tela pública com os turnos e as apresentações (fica fora do ar até a gestão publicar). */
+    public function divulgacao(Request $request, Evento $evento)
+    {
+        $this->authorize('gerirTrabalhos', $evento);
+        abort_unless($evento->trabalhoConfig, 404, 'Crie a chamada de trabalhos antes de divulgar as apresentações.');
+
+        $ligar = $request->boolean('divulgar_apresentacoes');
+        $evento->trabalhoConfig->update(['divulgar_apresentacoes' => $ligar]);
+
+        return back()->with('success', $ligar ? 'Tela de divulgação publicada. Copie o link e compartilhe.' : 'Tela de divulgação retirada do ar.');
+    }
+
     public function salvarConfig(Request $request, Evento $evento)
     {
         $this->authorize('gerirTrabalhos', $evento);
