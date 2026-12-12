@@ -72,7 +72,7 @@ class EventoPublicoController extends Controller
     {
         $evento = Evento::where('slug', $slug)->firstOrFail();
         $locais = $evento->locais()->get();
-        $porDia = MapaDeAtividades::ocorrencias($evento->atividades()->orderBy('data_inicio')->get())->groupBy(fn ($a) => $a->data_inicio->format('Y-m-d'));
+        $porDia = MapaDeAtividades::ocorrencias($evento->atividades()->with('ministrantes')->orderBy('data_inicio')->get())->groupBy(fn ($a) => $a->data_inicio->format('Y-m-d'));
 
         // Dia pedido no endereço; senão hoje, se o evento estiver acontecendo; senão o primeiro
         $dia = (string) $request->query('dia');

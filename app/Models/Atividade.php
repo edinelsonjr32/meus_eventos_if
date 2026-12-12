@@ -31,9 +31,12 @@ class Atividade extends Model
         });
         static::deleting(function (Atividade $a) {
             DemandaVoluntario::where('atividade_id', $a->id)->where('automatica', true)->delete();
-            if ($a->ministrante_foto) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($a->ministrante_foto);
+            foreach ($a->ministrantes as $m) {
+                if ($m->foto) {
+                    \Illuminate\Support\Facades\Storage::disk('public')->delete($m->foto);
+                }
             }
+            $a->ministrantes()->delete();
         });
 
         static::saving(function (Atividade $a) {
@@ -55,12 +58,10 @@ class Atividade extends Model
         return $query->where('sessao_trabalhos', true);
     }
 
-    /** Endereço público da foto do ministrante enviada na atividade, ou null. */
-    public function ministranteFotoUrl(): ?string
+    /** Quem ministra, com foto e currículo informados à mão. */
+    public function ministrantes(): HasMany
     {
-        return $this->ministrante_foto && \Illuminate\Support\Facades\Storage::disk('public')->exists($this->ministrante_foto)
-            ? \Illuminate\Support\Facades\Storage::disk('public')->url($this->ministrante_foto)
-            : null;
+        return $this->hasMany(AtividadeMinistrante::class)->orderBy('ordem')->orderBy('id');
     }
 
     /** Presença e certificado de ministrantes e ajudantes. */
@@ -87,8 +88,6 @@ class Atividade extends Model
         'descricao',
         'tipo',
         'responsavel',
-        'ministrante_foto',
-        'ministrante_curriculo',
         'sessao_trabalhos',
         'local',
         'local_id',

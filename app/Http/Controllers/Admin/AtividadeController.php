@@ -11,6 +11,8 @@ use App\Models\Local;
 use App\Services\LocalService;
 use App\Services\ResponsaveisDaAtividade;
 use App\Models\Evento;
+use App\Models\MinistranteEvento;
+use Illuminate\Support\Facades\Storage;
 use App\Models\Frequencia;
 use App\Models\Inscricao;
 use App\Models\Turma;
@@ -33,7 +35,7 @@ class AtividadeController extends Controller
     public function store(Request $request, Evento $evento)
     {
         $this->authorize('gerenciar', $evento);
-        $this->normalizarCurriculo($request);
+        $this->normalizarCurriculos($request);
 
         $validated = $request->validate([
             'titulo' => 'required|string|max:255',
@@ -51,8 +53,12 @@ class AtividadeController extends Controller
             'qr_rotativo' => 'nullable|boolean',
             'vagas' => 'nullable|integer|min:0',
             'voluntarios_necessarios' => 'nullable|integer|min:0|max:200',
-            ...self::REGRAS_MINISTRANTE,
-        ], ['local_id.exists' => 'Escolha um local ativo cadastrado neste evento.'] + self::MENSAGENS_MINISTRANTE);
+            ...self::REGRAS_MINISTRANTES,
+        ], ['local_id.exists' => 'Escolha um local ativo cadastrado neste evento.'] + self::MENSAGENS_MINISTRANTES);
+
+        if ($erro = $this->erroNosMinistrantes($request)) {
+            return back()->withInput()->withErrors(['ministrantes' => $erro]);
+        }
 
         // CORREÇÃO 1: Cast para (int) para evitar TypeError no Carbon
         $horas = (int) $validated['carga_horaria'];
@@ -83,7 +89,8 @@ class AtividadeController extends Controller
             'vagas' => $validated['vagas'] ?? null,
             'voluntarios_necessarios' => ($validated['voluntarios_necessarios'] ?? 2) ?: null,
             'token_frequencia' => Str::random(10),
-        ] + $this->dadosDoMinistrante($request, $evento));
+        ]);
+        $this->gravarMinistrantes($request, $atividade);
         if ($vinculos) {
             app(ResponsaveisDaAtividade::class)->gravar($atividade, $vinculos);
         }
@@ -91,53 +98,107 @@ class AtividadeController extends Controller
         return back()->with('success', 'Atividade adicionada com sucesso à programação!');
     }
 
-    /** Foto e currículo de quem ministra, informados à mão na atividade (ambos opcionais). */
-    private const REGRAS_MINISTRANTE = [
-        'ministrante_foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:20480'],
-        'ministrante_curriculo' => ['nullable', 'string', 'max:2000'],
-        'remover_ministrante_foto' => ['nullable', 'boolean'],
+    /** Quem ministra (nome, foto e currículo à mão): até 10 por atividade, todos opcionais. */
+    private const REGRAS_MINISTRANTES = [
+        'ministrantes' => ['nullable', 'array', 'max:10'],
+        'ministrantes.*.id' => ['nullable', 'integer'],
+        'ministrantes.*.nome' => ['nullable', 'string', 'max:120', 'required_with:ministrantes.*.titulacao,ministrantes.*.cargo,ministrantes.*.curriculo,ministrantes.*.foto'],
+        'ministrantes.*.titulacao' => ['nullable', 'string', 'max:80'],
+        'ministrantes.*.cargo' => ['nullable', 'string', 'max:120'],
+        'ministrantes.*.curriculo' => ['nullable', 'string', 'max:2000'],
+        'ministrantes.*.foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:20480'],
+        'ministrantes.*.remover_foto' => ['nullable', 'boolean'],
     ];
 
-    private const MENSAGENS_MINISTRANTE = [
-        'ministrante_foto.image' => 'Envie a foto do ministrante em JPG, PNG ou WEBP.',
-        'ministrante_foto.mimes' => 'Envie a foto do ministrante em JPG, PNG ou WEBP.',
-        'ministrante_foto.max' => 'A foto do ministrante pode ter no máximo 20 MB.',
-        'ministrante_foto.uploaded' => 'Não foi possível receber a foto do ministrante. Envie um arquivo de até 20 MB.',
-        'ministrante_curriculo.max' => 'O currículo do ministrante pode ter no máximo 2.000 caracteres.',
+    private const MENSAGENS_MINISTRANTES = [
+        'ministrantes.max' => 'Cada atividade aceita até 10 ministrantes.',
+        'ministrantes.*.nome.required_with' => 'Informe o nome de cada ministrante que tenha titulação, cargo, foto ou currículo.',
+        'ministrantes.*.titulacao.max' => 'A titulação pode ter no máximo 80 caracteres.',
+        'ministrantes.*.cargo.max' => 'O cargo pode ter no máximo 120 caracteres.',
+        'ministrantes.*.nome.max' => 'O nome do ministrante pode ter no máximo 120 caracteres.',
+        'ministrantes.*.foto.image' => 'Envie a foto do ministrante em JPG, PNG ou WEBP.',
+        'ministrantes.*.foto.mimes' => 'Envie a foto do ministrante em JPG, PNG ou WEBP.',
+        'ministrantes.*.foto.max' => 'A foto do ministrante pode ter no máximo 20 MB.',
+        'ministrantes.*.foto.uploaded' => 'Não foi possível receber a foto de um ministrante. Envie um arquivo de até 20 MB.',
+        'ministrantes.*.curriculo.max' => 'O currículo de cada ministrante pode ter no máximo 2.000 caracteres.',
     ];
 
     /** O navegador envia quebra de linha como CRLF; contamos uma por quebra, como o contador da tela. */
-    private function normalizarCurriculo(Request $request): void
+    private function normalizarCurriculos(Request $request): void
     {
-        if ($request->has('ministrante_curriculo')) {
-            $request->merge(['ministrante_curriculo' => str_replace(["\r\n", "\r"], "\n", (string) $request->input('ministrante_curriculo'))]);
+        $linhas = $request->input('ministrantes');
+        if (!is_array($linhas)) {
+            return;
         }
+        foreach ($linhas as $i => $linha) {
+            if (is_array($linha) && isset($linha['curriculo'])) {
+                $linhas[$i]['curriculo'] = str_replace(["\r\n", "\r"], "\n", (string) $linha['curriculo']);
+            }
+        }
+        $request->merge(['ministrantes' => $linhas]);
+    }
+
+    /** Mensagem de erro quando dois ministrantes da lista têm o mesmo nome (ignora acento, caixa e espaços). */
+    private function erroNosMinistrantes(Request $request): ?string
+    {
+        if (!$request->boolean('ministrantes_enviado')) {
+            return null;
+        }
+        $chaves = collect((array) $request->input('ministrantes', []))
+            ->map(fn ($l) => trim((string) ($l['nome'] ?? '')))->filter()
+            ->map(fn ($n) => MinistranteEvento::chaveDe($n));
+
+        return $chaves->count() !== $chaves->unique()->count() ? 'Há dois ministrantes com o mesmo nome nesta atividade. Cada pessoa aparece uma vez.' : null;
     }
 
     /**
-     * Colunas da foto e do currículo a gravar. Só inclui o que veio no pedido, para não apagar dados quando o
-     * formulário não os envia; trocar ou remover a foto apaga o arquivo anterior.
-     *
-     * @return array<string, ?string>
+     * Grava a lista de ministrantes enviada pelo formulário: atualiza quem já existia (pelo id), cria os novos,
+     * remove quem saiu da lista e apaga as fotos trocadas ou removidas. Sem o marcador do formulário, não mexe em nada.
      */
-    private function dadosDoMinistrante(Request $request, Evento $evento, ?Atividade $atividade = null): array
+    private function gravarMinistrantes(Request $request, Atividade $atividade): void
     {
-        $dados = [];
-
-        if ($request->has('ministrante_curriculo')) {
-            $dados['ministrante_curriculo'] = filled($request->input('ministrante_curriculo')) ? trim((string) $request->input('ministrante_curriculo')) : null;
+        if (!$request->boolean('ministrantes_enviado')) {
+            return;
         }
 
-        if ($request->hasFile('ministrante_foto') || $request->boolean('remover_ministrante_foto')) {
-            if ($atividade?->ministrante_foto) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($atividade->ministrante_foto);
+        $existentes = $atividade->ministrantes()->get()->keyBy('id');
+        $mantidos = [];
+        $ordem = 0;
+
+        foreach ((array) $request->input('ministrantes', []) as $i => $linha) {
+            $nome = trim((string) ($linha['nome'] ?? ''));
+            if ($nome === '') {
+                continue;   // linha em branco (a validação já exige o nome quando há foto ou currículo)
             }
-            $dados['ministrante_foto'] = $request->hasFile('ministrante_foto')
-                ? $request->file('ministrante_foto')->store("eventos/{$evento->id}/atividades-ministrantes", 'public')
-                : null;
+            $registro = $existentes->get((int) ($linha['id'] ?? 0));
+            $dados = [
+                'nome' => $nome,
+                'titulacao' => filled($linha['titulacao'] ?? null) ? trim((string) $linha['titulacao']) : null,
+                'cargo' => filled($linha['cargo'] ?? null) ? trim((string) $linha['cargo']) : null,
+                'curriculo' => filled($linha['curriculo'] ?? null) ? trim((string) $linha['curriculo']) : null,
+                'ordem' => $ordem++,
+            ];
+
+            $arquivo = $request->file("ministrantes.{$i}.foto");
+            if ($arquivo || filter_var($linha['remover_foto'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                if ($registro?->foto) {
+                    Storage::disk('public')->delete($registro->foto);
+                }
+                $dados['foto'] = $arquivo?->store("eventos/{$atividade->evento_id}/atividades-ministrantes", 'public');
+            }
+
+            $registro ? $registro->update($dados) : $registro = $atividade->ministrantes()->create($dados);
+            $mantidos[] = $registro->id;
         }
 
-        return $dados;
+        foreach ($existentes as $id => $registro) {
+            if (!in_array($id, $mantidos, true)) {
+                if ($registro->foto) {
+                    Storage::disk('public')->delete($registro->foto);
+                }
+                $registro->delete();
+            }
+        }
     }
 
     /**
@@ -212,7 +273,7 @@ class AtividadeController extends Controller
     public function update(Request $request, Atividade $atividade)
     {
         $this->authorize('gerenciar', $atividade->evento);
-        $this->normalizarCurriculo($request);
+        $this->normalizarCurriculos($request);
 
         $dados = $request->validate([
             'titulo' => 'required|string|max:255',
@@ -231,9 +292,9 @@ class AtividadeController extends Controller
             'qr_rotativo' => 'nullable|boolean',
             'vagas' => 'nullable|integer|min:0',
             'voluntarios_necessarios' => 'nullable|integer|min:0|max:200',
-            ...self::REGRAS_MINISTRANTE,
+            ...self::REGRAS_MINISTRANTES,
             'frequencia_fecha_em' => 'nullable|date',
-        ], ['local_id.exists' => 'Escolha um local ativo cadastrado neste evento.'] + self::MENSAGENS_MINISTRANTE);
+        ], ['local_id.exists' => 'Escolha um local ativo cadastrado neste evento.'] + self::MENSAGENS_MINISTRANTES);
 
         $inscritos = $atividade->inscritos()->count();
         if (!empty($dados['vagas']) && $dados['vagas'] < $inscritos) {
@@ -261,6 +322,10 @@ class AtividadeController extends Controller
             return back()->withInput()->withErrors(['local_id' => $erro]);
         }
 
+        if ($erro = $this->erroNosMinistrantes($request)) {
+            return back()->withInput()->withErrors(['ministrantes' => $erro]);
+        }
+
         [$vinculos, $texto] = $this->responsaveis($request, $atividade->evento, $dados['responsavel'] ?? null, $atividade);
 
         $atividade->update([
@@ -279,7 +344,8 @@ class AtividadeController extends Controller
             'vagas' => $dados['vagas'] ?? null,
             'voluntarios_necessarios' => ($dados['voluntarios_necessarios'] ?? null) ?: null,
             'frequencia_fecha_em' => $dados['frequencia_fecha_em'] ?? null,
-        ] + $this->dadosDoMinistrante($request, $atividade->evento, $atividade));
+        ]);
+        $this->gravarMinistrantes($request, $atividade);
 
         if ($vinculos) {
             app(ResponsaveisDaAtividade::class)->gravar($atividade, $vinculos);

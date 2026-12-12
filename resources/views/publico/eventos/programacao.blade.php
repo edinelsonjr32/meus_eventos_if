@@ -78,7 +78,7 @@
                                         @php $a = $b['atividade']; $horario = $a->data_inicio->format('H:i') . ' – ' . $a->data_fim->format('H:i'); @endphp
                                         <button type="button" class="pg-item" style="left: {{ $b['esq'] }}%; width: calc({{ $b['larg'] }}% - 4px); top: {{ 4 + $b['raia'] * 108 }}px{{ $a->partes > 1 ? '; border-color: ' . $a->cor_turnos[0] . '; background: ' . $a->cor_turnos[1] : '' }}"
                                                 title="{{ $a->titulo }} · {{ $horario }}{{ $a->responsavel ? ' · ' . $a->responsavel : '' }}"
-                                                @click="abrir(@js(['titulo' => $a->titulo, 'tipo' => $a->tipoRotulo(), 'horario' => $horario, 'local' => $linha['nome'], 'responsavel' => $a->responsavel, 'foto' => $a->ministranteFotoUrl(), 'curriculo' => $a->ministrante_curriculo, 'turnos' => $a->partes > 1 ? 'Turno ' . $a->parte . ' de ' . $a->partes . ' · ' . $a->quando() : null]))">
+                                                @click="abrir(@js(['titulo' => $a->titulo, 'tipo' => $a->tipoRotulo(), 'horario' => $horario, 'local' => $linha['nome'], 'responsavel' => $a->responsavel, 'ministrantes' => $a->ministrantes->map(fn ($m) => ['nome' => $m->nome, 'qualificacao' => $m->titulacaoECargo(), 'foto' => $m->fotoUrl(), 'curriculo' => $m->curriculo])->values(), 'turnos' => $a->partes > 1 ? 'Turno ' . $a->parte . ' de ' . $a->partes . ' · ' . $a->quando() : null]))">
                                             <b>{{ $a->titulo }}</b>
                                             <span>{{ $horario }} · {{ $a->tipoRotulo() }}</span>
                                             @if($a->partes > 1)<span class="pg-turnos" style="color: {{ $a->cor_turnos[0] }}"><i class="fa-solid fa-layer-group"></i> Turno {{ $a->parte }} de {{ $a->partes }}</span>@endif
@@ -117,10 +117,17 @@
                     <div><i class="fa-solid fa-location-dot me-1"></i> <span x-text="item?.local"></span></div>
                     <div class="alert alert-warning small py-2 mt-2 mb-0" x-show="item?.turnos"><strong>Atividade com mais de um turno.</strong> <span x-text="item?.turnos"></span></div>
                     <div x-show="item?.responsavel"><i class="fa-solid fa-user-tie me-1"></i> <span x-text="item?.responsavel"></span></div>
-                    <div class="d-flex gap-3 align-items-start mt-2" x-show="item?.foto || item?.curriculo">
-                        <img :src="item?.foto" x-show="item?.foto" alt="Foto do ministrante" class="rounded-circle border flex-shrink-0" style="width:72px;height:72px;object-fit:cover">
-                        <div class="small text-secondary" style="white-space:pre-line" x-text="item?.curriculo"></div>
-                    </div>
+                    <template x-for="m in (item?.ministrantes || [])" :key="m.nome">
+                        <div class="d-flex gap-3 align-items-start mt-3">
+                            <img :src="m.foto" x-show="m.foto" alt="Foto do ministrante" class="rounded-circle border flex-shrink-0" style="width:56px;height:56px;object-fit:cover">
+                            <div x-show="!m.foto" class="rounded-circle bg-success bg-opacity-10 text-success fw-bold d-flex align-items-center justify-content-center flex-shrink-0" style="width:56px;height:56px" x-text="m.nome.charAt(0).toUpperCase()"></div>
+                            <div style="min-width:0">
+                                <div class="fw-bold small" x-text="m.nome"></div>
+                                <div class="small text-success fw-semibold" x-show="m.qualificacao" x-text="m.qualificacao"></div>
+                                <div class="small text-secondary" style="white-space:pre-line" x-show="m.curriculo" x-text="m.curriculo"></div>
+                            </div>
+                        </div>
+                    </template>
                     <button type="button" class="btn btn-dark fw-bold w-100 mt-3" @click="item = null">Fechar</button>
                 </div>
             </div>

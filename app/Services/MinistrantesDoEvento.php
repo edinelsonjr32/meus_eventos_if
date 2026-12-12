@@ -22,19 +22,27 @@ class MinistrantesDoEvento
     {
         $atividades ??= $evento->atividades()->orderBy('data_inicio')->get();
 
+        if ($atividades instanceof \Illuminate\Database\Eloquent\Collection) {
+            $atividades->loadMissing('ministrantes');
+        }
+
         $pessoas = [];
-        $manuais = [];   // foto e currículo digitados na atividade; só valem com um único responsável
+        $manuais = [];   // foto e currículo digitados nas atividades, por pessoa
         foreach ($atividades as $atividade) {
-            $nomesDaAtividade = $this->nomes((string) $atividade->responsavel);
-            if (count($nomesDaAtividade) === 1 && ($atividade->ministrante_foto || filled($atividade->ministrante_curriculo))) {
-                $chaveUnica = MinistranteEvento::chaveDe($nomesDaAtividade[0]);
-                $manuais[$chaveUnica]['foto'] ??= $atividade->ministranteFotoUrl();
-                $manuais[$chaveUnica]['curriculo'] ??= filled($atividade->ministrante_curriculo) ? trim($atividade->ministrante_curriculo) : null;
-            }
-            foreach ($nomesDaAtividade as $nome) {
+            foreach ($this->nomes((string) $atividade->responsavel) as $nome) {
                 $chave = MinistranteEvento::chaveDe($nome);
                 $pessoas[$chave] ??= ['chave' => $chave, 'nome' => self::capitalizar($nome), 'atividades' => []];
                 $pessoas[$chave]['atividades'][$atividade->id] = $atividade->titulo;
+            }
+
+            // quem foi cadastrado à mão na atividade também aparece, mesmo sem constar no campo "Responsável"
+            foreach ($atividade->ministrantes as $m) {
+                $chave = MinistranteEvento::chaveDe($m->nome);
+                $pessoas[$chave] ??= ['chave' => $chave, 'nome' => self::capitalizar($m->nome), 'atividades' => []];
+                $pessoas[$chave]['atividades'][$atividade->id] = $atividade->titulo;
+                $manuais[$chave]['foto'] ??= $m->fotoUrl();
+                $manuais[$chave]['qualificacao'] ??= $m->titulacaoECargo();
+                $manuais[$chave]['curriculo'] ??= filled($m->curriculo) ? trim($m->curriculo) : null;
             }
         }
 
@@ -58,6 +66,7 @@ class MinistrantesDoEvento
                 // o cadastro do ministrante no evento vence o que foi digitado na atividade
                 'descricao' => $registro?->descricao ?: (isset($manual['curriculo']) ? Str::limit(Str::squish($manual['curriculo']), 160) : null),
                 'curriculo' => $manual['curriculo'] ?? null,
+                'qualificacao' => $manual['qualificacao'] ?? null,
                 // a foto enviada pela organização tem prioridade sobre a digitada na atividade e sobre a do perfil
                 'foto' => $registro?->fotoUrl() ?? ($manual['foto'] ?? null) ?? ($perfis[$p['chave']] ?? null),
                 'fotoDoPerfil' => !$registro?->fotoUrl() && empty($manual['foto']) && isset($perfis[$p['chave']]),

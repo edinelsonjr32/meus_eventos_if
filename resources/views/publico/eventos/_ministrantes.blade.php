@@ -11,6 +11,7 @@
                         <div class="ev-avatar" aria-hidden="true">{{ $pessoa->iniciais }}</div>
                     @endif
                     <b>{{ $pessoa->nome }}</b>
+                    @if($pessoa->qualificacao)<span class="fw-semibold">{{ $pessoa->qualificacao }}</span>@endif
                     @if($pessoa->descricao)<span @if($pessoa->curriculo) title="{{ $pessoa->curriculo }}" @endif>{{ $pessoa->descricao }}</span>@endif
                     @if($pessoa->atividades)
                         <span title="{{ implode(' · ', $pessoa->atividades) }}">{{ \Illuminate\Support\Str::limit($pessoa->atividades[0], 60) }}@if(count($pessoa->atividades) > 1) (+{{ count($pessoa->atividades) - 1 }})@endif</span>
