@@ -143,3 +143,12 @@ it('quem não gerencia o evento não envia dados do ministrante', function () {
     $this->post(route('admin.eventos.atividades.store', $this->evento), $this->dados + ['ministrante_curriculo' => 'X'])->assertSessionMissing('success');
     expect(Atividade::count())->toBe(0);
 });
+
+it('conta cada quebra de linha do currículo como um caractere, como o contador da tela', function () {
+    // 1.000 linhas de "a" enviadas como o navegador envia (CRLF) = 2.000 caracteres com uma quebra por linha
+    $texto = str_repeat("a\r\n", 1000);
+    $this->post(route('admin.eventos.atividades.store', $this->evento), $this->dados + ['ministrante_curriculo' => $texto])->assertSessionHasNoErrors();
+
+    $a = Atividade::firstOrFail();
+    expect($a->ministrante_curriculo)->not->toContain("\r")->and(mb_strlen($a->ministrante_curriculo))->toBe(1999);   // a última quebra é aparada
+});

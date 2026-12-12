@@ -33,6 +33,7 @@ class AtividadeController extends Controller
     public function store(Request $request, Evento $evento)
     {
         $this->authorize('gerenciar', $evento);
+        $this->normalizarCurriculo($request);
 
         $validated = $request->validate([
             'titulo' => 'required|string|max:255',
@@ -104,6 +105,14 @@ class AtividadeController extends Controller
         'ministrante_foto.uploaded' => 'Não foi possível receber a foto do ministrante. Envie um arquivo de até 20 MB.',
         'ministrante_curriculo.max' => 'O currículo do ministrante pode ter no máximo 2.000 caracteres.',
     ];
+
+    /** O navegador envia quebra de linha como CRLF; contamos uma por quebra, como o contador da tela. */
+    private function normalizarCurriculo(Request $request): void
+    {
+        if ($request->has('ministrante_curriculo')) {
+            $request->merge(['ministrante_curriculo' => str_replace(["\r\n", "\r"], "\n", (string) $request->input('ministrante_curriculo'))]);
+        }
+    }
 
     /**
      * Colunas da foto e do currículo a gravar. Só inclui o que veio no pedido, para não apagar dados quando o
@@ -203,6 +212,7 @@ class AtividadeController extends Controller
     public function update(Request $request, Atividade $atividade)
     {
         $this->authorize('gerenciar', $atividade->evento);
+        $this->normalizarCurriculo($request);
 
         $dados = $request->validate([
             'titulo' => 'required|string|max:255',
