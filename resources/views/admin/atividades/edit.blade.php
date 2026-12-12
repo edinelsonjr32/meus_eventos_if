@@ -11,7 +11,7 @@
 
             @if($errors->any()) <div class="alert alert-danger small"><i class="fa-solid fa-circle-exclamation me-1"></i> {{ $errors->first() }}</div> @endif
 
-            <form method="POST" action="{{ route('admin.atividades.update', $atividade->id) }}" data-validar class="glass-card bg-white">
+            <form method="POST" action="{{ route('admin.atividades.update', $atividade->id) }}" enctype="multipart/form-data" data-validar class="glass-card bg-white">
                 @csrf @method('PUT')
                 <div class="row g-3">
                     <div class="col-12">
@@ -69,6 +69,7 @@
                         <x-vincular-responsaveis :evento="$evento" :selecionados="$marcados" :outros="old('responsaveis_enviado') ? old('responsavel') : $outrosNomes" list="equipe-nomes" />
                         <datalist id="equipe-nomes">@foreach($equipe as $nome)<option value="{{ $nome }}">@endforeach</datalist>
                     </div>
+                    <div class="col-12">@include('admin.atividades._dados-ministrante', ['atividade' => $atividade])</div>
                     <div class="col-md-6">
                         <label class="small fw-bold text-secondary" for="local">Local da atividade</label>
                         <select id="local" name="local_id" class="form-select">

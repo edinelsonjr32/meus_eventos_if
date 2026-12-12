@@ -50,7 +50,8 @@ class AtividadeController extends Controller
             'qr_rotativo' => 'nullable|boolean',
             'vagas' => 'nullable|integer|min:0',
             'voluntarios_necessarios' => 'nullable|integer|min:0|max:200',
-        ], ['local_id.exists' => 'Escolha um local ativo cadastrado neste evento.']);
+            ...self::REGRAS_MINISTRANTE,
+        ], ['local_id.exists' => 'Escolha um local ativo cadastrado neste evento.'] + self::MENSAGENS_MINISTRANTE);
 
         // CORREÇÃO 1: Cast para (int) para evitar TypeError no Carbon
         $horas = (int) $validated['carga_horaria'];
@@ -81,12 +82,53 @@ class AtividadeController extends Controller
             'vagas' => $validated['vagas'] ?? null,
             'voluntarios_necessarios' => ($validated['voluntarios_necessarios'] ?? 2) ?: null,
             'token_frequencia' => Str::random(10),
-        ]);
+        ] + $this->dadosDoMinistrante($request, $evento));
         if ($vinculos) {
             app(ResponsaveisDaAtividade::class)->gravar($atividade, $vinculos);
         }
 
         return back()->with('success', 'Atividade adicionada com sucesso à programação!');
+    }
+
+    /** Foto e currículo de quem ministra, informados à mão na atividade (ambos opcionais). */
+    private const REGRAS_MINISTRANTE = [
+        'ministrante_foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:20480'],
+        'ministrante_curriculo' => ['nullable', 'string', 'max:2000'],
+        'remover_ministrante_foto' => ['nullable', 'boolean'],
+    ];
+
+    private const MENSAGENS_MINISTRANTE = [
+        'ministrante_foto.image' => 'Envie a foto do ministrante em JPG, PNG ou WEBP.',
+        'ministrante_foto.mimes' => 'Envie a foto do ministrante em JPG, PNG ou WEBP.',
+        'ministrante_foto.max' => 'A foto do ministrante pode ter no máximo 20 MB.',
+        'ministrante_foto.uploaded' => 'Não foi possível receber a foto do ministrante. Envie um arquivo de até 20 MB.',
+        'ministrante_curriculo.max' => 'O currículo do ministrante pode ter no máximo 2.000 caracteres.',
+    ];
+
+    /**
+     * Colunas da foto e do currículo a gravar. Só inclui o que veio no pedido, para não apagar dados quando o
+     * formulário não os envia; trocar ou remover a foto apaga o arquivo anterior.
+     *
+     * @return array<string, ?string>
+     */
+    private function dadosDoMinistrante(Request $request, Evento $evento, ?Atividade $atividade = null): array
+    {
+        $dados = [];
+
+        if ($request->has('ministrante_curriculo')) {
+            $dados['ministrante_curriculo'] = filled($request->input('ministrante_curriculo')) ? trim((string) $request->input('ministrante_curriculo')) : null;
+        }
+
+        if ($request->hasFile('ministrante_foto') || $request->boolean('remover_ministrante_foto')) {
+            if ($atividade?->ministrante_foto) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($atividade->ministrante_foto);
+            }
+            $dados['ministrante_foto'] = $request->hasFile('ministrante_foto')
+                ? $request->file('ministrante_foto')->store("eventos/{$evento->id}/atividades-ministrantes", 'public')
+                : null;
+        }
+
+        return $dados;
     }
 
     /**
@@ -179,8 +221,9 @@ class AtividadeController extends Controller
             'qr_rotativo' => 'nullable|boolean',
             'vagas' => 'nullable|integer|min:0',
             'voluntarios_necessarios' => 'nullable|integer|min:0|max:200',
+            ...self::REGRAS_MINISTRANTE,
             'frequencia_fecha_em' => 'nullable|date',
-        ], ['local_id.exists' => 'Escolha um local ativo cadastrado neste evento.']);
+        ], ['local_id.exists' => 'Escolha um local ativo cadastrado neste evento.'] + self::MENSAGENS_MINISTRANTE);
 
         $inscritos = $atividade->inscritos()->count();
         if (!empty($dados['vagas']) && $dados['vagas'] < $inscritos) {
@@ -226,7 +269,7 @@ class AtividadeController extends Controller
             'vagas' => $dados['vagas'] ?? null,
             'voluntarios_necessarios' => ($dados['voluntarios_necessarios'] ?? null) ?: null,
             'frequencia_fecha_em' => $dados['frequencia_fecha_em'] ?? null,
-        ]);
+        ] + $this->dadosDoMinistrante($request, $atividade->evento, $atividade));
 
         if ($vinculos) {
             app(ResponsaveisDaAtividade::class)->gravar($atividade, $vinculos);

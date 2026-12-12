@@ -119,7 +119,7 @@
                     </div>
                 @endif
 
-                <form action="{{ route('admin.eventos.atividades.store', $evento->id) }}" method="POST">
+                <form action="{{ route('admin.eventos.atividades.store', $evento->id) }}" method="POST" enctype="multipart/form-data">
                     @csrf
 
                     <div class="mb-3">
@@ -135,6 +135,8 @@
                         <x-vincular-responsaveis :evento="$evento" id="resp-nova" :selecionados="$marcados" :outros="old('responsavel')" list="equipe-nomes" />
                         <datalist id="equipe-nomes">@foreach($evento->equipe()->with('participante')->get() as $mb)<option value="{{ $mb->participante->nome_completo }}">@endforeach</datalist>
                     </div>
+
+                    @include('admin.atividades._dados-ministrante', ['atividade' => null])
 
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-secondary">LOCAL DA ATIVIDADE</label>

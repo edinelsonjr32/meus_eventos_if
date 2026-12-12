@@ -23,8 +23,15 @@ class MinistrantesDoEvento
         $atividades ??= $evento->atividades()->orderBy('data_inicio')->get();
 
         $pessoas = [];
+        $manuais = [];   // foto e currículo digitados na atividade; só valem com um único responsável
         foreach ($atividades as $atividade) {
-            foreach ($this->nomes((string) $atividade->responsavel) as $nome) {
+            $nomesDaAtividade = $this->nomes((string) $atividade->responsavel);
+            if (count($nomesDaAtividade) === 1 && ($atividade->ministrante_foto || filled($atividade->ministrante_curriculo))) {
+                $chaveUnica = MinistranteEvento::chaveDe($nomesDaAtividade[0]);
+                $manuais[$chaveUnica]['foto'] ??= $atividade->ministranteFotoUrl();
+                $manuais[$chaveUnica]['curriculo'] ??= filled($atividade->ministrante_curriculo) ? trim($atividade->ministrante_curriculo) : null;
+            }
+            foreach ($nomesDaAtividade as $nome) {
                 $chave = MinistranteEvento::chaveDe($nome);
                 $pessoas[$chave] ??= ['chave' => $chave, 'nome' => self::capitalizar($nome), 'atividades' => []];
                 $pessoas[$chave]['atividades'][$atividade->id] = $atividade->titulo;
@@ -38,8 +45,9 @@ class MinistrantesDoEvento
 
         $perfis = $this->fotosDePerfil($atividades);
 
-        return collect($pessoas)->map(function (array $p) use ($perfis) {
+        return collect($pessoas)->map(function (array $p) use ($perfis, $manuais) {
             $registro = $p['registro'] ?? null;
+            $manual = $manuais[$p['chave']] ?? [];
 
             return (object) [
                 'chave' => $p['chave'],
@@ -47,10 +55,12 @@ class MinistrantesDoEvento
                 'iniciais' => $this->iniciais($p['nome']),
                 'atividades' => array_values(array_unique($p['atividades'])),
                 'registro' => $registro,
-                'descricao' => $registro?->descricao,
-                // a foto enviada pela organização tem prioridade sobre a do perfil da pessoa
-                'foto' => $registro?->fotoUrl() ?? ($perfis[$p['chave']] ?? null),
-                'fotoDoPerfil' => !$registro?->fotoUrl() && isset($perfis[$p['chave']]),
+                // o cadastro do ministrante no evento vence o que foi digitado na atividade
+                'descricao' => $registro?->descricao ?: (isset($manual['curriculo']) ? Str::limit(Str::squish($manual['curriculo']), 160) : null),
+                'curriculo' => $manual['curriculo'] ?? null,
+                // a foto enviada pela organização tem prioridade sobre a digitada na atividade e sobre a do perfil
+                'foto' => $registro?->fotoUrl() ?? ($manual['foto'] ?? null) ?? ($perfis[$p['chave']] ?? null),
+                'fotoDoPerfil' => !$registro?->fotoUrl() && empty($manual['foto']) && isset($perfis[$p['chave']]),
                 'ordem' => $registro?->ordem,
                 'oculto' => (bool) $registro?->oculto,
             ];
