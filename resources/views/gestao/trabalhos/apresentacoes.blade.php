@@ -83,6 +83,28 @@
                 </div>
             </div>
 
+            {{-- Aviso da sessão e horário aos autores de pôsteres --}}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body py-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                        <div>
+                            <div class="fw-bold"><i class="fa-solid fa-paper-plane me-1 text-success"></i> Aviso da sessão aos autores de pôsteres</div>
+                            <div class="small text-secondary">Envia por e-mail a sessão, os dias e turnos e o local aos autores de cada pôster aprovado. Se a sessão mudar depois (dia, turno ou local), o pôster volta a ficar pendente para um novo aviso.</div>
+                        </div>
+                        <form method="POST" action="{{ route('gestao.trabalhos.apresentacoes.avisar-sessao', $evento) }}">
+                            @csrf
+                            <button class="btn btn-success fw-bold" @disabled($avisoSessao['pendentes'] === 0) data-confirmar="Enviar a sessão e o horário aos autores de {{ $avisoSessao['pendentes'] }} pôster(es)?"><i class="fa-solid fa-paper-plane me-1"></i> Avisar pendentes ({{ $avisoSessao['pendentes'] }})</button>
+                        </form>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mt-2 small">
+                        <span class="sb sb-pend">{{ $avisoSessao['pendentes'] }} pendente(s) de aviso</span>
+                        <span class="sb sb-ok">{{ $avisoSessao['avisados'] }} avisado(s)</span>
+                        <span class="sb sb-externo" title="Pôsteres aprovados que ainda não têm sessão: vincule-os à sessão (ação em lote) antes de avisar">{{ $avisoSessao['sem_sessao'] }} sem sessão</span>
+                        <span class="text-secondary align-self-center">de {{ $avisoSessao['total'] }} pôster(es) aprovado(s)</span>
+                    </div>
+                </div>
+            </div>
+
             <div class="alert alert-light border small">
                 <strong>Regra de aprovação:</strong> o trabalho só é <strong>Aprovado (100%)</strong> quando é aprovado na <em>parte escrita</em> <u>e</u> na <em>apresentação</em> A apresentação não elimina sozinha: a nota entra na <em>média final</em> (texto + apresentação, pelos pesos) e só fica abaixo do mínimo se a média final ficar abaixo da nota mínima de aprovação. Aprovado só no texto aparece como <strong>Aprovado na parte escrita</strong>; só os aprovados nas duas partes entram nos Trabalhos Publicados.<br><strong>Como funciona:</strong> 1) o trabalho é <em>aprovado</em> (texto); 2) ele é apresentado na sessão/feira — marque <strong>Apresentado</strong> na linha do trabalho (ou deixe a frequência do autor marcar sozinha); 3) os avaliadores lançam a nota da <strong>apresentação</strong>; 4) o ranking soma texto e apresentação. Marcar "apresentado" só serve ao certificado; a nota da apresentação é separada.
             </div>
@@ -250,6 +272,14 @@
                             <div class="lt-cat">
                                 <span class="lt-rot">Sessão</span>{{ $t->sessao?->titulo ?? 'Sem sessão' }}
                                 <small>{{ $t->sessao?->data_inicio?->format('d/m H:i') }}</small>
+                                @if($t->sessao && $t->ehPoster())
+                                    @if($t->sessaoPendenteDeAviso())
+                                        <div class="mt-1"><span class="sb sb-pend">{{ $t->sessao_notificada_em ? 'Sessão alterada: reenviar' : 'Sessão não avisada' }}</span>
+                                            <button type="submit" form="avs{{ $t->id }}" class="btn btn-sm btn-link p-0 ms-1 fw-bold" title="Enviar a sessão e o horário aos autores deste pôster">Avisar</button></div>
+                                    @else
+                                        <div class="mt-1"><span class="sb sb-ok" title="Autores avisados da sessão atual">Avisada {{ $t->sessao_notificada_em?->format('d/m H:i') }}</span></div>
+                                    @endif
+                                @endif
                             </div>
                             <div class="lt-aval"><span class="lt-rot">Aval.</span>{{ $concluidas }}/{{ $totalAv }}<div class="barra"><i style="width: {{ $totalAv ? min(100, round($concluidas / $totalAv * 100)) : 0 }}%"></i></div></div>
                             @php
@@ -313,6 +343,11 @@
 
             @foreach($trabalhos as $t)
                 <form id="ap{{ $t->id }}" action="{{ route('gestao.trabalhos.apresentacao', $t) }}" method="POST" class="d-none">@csrf</form>
+            @endforeach
+            @foreach($trabalhos as $t)
+                @if($t->sessao && $t->ehPoster())
+                    <form id="avs{{ $t->id }}" action="{{ route('gestao.trabalhos.apresentacoes.avisar-sessao', $evento) }}" method="POST" class="d-none">@csrf <input type="hidden" name="trabalhos[]" value="{{ $t->id }}"></form>
+                @endif
             @endforeach
             @foreach($trabalhos as $t) @foreach($t->avaliacoesApresentacao as $av)
                 <form id="rm{{ $av->id }}" action="{{ route('gestao.trabalhos.apresentacoes.remover', $av) }}" method="POST" class="d-none">@csrf @method('DELETE')</form>

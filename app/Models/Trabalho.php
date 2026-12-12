@@ -80,7 +80,7 @@ class Trabalho extends Model
 
     protected $fillable = [
         'evento_id', 'codigo', 'submetido_por', 'titulo', 'resumo', 'abstract', 'palavras_chave', 'tipo_trabalho',
-        'area_tematica_id', 'atividade_id', 'sala_apresentacao_id', 'apresentacao_inicio', 'apresentacao_fim', 'agenda_notificada_em', 'agenda_alterada_em', 'lembrete_enviado_em', 'modalidade_apresentacao', 'agencia_fomento', 'projeto_pesquisa', 'comite_etica',
+        'area_tematica_id', 'atividade_id', 'sala_apresentacao_id', 'apresentacao_inicio', 'apresentacao_fim', 'agenda_notificada_em', 'agenda_alterada_em', 'lembrete_enviado_em', 'sessao_notificada_em', 'sessao_aviso_assinatura', 'modalidade_apresentacao', 'agencia_fomento', 'projeto_pesquisa', 'comite_etica',
         'status', 'nota_final', 'nota_apresentacao', 'resultado_apresentacao', 'decisao', 'decisao_justificativa', 'decisao_em', 'decidido_por', 'prazo_correcao',
         'apresentado', 'apresentado_em', 'apresentacao_origem', 'versao_final_pendente', 'versao_final_enviada_em',
         'autoriza_publicacao', 'autorizou_em', 'autorizacao_solicitada_em', 'submetido_em',
@@ -99,6 +99,7 @@ class Trabalho extends Model
         'apresentado_em' => 'datetime',
         'apresentacao_inicio' => 'datetime',
         'apresentacao_fim' => 'datetime',
+        'sessao_notificada_em' => 'datetime',
         'agenda_notificada_em' => 'datetime',
         'agenda_alterada_em' => 'datetime',
         'lembrete_enviado_em' => 'datetime',
@@ -132,6 +133,31 @@ class Trabalho extends Model
     public function sala(): BelongsTo
     {
         return $this->belongsTo(SalaApresentacao::class, 'sala_apresentacao_id');
+    }
+
+    /** Pôster (presencial): tudo o que não é apresentação oral/remota. */
+    public function ehPoster(): bool
+    {
+        return $this->modalidade_apresentacao !== 'oral';
+    }
+
+    /** Resumo do que o autor precisa saber da sessão: qual, quando (cada dia e turno) e onde. Muda se a sessão mudar. */
+    public function assinaturaDaSessao(): ?string
+    {
+        $sessao = $this->sessao;
+        if (!$sessao) {
+            return null;
+        }
+        $quando = $sessao->periodos()->map(fn ($p) => $p[0]?->format('Y-m-d H:i') . '/' . $p[1]?->format('Y-m-d H:i'))->implode('|');
+
+        return md5($sessao->id . '|' . $quando . '|' . $sessao->local);
+    }
+
+    /** Pôster aprovado, já em uma sessão, cujo autor ainda não foi avisado dessa sessão e horário (ou que mudaram depois do aviso). */
+    public function sessaoPendenteDeAviso(): bool
+    {
+        return $this->status === 'aprovado' && $this->ehPoster() && $this->atividade_id && $this->sessao
+            && $this->sessao_aviso_assinatura !== $this->assinaturaDaSessao();
     }
 
     /** Tem sala e horário definidos para a apresentação. */

@@ -54,6 +54,7 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
             'avaliadores' => $avaliadores,
             'areas' => $evento->areasTematicas,
             'situacoes' => self::SITUACOES,
+            'avisoSessao' => app(\App\Services\AvisoSessaoPoster::class)->resumo($evento),
         ]);
     }
 
@@ -119,6 +120,50 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
         };
 
         return $query;
+    }
+
+    /**
+     * Informa aos autores de pôsteres a sessão, os dias, turnos e o local. Sem seleção, avisa todos os pendentes
+     * (nunca avisados ou cuja sessão mudou depois do aviso); com seleção, reenvia aos marcados.
+     */
+    public function avisarSessao(Request $request, Evento $evento, \App\Services\AvisoSessaoPoster $aviso)
+    {
+        $this->authorize('gerirTrabalhos', $evento);
+        $dados = $request->validate(['trabalhos' => ['nullable', 'array', 'max:300'], 'trabalhos.*' => ['integer']]);
+
+        $posters = $aviso->posters($evento);
+        $explicito = !empty($dados['trabalhos']);
+        $alvo = $explicito ? $posters->whereIn('id', $dados['trabalhos']) : $posters->filter(fn (Trabalho $t) => $t->sessaoPendenteDeAviso());
+
+        if ($alvo->isEmpty()) {
+            return back()->with('error', $explicito ? 'Nenhum dos trabalhos marcados é um pôster aprovado deste evento.' : 'Não há pôsteres com aviso de sessão pendente.');
+        }
+
+        $avisados = 0;
+        $emails = 0;
+        $ignorados = [];
+        foreach ($alvo as $t) {
+            if (!$t->sessao) {
+                $ignorados[] = "{$t->codigo} (sem sessão)";
+
+                continue;
+            }
+            $n = $aviso->notificar($t);
+            if ($n === 0) {
+                $ignorados[] = "{$t->codigo} (sem e-mail de autor)";
+
+                continue;
+            }
+            $avisados++;
+            $emails += $n;
+        }
+
+        if ($avisados === 0) {
+            return back()->with('error', 'Nenhum aviso enviado: ' . implode('; ', $ignorados) . '.');
+        }
+
+        return back()->with('success', "Sessão e horário enviados para {$avisados} pôster(es) ({$emails} e-mail(s) para os autores.)")
+            ->with('warning', $ignorados ? 'Não avisados: ' . implode('; ', $ignorados) . '.' : null);
     }
 
     /** Liga ou desliga a tela pública com os turnos e as apresentações (fica fora do ar até a gestão publicar). */

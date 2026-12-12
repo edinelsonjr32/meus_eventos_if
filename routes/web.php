@@ -268,6 +268,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/evento/{evento}/apresentacoes', [$ap, 'index'])->name('apresentacoes.index');
         Route::put('/evento/{evento}/apresentacoes/config', [$ap, 'salvarConfig'])->name('apresentacoes.config');
         Route::put('/evento/{evento}/apresentacoes/divulgacao', [$ap, 'divulgacao'])->name('apresentacoes.divulgacao');
+        Route::post('/evento/{evento}/apresentacoes/avisar-sessao', [$ap, 'avisarSessao'])->name('apresentacoes.avisar-sessao');
         Route::post('/evento/{evento}/apresentacoes/lote', [$ap, 'lote'])->name('apresentacoes.lote');
         Route::post('/apresentacoes/{trabalho}/avaliadores', [$ap, 'atribuir'])->name('apresentacoes.atribuir');
         Route::post('/apresentacoes/{trabalho}/desempate', [$ap, 'desempate'])->name('apresentacoes.desempate');
