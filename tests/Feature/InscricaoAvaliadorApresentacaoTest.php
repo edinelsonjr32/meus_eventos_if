@@ -785,3 +785,46 @@ it('a alteração liberada pela gestão vale mesmo com o prazo encerrado ou as i
     $this->get($this->link)->assertOk()->assertSee('Enviar alterações');
     $this->post($this->url, $this->dados + ['trabalhos' => [$this->t1->id]])->assertSessionHas('success');
 });
+
+// ---------------- avaliador que recusa a apresentação pode escolher de novo ----------------
+
+it('quem recusa a apresentação vinculada volta a poder escolher o trabalho (a escolha some e a alteração é liberada)', function () {
+    Mail::fake();
+    $this->actingAs($this->cand)->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]]);
+    $item = AvaliadorInscricaoTrabalho::sole();
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [$item->id]])->assertSessionHas('success');
+    $avaliacao = ApresentacaoAvaliacao::where('trabalho_id', $this->t3->id)->where('avaliador_id', $this->cand->id)->sole();
+
+    // vinculada: a escolha aparece travada e a inscrição está bloqueada
+    $linha = fn () => $this->actingAs($this->cand)->get($this->link)->assertOk()->viewData('trabalhos')->firstWhere('id', $this->t3->id);
+    expect($linha()['status'])->toBe('aprovada');
+
+    // a pessoa recusa a avaliação da apresentação
+    app(App\Services\AvaliacaoApresentacaoService::class)->recusar($avaliacao, 'Não posso nesse horário');
+    expect($avaliacao->fresh()->status)->toBe('recusada');
+
+    // a escolha vinculada sai, a alteração é liberada (pela própria recusa) e o trabalho volta a poder ser marcado
+    expect(AvaliadorInscricaoTrabalho::count())->toBe(0)
+        ->and(AvaliadorInscricao::sole()->bloqueada())->toBeFalse();
+    $l = $linha();
+    expect($l['status'])->toBeNull()->and($l['bloqueio'])->toBeNull();
+    $this->get($this->link)->assertSee('Enviar alterações');
+
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]])->assertSessionHas('success');
+    expect(AvaliadorInscricaoTrabalho::sole()->status)->toBe('aguardando');
+
+    // a gestão aprova de novo: a mesma avaliação é reaberta (sem duplicar)
+    $this->actingAs($this->dono)->post(route('gestao.trabalhos.inscricoes-avaliadores.decidir', $this->evento), ['acao' => 'aprovar', 'itens' => [AvaliadorInscricaoTrabalho::sole()->id]])->assertSessionHas('success');
+    expect(ApresentacaoAvaliacao::where('trabalho_id', $this->t3->id)->where('avaliador_id', $this->cand->id)->count())->toBe(1)
+        ->and($avaliacao->fresh()->status)->not->toBe('recusada');
+});
+
+it('a recusa do texto não impede escolher o mesmo trabalho na inscrição das apresentações', function () {
+    $this->evento->trabalhoConfig->update(['avaliacao_inicio' => now()->subDays(5)]);
+    App\Models\TrabalhoAvaliacao::create(['trabalho_id' => $this->t3->id, 'avaliador_id' => $this->cand->id, 'status' => 'recusada', 'rodada' => 1, 'prazo' => now()->addDays(3), 'atribuido_por' => $this->dono->id]);
+
+    $l = $this->actingAs($this->cand)->get($this->link)->assertOk()->viewData('trabalhos')->firstWhere('id', $this->t3->id);
+    expect($l)->not->toBeNull()->and($l['bloqueio'])->toBeNull();
+    $this->post($this->url, $this->dados + ['trabalhos' => [$this->t3->id]])->assertSessionHas('success');
+    expect(AvaliadorInscricaoTrabalho::pluck('trabalho_id')->all())->toBe([$this->t3->id]);
+});

@@ -207,11 +207,30 @@ class AvaliacaoApresentacaoService
         if (mb_strlen(trim($motivo)) < 5) {
             throw new \DomainException('Informe o motivo da recusa.');
         }
-        $avaliacao->update(['status' => 'recusada', 'parecer_confidencial' => trim($motivo)]);
-        $this->recalcular($avaliacao->trabalho);
+        DB::transaction(function () use ($avaliacao, $motivo) {
+            $avaliacao->update(['status' => 'recusada', 'parecer_confidencial' => trim($motivo)]);
+            $this->recalcular($avaliacao->trabalho);
+            $this->soltarInscricao($avaliacao);
+        });
 
         Notificacoes::gestaoDoTrabalho($avaliacao->trabalho->fresh(), 'apresentacao', 'Avaliador recusou uma apresentação',
             "{$avaliacao->avaliador->name} recusou a avaliação. Designe outra pessoa.", 'alerta', trim($motivo));
+    }
+
+    /**
+     * Quem recusa a avaliação deixa de estar vinculado: a escolha feita na inscrição de avaliadores sai (senão o trabalho
+     * ficaria "vinculado" e travado para sempre) e a alteração da inscrição é liberada para a pessoa escolher de novo.
+     */
+    private function soltarInscricao(ApresentacaoAvaliacao $avaliacao): void
+    {
+        $inscricao = \App\Models\AvaliadorInscricao::where(['evento_id' => $avaliacao->trabalho->evento_id, 'user_id' => $avaliacao->avaliador_id])->first();
+        if (!$inscricao) {
+            return;
+        }
+        $inscricao->itens()->where('trabalho_id', $avaliacao->trabalho_id)->where('status', 'aprovada')->delete();
+        if ($inscricao->bloqueada()) {
+            $inscricao->forceFill(['edicao_liberada_em' => now(), 'edicao_liberada_por' => null])->save();
+        }
     }
 
     private function garantirEditavel(ApresentacaoAvaliacao $avaliacao): void
