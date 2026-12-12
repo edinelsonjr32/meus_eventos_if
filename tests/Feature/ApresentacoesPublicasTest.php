@@ -117,3 +117,18 @@ it('a página do evento mostra o atalho só quando a divulgação está publicad
     $this->config->update(['divulgar_apresentacoes' => false]);
     $this->get(route('evento.publico.show', $this->evento->slug))->assertOk()->assertDontSee('Apresentações de trabalhos');
 });
+
+it('na impressão só o cabeçalho e o rodapé do site somem: os cabeçalhos dos cartões (sessão, dia) continuam', function () {
+    trabalhoAprovado('Horta escolar', ['modalidade_apresentacao' => 'poster', 'atividade_id' => $this->sessao->id]);
+
+    $html = $this->get(route('evento.publico.apresentacoes', $this->evento->slug))->assertOk()->getContent();
+
+    // a regra de impressão mira as classes do site, nunca a tag <header> genérica
+    expect($html)->toContain('.pub-nav, .pub-rodape { display: none !important; }')
+        ->and($html)->not->toContain('.ap-nao-imprimir, header, footer, nav')
+        ->and($html)->not->toContain('<header class="ap-cartao-cab"')
+        ->and($html)->toContain('class="ap-cartao-cab"')
+        // uma sessão grande não pode ficar presa a uma única página
+        ->and($html)->not->toMatch('/\.ap-cartao\s*\{[^}]*break-inside:\s*avoid/')
+        ->and($html)->toContain('.ap-trab, .ap-linha { break-inside: avoid');
+});

@@ -33,7 +33,14 @@
             .ap-aba { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: .35rem .95rem; font-weight: 700; font-size: .88rem; color: var(--ink-2); }
             .ap-aba.ativo { background: var(--brand); border-color: var(--brand); color: #fff; }
             @media (max-width: 575.98px) { .ap-linha { grid-template-columns: 1fr; gap: 0; } .ap-hora { padding-bottom: 0; } .ap-linha .ap-trab { padding-left: 0; } }
-            @media print { .ap-nao-imprimir, header, footer, nav { display: none !important; } .ap-cartao { break-inside: avoid; } }
+            @media print {
+                /* só o cabeçalho, o rodapé e o menu do SITE saem (os cartões usam <div>, não <header>) */
+                .ap-nao-imprimir, .pub-nav, .pub-rodape { display: none !important; }
+                .ap-cartao { border-radius: 0; margin-bottom: .75rem; }
+                .ap-trab, .ap-linha { break-inside: avoid; page-break-inside: avoid; }
+                .ap-cartao-cab, .ap-dia { break-inside: avoid; page-break-inside: avoid; break-after: avoid; page-break-after: avoid; }
+                .ap-cartao-cab, .ap-selo, .ap-hora { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            }
         </style>
     </x-slot:estilos>
 
@@ -81,7 +88,7 @@
                     <h2 class="ap-dia"><i class="fa-solid fa-person-chalkboard me-2"></i>Apresentações presenciais</h2>
                     @foreach($sessoes as $s)
                         <article class="ap-cartao" data-linha>
-                            <header class="ap-cartao-cab">
+                            <div class="ap-cartao-cab">
                                 <h2>{{ $s['sessao']->titulo }}</h2>
                                 <div class="ap-quando">
                                     @foreach($s['periodos'] as $p)
@@ -91,7 +98,7 @@
                                 @if($s['sessao']->local)
                                     <div class="ap-local"><i class="fa-solid fa-location-dot me-1"></i>{{ $s['sessao']->local }}</div>
                                 @endif
-                            </header>
+                            </div>
                             @foreach($s['trabalhos'] as $t)
                                 @include('publico.eventos._apresentacao-trabalho', ['t' => $t, 'tipo' => 'presencial'])
                             @endforeach
@@ -100,10 +107,10 @@
 
                     @if($semSessao->isNotEmpty())
                         <article class="ap-cartao" data-linha>
-                            <header class="ap-cartao-cab" style="border-left-color: #94a3b8">
+                            <div class="ap-cartao-cab" style="border-left-color: #94a3b8">
                                 <h2>Sessão a definir</h2>
                                 <div class="ap-local">Estes trabalhos foram aprovados e a sessão será divulgada em breve.</div>
-                            </header>
+                            </div>
                             @foreach($semSessao as $t)
                                 @include('publico.eventos._apresentacao-trabalho', ['t' => $t, 'tipo' => 'presencial'])
                             @endforeach
@@ -122,7 +129,7 @@
                     </p>
                     @foreach($virtualPorDia as $d => $itens)
                         <article class="ap-cartao" data-linha>
-                            <header class="ap-cartao-cab"><h2>{{ $dia($d) }}</h2></header>
+                            <div class="ap-cartao-cab"><h2>{{ $dia($d) }}</h2></div>
                             @foreach($itens as $t)
                                 <div class="ap-linha" data-linha>
                                     <div class="ap-hora">
@@ -147,10 +154,10 @@
 
                     @if($virtualSemHorario->isNotEmpty())
                         <article class="ap-cartao" data-linha>
-                            <header class="ap-cartao-cab" style="border-left-color: #94a3b8">
+                            <div class="ap-cartao-cab" style="border-left-color: #94a3b8">
                                 <h2>Horário a definir</h2>
                                 <div class="ap-local">A sala e o horário serão divulgados em breve.</div>
-                            </header>
+                            </div>
                             @foreach($virtualSemHorario as $t)
                                 @include('publico.eventos._apresentacao-trabalho', ['t' => $t, 'tipo' => 'virtual'])
                             @endforeach
