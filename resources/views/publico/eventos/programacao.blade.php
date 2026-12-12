@@ -117,17 +117,25 @@
                     <div><i class="fa-solid fa-location-dot me-1"></i> <span x-text="item?.local"></span></div>
                     <div class="alert alert-warning small py-2 mt-2 mb-0" x-show="item?.turnos"><strong>Atividade com mais de um turno.</strong> <span x-text="item?.turnos"></span></div>
                     <div x-show="item?.responsavel"><i class="fa-solid fa-user-tie me-1"></i> <span x-text="item?.responsavel"></span></div>
-                    <template x-for="m in (item?.ministrantes || [])" :key="m.nome">
-                        <div class="d-flex gap-3 align-items-start mt-3">
-                            <img :src="m.foto" x-show="m.foto" alt="Foto do ministrante" class="rounded-circle border flex-shrink-0" style="width:56px;height:56px;object-fit:cover">
-                            <div x-show="!m.foto" class="rounded-circle bg-success bg-opacity-10 text-success fw-bold d-flex align-items-center justify-content-center flex-shrink-0" style="width:56px;height:56px" x-text="m.nome.charAt(0).toUpperCase()"></div>
-                            <div style="min-width:0">
-                                <div class="fw-bold small" x-text="m.nome"></div>
-                                <div class="small text-success fw-semibold" x-show="m.qualificacao" x-text="m.qualificacao"></div>
-                                <div class="small text-secondary" style="white-space:pre-line" x-show="m.curriculo" x-text="m.curriculo"></div>
+                    <button type="button" class="btn btn-sm btn-outline-success fw-bold rounded-pill mt-3 d-inline-flex align-items-center gap-2" x-show="(item?.ministrantes || []).length" x-cloak
+                            @click="minAberto = !minAberto" :aria-expanded="minAberto">
+                        <i class="fa-solid fa-chalkboard-user"></i>
+                        <span x-text="(item?.ministrantes?.length || 0) === 1 ? 'Ministrante' : 'Ministrantes (' + (item?.ministrantes?.length || 0) + ')'"></span>
+                        <i class="fa-solid fa-chevron-down small" :style="minAberto ? 'transform:rotate(180deg)' : ''"></i>
+                    </button>
+                    <div x-show="minAberto && (item?.ministrantes || []).length" x-cloak style="max-height:46vh;overflow-y:auto">
+                        <template x-for="m in (item?.ministrantes || [])" :key="m.nome">
+                            <div class="d-flex gap-3 align-items-start mt-3">
+                                <img :src="m.foto" x-show="m.foto" alt="Foto do ministrante" class="rounded-circle border flex-shrink-0" style="width:56px;height:56px;object-fit:cover">
+                                <div x-show="!m.foto" class="rounded-circle bg-success bg-opacity-10 text-success fw-bold d-flex align-items-center justify-content-center flex-shrink-0" style="width:56px;height:56px" x-text="m.nome.charAt(0).toUpperCase()"></div>
+                                <div style="min-width:0">
+                                    <div class="fw-bold small" x-text="m.nome"></div>
+                                    <div class="small text-success fw-semibold" x-show="m.qualificacao" x-text="m.qualificacao"></div>
+                                    <div class="small text-secondary" style="white-space:pre-line" x-show="m.curriculo" x-text="m.curriculo"></div>
+                                </div>
                             </div>
-                        </div>
-                    </template>
+                        </template>
+                    </div>
                     <button type="button" class="btn btn-dark fw-bold w-100 mt-3" @click="item = null">Fechar</button>
                 </div>
             </div>
@@ -145,7 +153,9 @@
                         // numa TV ou projetor, as mudanças de horário e sala aparecem sozinhas
                         setInterval(() => { if (!this.item && !document.fullscreenElement) window.location.reload(); }, 300000);
                     },
-                    abrir(item) { this.item = item; },
+                    minAberto: false,
+                    // com um só ministrante já abre mostrando; com vários, o dropdown começa fechado
+                    abrir(item) { this.item = item; this.minAberto = (item.ministrantes || []).length === 1; },
                     // linha vermelha na hora atual, só no dia de hoje
                     marcarAgora() {
                         if (!cfg.hoje) return;

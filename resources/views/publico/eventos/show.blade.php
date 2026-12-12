@@ -49,6 +49,19 @@
             .ev-avatar { width: 104px; height: 104px; border-radius: 50%; margin: 0 auto .65rem; object-fit: cover; display: grid; place-items: center; background: var(--brand-light); color: var(--brand-dark); font-weight: 800; font-size: 1.7rem; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--brand-light), var(--sh-1); }
             .ev-pessoa b { display: block; color: var(--ink); font-size: .92rem; line-height: 1.25; overflow-wrap: anywhere; }
             .ev-pessoa span { display: block; font-size: .78rem; color: var(--muted); margin-top: .2rem; overflow-wrap: anywhere; }
+            .ev-min-btn { display: inline-flex; align-items: center; gap: .55rem; margin-top: .65rem; padding: .28rem .8rem .28rem .4rem; border: 1px solid var(--line); background: #fff; border-radius: 999px; font-size: .8rem; font-weight: 700; color: var(--brand-dark); cursor: pointer; transition: background .15s; }
+            .ev-min-btn:hover { background: var(--brand-light); }
+            .ev-min-btn i { font-size: .65rem; transition: transform .15s; }
+            .ev-min-pilha { display: inline-flex; }
+            .ev-min-pilha > * { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; margin-left: -8px; object-fit: cover; display: grid; place-items: center; background: var(--brand-light); color: var(--brand-dark); font-size: .65rem; font-weight: 800; }
+            .ev-min-pilha > *:first-child { margin-left: 0; }
+            .ev-min-lista { margin-top: .6rem; display: grid; gap: .55rem; }
+            .ev-min-item { display: flex; gap: .75rem; align-items: flex-start; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+            .ev-min-foto { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--brand-light); color: var(--brand-dark); font-weight: 800; }
+            .ev-min-texto { min-width: 0; }
+            .ev-min-texto b { display: block; font-size: .9rem; color: var(--ink); line-height: 1.25; overflow-wrap: anywhere; }
+            .ev-min-qual { display: block; font-size: .78rem; font-weight: 700; color: var(--brand-dark); margin-top: .1rem; overflow-wrap: anywhere; }
+            .ev-min-texto p { margin: .35rem 0 0; font-size: .8rem; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
             .btn-ev { background: #fff; color: var(--brand-dark); padding: .8rem 1.5rem; box-shadow: 0 14px 28px -12px rgba(0,0,0,.5); }
             .btn-ev:hover { background: var(--brand-light); color: var(--brand-deep); transform: translateY(-1px); }
             .btn-ev-out { border: 2px solid rgba(255,255,255,.6); color: #fff; padding: .8rem 1.5rem; } .btn-ev-out:hover { background: rgba(255,255,255,.14); color: #fff; }
@@ -264,6 +277,7 @@
                                                 @if($ativ->local)<span><i class="fa-solid fa-location-dot"></i>{{ $ativ->local }}</span>@endif
                                                 @if($ativ->carga_horaria)<span><i class="fa-regular fa-clock"></i>{{ $fmtHoras($ativ->carga_horaria) }}{{ $ativ->emiteCertificado() ? ' de certificado' : '' }}</span>@endif
                                             </div>
+                                            @include('publico.eventos._ministrantes-atividade', ['ativ' => $ativ])
                                         </div>
                                     </article>
                                 @endforeach

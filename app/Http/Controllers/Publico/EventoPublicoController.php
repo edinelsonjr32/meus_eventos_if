@@ -29,6 +29,7 @@ class EventoPublicoController extends Controller
 
         // 1. Carrega e ordena todas as atividades
         $atividades = $evento->atividades()
+            ->with('ministrantes')
             ->withCount('inscritos')
             ->orderBy('data_inicio', 'asc') // Ordena primeiro por data completa e hora
             ->get();
