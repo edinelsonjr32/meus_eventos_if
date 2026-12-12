@@ -263,6 +263,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('/evento/{evento}/agenda-orais/salas/{sala}', [$ag, 'salaExcluir'])->name('agenda.salas.destroy');
         Route::post('/evento/{evento}/agenda-orais/programar', [$ag, 'programar'])->name('agenda.programar');
         Route::post('/evento/{evento}/agenda-orais/notificar', [$ag, 'notificar'])->name('agenda.notificar');
+        Route::put('/evento/{evento}/agenda-orais/{trabalho}', [$ag, 'editar'])->name('agenda.editar');
         Route::delete('/evento/{evento}/agenda-orais/{trabalho}', [$ag, 'limpar'])->name('agenda.limpar');
         Route::get('/evento/{evento}/apresentacoes', [$ap, 'index'])->name('apresentacoes.index');
         Route::put('/evento/{evento}/apresentacoes/config', [$ap, 'salvarConfig'])->name('apresentacoes.config');

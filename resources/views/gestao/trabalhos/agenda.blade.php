@@ -230,6 +230,11 @@
                             @if($t->agendado() && $t->agendaPendenteDeAviso())
                                 <button type="submit" form="av{{ $t->id }}" class="btn btn-sm btn-outline-success fw-bold" title="Enviar sala e horário a autores e avaliadores"><i class="fa-solid fa-paper-plane"></i> Avisar</button>
                             @endif
+                            <button type="button" class="btn btn-sm btn-light border" title="Editar sala, dia e hora" aria-label="Editar sala, dia e hora de {{ $t->codigo }}"
+                                    data-bs-toggle="modal" data-bs-target="#modalEditarAg"
+                                    data-action="{{ route('gestao.trabalhos.agenda.editar', [$evento, $t]) }}" data-codigo="{{ $t->codigo }}" data-sala="{{ $t->sala_apresentacao_id }}"
+                                    data-inicio="{{ $t->apresentacao_inicio?->format('Y-m-d\TH:i') }}"
+                                    data-duracao="{{ $t->apresentacao_inicio && $t->apresentacao_fim ? max(1, (int) round($t->apresentacao_inicio->diffInMinutes($t->apresentacao_fim))) : 15 }}"><i class="fa-solid fa-pen"></i></button>
                             @if($t->agendado())
                                 <button type="submit" form="lp{{ $t->id }}" class="btn btn-sm btn-light border text-danger" title="Remover sala e horário" data-confirmar="Remover sala e horário de {{ $t->codigo }}?"><i class="fa-solid fa-xmark"></i></button>
                             @endif
@@ -248,10 +253,64 @@
                 <form id="av{{ $t->id }}" action="{{ route('gestao.trabalhos.agenda.notificar', $evento) }}" method="POST" class="d-none">@csrf <input type="hidden" name="trabalhos[]" value="{{ $t->id }}"></form>
                 <form id="lp{{ $t->id }}" action="{{ route('gestao.trabalhos.agenda.limpar', [$evento, $t]) }}" method="POST" class="d-none">@csrf @method('DELETE')</form>
             @endforeach
+
+            {{-- Edição de uma apresentação: a janela é uma só e os campos são preenchidos pelo botão da linha --}}
+            <div class="modal fade" id="modalEditarAg" tabindex="-1" aria-labelledby="modalEditarAgTitulo" aria-hidden="true">
+                <div class="modal-dialog">
+                    <form method="POST" action="#" id="formEditarAg" class="modal-content">
+                        @csrf @method('PUT')
+                        <div class="modal-header">
+                            <h5 class="modal-title fs-6 fw-bold" id="modalEditarAgTitulo"><i class="fa-solid fa-pen me-1 text-success"></i> Editar apresentação <span id="editarAgCodigo"></span></h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold" for="editarAgSala">Sala</label>
+                                <select name="sala_id" id="editarAgSala" class="form-select" required>
+                                    <option value="">Escolha a sala…</option>
+                                    @foreach($salas as $sala)
+                                        <option value="{{ $sala->id }}">{{ $sala->nome }}{{ $sala->ativo ? '' : ' (inativa)' }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-7">
+                                    <label class="form-label small fw-bold" for="editarAgInicio">Dia e hora de início</label>
+                                    <input type="datetime-local" name="inicio" id="editarAgInicio" class="form-control" required>
+                                </div>
+                                <div class="col-5">
+                                    <label class="form-label small fw-bold" for="editarAgDuracao">Duração (min)</label>
+                                    <input type="number" name="duracao" id="editarAgDuracao" class="form-control" min="1" max="480" required>
+                                </div>
+                            </div>
+                            <div class="form-check mt-3">
+                                <input class="form-check-input" type="checkbox" name="ignorar_conflito" value="1" id="editarAgIgnorar">
+                                <label class="form-check-label small" for="editarAgIgnorar">Ignorar conflito de sala</label>
+                            </div>
+                            <div class="small text-secondary mt-2"><i class="fa-solid fa-circle-info me-1"></i> Se os autores e avaliadores já foram avisados, o trabalho volta a ficar <strong>pendente de aviso</strong> e é preciso enviar o novo horário.</div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-success fw-bold"><i class="fa-solid fa-floppy-disk me-1"></i> Salvar</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         </div>
     </div>
 
     <script>
+        document.getElementById('modalEditarAg')?.addEventListener('show.bs.modal', function (e) {
+            const b = e.relatedTarget;
+            if (!b) return;
+            document.getElementById('formEditarAg').action = b.dataset.action;
+            document.getElementById('editarAgCodigo').textContent = b.dataset.codigo;
+            document.getElementById('editarAgSala').value = b.dataset.sala || '';
+            document.getElementById('editarAgInicio').value = b.dataset.inicio || '';
+            document.getElementById('editarAgDuracao').value = b.dataset.duracao || 15;
+            document.getElementById('editarAgIgnorar').checked = false;
+        });
+
         function atualizaAgenda() {
             const n = document.querySelectorAll('.sel-ag:checked').length;
             const cont = document.getElementById('ag-n');

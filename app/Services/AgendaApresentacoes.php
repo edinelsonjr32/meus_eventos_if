@@ -53,6 +53,26 @@ class AgendaApresentacoes
         return ['ok' => true, 'conflitos' => $conflitos, 'avisos' => $this->avisosDeAvaliadores($trabalhos->fresh('avaliacoesApresentacao')), 'total' => $trabalhos->count()];
     }
 
+    /**
+     * Corrige sala, dia e hora de UMA apresentação (a duração define o fim). Confere conflito de sala como a programação em lote.
+     * Se os autores já tinham sido avisados, o trabalho volta a ficar pendente de aviso ("alterado").
+     * Retorna ['ok' => bool, 'conflitos' => string[], 'avisos' => string[], 'mudou' => bool].
+     */
+    public function reagendar(Trabalho $trabalho, int $salaId, Carbon $inicio, int $duracaoMin, bool $ignorarConflito = false): array
+    {
+        $fim = $inicio->copy()->addMinutes($duracaoMin);
+
+        $conflitos = $this->conflitosDeSala($trabalho->evento_id, $salaId, [$trabalho->id => [$inicio, $fim]]);
+        if ($conflitos && !$ignorarConflito) {
+            return ['ok' => false, 'conflitos' => $conflitos, 'avisos' => [], 'mudou' => false];
+        }
+
+        $mudou = $trabalho->sala_apresentacao_id !== $salaId || !$trabalho->apresentacao_inicio?->equalTo($inicio) || !$trabalho->apresentacao_fim?->equalTo($fim);
+        $this->gravar($trabalho, $salaId, $inicio, $fim);
+
+        return ['ok' => true, 'conflitos' => $conflitos, 'avisos' => $this->avisosDeAvaliadores(collect([$trabalho->fresh('avaliacoesApresentacao')])), 'mudou' => $mudou];
+    }
+
     /** Limpa sala e horário. */
     public function limpar(Trabalho $trabalho): void
     {

@@ -185,3 +185,107 @@ it('limpar o horário remove sala e horário, e a agenda lista só as orais por 
     $this->actingAs($this->gestor)->get(route('gestao.trabalhos.agenda.index', [$this->evento, 'todas' => 1]))->assertSee('Um pôster');
     $this->actingAs($this->gestor)->get(route('gestao.trabalhos.index', $this->evento))->assertOk()->assertSee('Agenda das orais');
 });
+
+// ---------- Edição de uma apresentação (horário/sala digitados errados) ----------
+
+it('gestão corrige o dia e a hora de uma apresentação já programada', function () {
+    ($this->programar)([$this->t1->id], null, '2026-12-10T09:00', 15);
+    $editar = fn (array $d, $t = null) => $this->actingAs($this->gestor)->put(route('gestao.trabalhos.agenda.editar', [$this->evento, $t ?? $this->t1]), $d);
+
+    // digitou 10/12 às 09h, mas era 11/12 às 19h30, com 20 minutos
+    $editar(['sala_id' => $this->sala->id, 'inicio' => '2026-12-11T19:30', 'duracao' => 20])->assertSessionHasNoErrors()->assertSessionHas('success');
+
+    $t = $this->t1->fresh();
+    expect($t->apresentacao_inicio->format('Y-m-d H:i'))->toBe('2026-12-11 19:30')->and($t->apresentacao_fim->format('H:i'))->toBe('19:50')->and($t->sala_apresentacao_id)->toBe($this->sala->id);
+});
+
+it('troca a sala e define horário de quem ainda não tinha', function () {
+    $sala2 = SalaApresentacao::create(['evento_id' => $this->evento->id, 'nome' => 'Sala 2', 'link' => 'https://zoom.us/j/123']);
+
+    $this->actingAs($this->gestor)->put(route('gestao.trabalhos.agenda.editar', [$this->evento, $this->t2]), ['sala_id' => $sala2->id, 'inicio' => '2026-12-12T14:00', 'duracao' => 15])->assertSessionHas('success');
+
+    $t = $this->t2->fresh();
+    expect($t->sala_apresentacao_id)->toBe($sala2->id)->and($t->apresentacao_inicio->format('d/m H:i'))->toBe('12/12 14:00')->and($t->agendado())->toBeTrue();
+});
+
+it('recusa horário que choca com outra apresentação da sala, a não ser que ignore o conflito', function () {
+    ($this->programar)([$this->t1->id], null, '2026-12-10T09:00', 15);   // 09:00–09:15
+    ($this->programar)([$this->t2->id], null, '2026-12-10T10:00', 15);
+
+    $editar = fn (array $extra = []) => $this->actingAs($this->gestor)->put(route('gestao.trabalhos.agenda.editar', [$this->evento, $this->t2]), ['sala_id' => $this->sala->id, 'inicio' => '2026-12-10T09:10', 'duracao' => 15] + $extra);
+
+    $editar()->assertSessionHas('error');
+    expect($this->t2->fresh()->apresentacao_inicio->format('H:i'))->toBe('10:00');   // nada mudou
+
+    $editar(['ignorar_conflito' => 1])->assertSessionHas('success');
+    expect($this->t2->fresh()->apresentacao_inicio->format('H:i'))->toBe('09:10');
+});
+
+it('o próprio horário não conta como conflito ao salvar de novo (ajustar só a duração)', function () {
+    ($this->programar)([$this->t1->id], null, '2026-12-10T09:00', 15);
+
+    $this->actingAs($this->gestor)->put(route('gestao.trabalhos.agenda.editar', [$this->evento, $this->t1]), ['sala_id' => $this->sala->id, 'inicio' => '2026-12-10T09:00', 'duracao' => 30])
+        ->assertSessionHas('success')->assertSessionMissing('error');
+    expect($this->t1->fresh()->apresentacao_fim->format('H:i'))->toBe('09:30');
+});
+
+it('depois de avisado, mudar o horário volta a pedir aviso; sem mudar nada, não', function () {
+    ($this->programar)([$this->t1->id], null, '2026-12-10T09:00', 15);
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.agenda.notificar', $this->evento), ['trabalhos' => [$this->t1->id]]);
+    expect($this->t1->fresh()->agendaPendenteDeAviso())->toBeFalse();
+
+    // mesmo valor: continua avisado
+    $this->actingAs($this->gestor)->put(route('gestao.trabalhos.agenda.editar', [$this->evento, $this->t1]), ['sala_id' => $this->sala->id, 'inicio' => '2026-12-10T09:00', 'duracao' => 15])->assertSessionHas('success');
+    expect($this->t1->fresh()->agendaPendenteDeAviso())->toBeFalse();
+
+    // horário novo: pendente de novo, e a mensagem explica
+    $this->actingAs($this->gestor)->put(route('gestao.trabalhos.agenda.editar', [$this->evento, $this->t1]), ['sala_id' => $this->sala->id, 'inicio' => '2026-12-11T19:00', 'duracao' => 15])
+        ->assertSessionHas('success', fn ($m) => str_contains($m, 'Avisar'));
+    expect($this->t1->fresh()->agendaPendenteDeAviso())->toBeTrue()->and($this->t1->fresh()->agenda_alterada_em)->not->toBeNull();
+});
+
+it('valida sala, data e duração; sala de outro evento ou inativa não serve', function () {
+    $outro = mkEvento($this->dono);
+    $salaOutro = SalaApresentacao::create(['evento_id' => $outro->id, 'nome' => 'Sala X', 'link' => 'https://meet.google.com/zzz']);
+    $inativa = SalaApresentacao::create(['evento_id' => $this->evento->id, 'nome' => 'Sala velha', 'link' => 'https://meet.google.com/old', 'ativo' => false]);
+    $editar = fn (array $d) => $this->actingAs($this->gestor)->put(route('gestao.trabalhos.agenda.editar', [$this->evento, $this->t1]), $d);
+
+    $editar(['sala_id' => $salaOutro->id, 'inicio' => '2026-12-10T09:00', 'duracao' => 15])->assertSessionHasErrors('sala_id');
+    $editar(['sala_id' => $inativa->id, 'inicio' => '2026-12-10T09:00', 'duracao' => 15])->assertSessionHasErrors('sala_id');
+    $editar(['sala_id' => $this->sala->id, 'inicio' => 'amanhã', 'duracao' => 15])->assertSessionHasErrors('inicio');
+    $editar(['sala_id' => $this->sala->id, 'inicio' => '2026-12-10T09:00', 'duracao' => 0])->assertSessionHasErrors('duracao');
+    $editar(['sala_id' => $this->sala->id, 'inicio' => '2026-12-10T09:00', 'duracao' => 481])->assertSessionHasErrors('duracao');
+    $editar([])->assertSessionHasErrors(['sala_id', 'inicio', 'duracao']);
+    expect($this->t1->fresh()->agendado())->toBeFalse();
+});
+
+it('uma sala que ficou inativa continua valendo para o trabalho que já está nela', function () {
+    ($this->programar)([$this->t1->id], null, '2026-12-10T09:00', 15);
+    $this->sala->update(['ativo' => false]);
+
+    $this->actingAs($this->gestor)->put(route('gestao.trabalhos.agenda.editar', [$this->evento, $this->t1]), ['sala_id' => $this->sala->id, 'inicio' => '2026-12-10T10:00', 'duracao' => 15])
+        ->assertSessionHasNoErrors()->assertSessionHas('success');
+    expect($this->t1->fresh()->apresentacao_inicio->format('H:i'))->toBe('10:00');
+});
+
+it('só a gestão edita; trabalho de outro evento ou não aprovado dá 404', function () {
+    $dados = ['sala_id' => $this->sala->id, 'inicio' => '2026-12-10T09:00', 'duracao' => 15];
+
+    $this->actingAs($this->autor)->put(route('gestao.trabalhos.agenda.editar', [$this->evento, $this->t1]), $dados)->assertForbidden();
+    $this->actingAs($this->av)->put(route('gestao.trabalhos.agenda.editar', [$this->evento, $this->t1]), $dados)->assertForbidden();
+
+    $outro = mkEvento($this->dono);
+    $this->actingAs($this->dono)->put(route('gestao.trabalhos.agenda.editar', [$outro, $this->t1]), $dados)->assertNotFound();
+
+    $rascunho = mkTrabalho($this->evento, $this->autor, ['titulo' => 'Reprovado'], 'reprovado');
+    $this->actingAs($this->gestor)->put(route('gestao.trabalhos.agenda.editar', [$this->evento, $rascunho]), $dados)->assertNotFound();
+    expect($this->t1->fresh()->agendado())->toBeFalse();
+});
+
+it('a tela da agenda tem o botão de editar com os valores atuais da apresentação', function () {
+    ($this->programar)([$this->t1->id], null, '2026-12-10T19:30', 20);
+
+    $this->actingAs($this->gestor)->get(route('gestao.trabalhos.agenda.index', $this->evento))->assertOk()
+        ->assertSee('id="modalEditarAg"', false)->assertSee(route('gestao.trabalhos.agenda.editar', [$this->evento, $this->t1]), false)
+        ->assertSee('data-inicio="2026-12-10T19:30"', false)->assertSee('data-duracao="20"', false)->assertSee('data-sala="' . $this->sala->id . '"', false);
+});

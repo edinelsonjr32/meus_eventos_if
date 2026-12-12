@@ -154,6 +154,38 @@ class AgendaApresentacaoController extends Controller
         return back()->with('success', $msg)->with('warning', $r['avisos'] ? implode(' ', $r['avisos']) : null);
     }
 
+    /** Corrige a sala, o dia/hora e a duração de uma apresentação já programada (ou define, se ainda não tinha). */
+    public function editar(Request $request, Evento $evento, Trabalho $trabalho)
+    {
+        $this->authorize('gerirTrabalhos', $evento);
+        abort_unless($trabalho->evento_id === $evento->id && $trabalho->status === 'aprovado', 404);
+
+        $atual = $trabalho->sala_apresentacao_id;
+        $dados = $request->validate([
+            // sala ativa do evento (a atual continua valendo mesmo se tiver sido desativada)
+            'sala_id' => ['required', 'integer', Rule::exists('salas_apresentacao', 'id')->where(fn ($q) => $q->where('evento_id', $evento->id)->where(fn ($w) => $w->where('ativo', true)->when($atual, fn ($x) => $x->orWhere('id', $atual))))],
+            'inicio' => ['required', 'date'],
+            'duracao' => ['required', 'integer', 'min:1', 'max:480'],
+            'ignorar_conflito' => ['nullable', 'boolean'],
+        ], [
+            'sala_id.required' => 'Escolha a sala.', 'sala_id.exists' => 'Escolha uma sala ativa deste evento.',
+            'inicio.required' => 'Informe o dia e a hora da apresentação.', 'inicio.date' => 'Dia e hora inválidos.',
+            'duracao.required' => 'Informe a duração em minutos.', 'duracao.min' => 'A duração mínima é de 1 minuto.', 'duracao.max' => 'A duração máxima é de 480 minutos.',
+        ]);
+
+        $r = $this->agenda->reagendar($trabalho->loadMissing('evento'), (int) $dados['sala_id'], Carbon::parse($dados['inicio']), (int) $dados['duracao'], $request->boolean('ignorar_conflito'));
+        if (!$r['ok']) {
+            return back()->with('error', "{$trabalho->codigo}: a sala já está ocupada neste horário. " . implode(' ', $r['conflitos']) . ' Mude o horário ou marque "ignorar conflito".');
+        }
+
+        $msg = "{$trabalho->codigo} atualizado.";
+        if ($r['mudou'] && $trabalho->fresh()->agenda_notificada_em) {
+            $msg .= ' Os autores e avaliadores já tinham sido avisados: use "Avisar" para enviar o novo horário.';
+        }
+
+        return back()->with('success', $msg)->with('warning', $r['avisos'] ? implode(' ', $r['avisos']) : null);
+    }
+
     public function limpar(Evento $evento, Trabalho $trabalho)
     {
         $this->authorize('gerirTrabalhos', $evento);
