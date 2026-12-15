@@ -27,11 +27,41 @@ class ApresentacaoAvaliacaoController extends Controller
         // Atribuídas, mas ainda indisponíveis (avaliação das apresentações desativada no evento)
         $aguardando = $todas->filter(fn ($a) => $a->aberta() && !$this->servico->editavel($a));
 
+        $abertas = $todas->filter(fn ($a) => $a->aberta() && $this->servico->editavel($a));
+        $concluidas = $todas->filter(fn ($a) => $a->status === 'concluida');
+
         return view('avaliador.apresentacoes', [
             'aguardando' => $aguardando,
-            'abertas' => $todas->filter(fn ($a) => $a->aberta() && $this->servico->editavel($a)),
-            'concluidas' => $todas->filter(fn ($a) => $a->status === 'concluida'),
+            'abertas' => $abertas,
+            'concluidas' => $concluidas,
+            'gruposAbertas' => $this->agruparPorSessao($abertas),
+            'gruposConcluidas' => $this->agruparPorSessao($concluidas),
         ]);
+    }
+
+    /**
+     * Agrupa as avaliações pela sessão em que o trabalho será apresentado (mais cedo primeiro). Trabalhos sem sessão
+     * vinculada ficam juntos, por evento, no fim. Dentro do grupo: horário individual da apresentação e depois o código.
+     *
+     * @return \Illuminate\Support\Collection<int, array{sessao: ?\App\Models\Atividade, evento: \App\Models\Evento, itens: \Illuminate\Support\Collection, abertas: int}>
+     */
+    private function agruparPorSessao(\Illuminate\Support\Collection $avaliacoes): \Illuminate\Support\Collection
+    {
+        return $avaliacoes
+            ->groupBy(fn ($a) => $a->trabalho->atividade_id ? 's' . $a->trabalho->atividade_id : 'e' . $a->trabalho->evento_id)
+            ->map(function ($itens) {
+                $primeiro = $itens->first()->trabalho;
+                $itens = $itens->sortBy(fn ($a) => [$a->trabalho->apresentacao_inicio?->timestamp ?? PHP_INT_MAX, $a->trabalho->codigo])->values();
+
+                return [
+                    'sessao' => $primeiro->sessao,
+                    'evento' => $primeiro->evento,
+                    'itens' => $itens,
+                    'abertas' => $itens->filter(fn ($a) => $a->aberta())->count(),
+                ];
+            })
+            ->sortBy(fn ($g) => [$g['sessao'] ? 0 : 1, $g['sessao']?->data_inicio?->timestamp ?? PHP_INT_MAX, $g['evento']->titulo])
+            ->values();
     }
 
     public function show(Request $request, ApresentacaoAvaliacao $avaliacao)
