@@ -6,12 +6,34 @@
             @include('gestao.trabalhos._estilos-lista')
 
             <style>
-                .lt-cab, .lt-item { grid-template-columns: 34px minmax(0, 1fr) 150px 200px 74px 88px 124px; }
+                .lt-cab, .lt-item { grid-template-columns: 34px minmax(0, 1fr) 150px 200px 96px 74px 124px; }
                 .lt-meta-nota small { display: block; color: #64748b; }
-                .lt-avaliadores summary { cursor: pointer; font-size: .78rem; font-weight: 700; color: #047857; list-style: none; }
-                .lt-avaliadores summary::-webkit-details-marker { display: none; }
-                .lt-avaliadores[open] summary { margin-bottom: .35rem; }
-                .lt-avaliador { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; font-size: .78rem; margin-bottom: .2rem; }
+                /* Avaliadores sempre visíveis, numa segunda linha do trabalho: nome em destaque, check ao concluir e destaque se pendente */
+                .lt-avs { grid-column: 2 / 7; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; margin-top: .35rem; padding-top: .55rem; border-top: 1px dashed #dbe3ec; }
+                .lt-avs-rot { font-size: .68rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #64748b; }
+                .lt-avs-resumo { font-size: .7rem; font-weight: 700; border-radius: 99px; padding: .05rem .5rem; }
+                .lt-avs-resumo-pend { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+                .lt-avs-resumo-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+                .lt-av { display: inline-flex; align-items: center; gap: .45rem; max-width: 100%; padding: .28rem .6rem .28rem .5rem; border-radius: 10px; border: 1px solid transparent; border-left-width: 4px; line-height: 1.2; }
+                .lt-av-ic { flex: 0 0 auto; font-size: 1rem; }
+                .lt-av-texto { min-width: 0; display: block; }
+                .lt-av-nome { display: block; font-weight: 700; font-size: .84rem; color: #0f172a; overflow-wrap: anywhere; }
+                .lt-av-sit { display: block; font-size: .72rem; font-weight: 600; }
+                .lt-av-rm { flex: 0 0 auto; border: 0; background: transparent; color: #94a3b8; padding: 0 .1rem; line-height: 1; font-size: .8rem; cursor: pointer; }
+                .lt-av-rm:hover { color: #dc2626; }
+                .lt-av-ok { background: #f0fdf4; border-color: #bbf7d0; border-left-color: #22c55e; } .lt-av-ok .lt-av-ic, .lt-av-ok .lt-av-sit { color: #15803d; }
+                .lt-av-pend { background: #fffbeb; border-color: #fde68a; border-left-color: #f59e0b; } .lt-av-pend .lt-av-ic, .lt-av-pend .lt-av-sit { color: #b45309; }
+                .lt-av-and { background: #eff6ff; border-color: #bfdbfe; border-left-color: #3b82f6; } .lt-av-and .lt-av-ic, .lt-av-and .lt-av-sit { color: #1d4ed8; }
+                .lt-av-atr { background: #fef2f2; border-color: #fecaca; border-left-color: #ef4444; } .lt-av-atr .lt-av-ic, .lt-av-atr .lt-av-sit { color: #b91c1c; }
+                .lt-av-rec { background: #f8fafc; border-color: #e2e8f0; border-left-color: #cbd5e1; } .lt-av-rec .lt-av-ic, .lt-av-rec .lt-av-sit { color: #94a3b8; } .lt-av-rec .lt-av-nome { color: #64748b; font-weight: 600; }
+                .lt-aval .badge { white-space: normal; text-align: left; max-width: 100%; }
+                @container lt (max-width: 920px) {
+                    /* a 3ª coluna 'auto' do cartão crescia com o conteúdo e empurrava tudo para fora da tela */
+                    .lt-item { grid-template-columns: 28px minmax(0, 1fr) minmax(0, auto); }
+                    .lt-item > *, .lt-meta > div, .lt-status > * { min-width: 0; max-width: 100%; }
+                    .lt-avs { grid-column: 1 / -1; grid-row: 5; margin-top: 0; }
+                    .lt-acoes { grid-row: 6; }
+                }
             </style>
 
             <div class="d-flex align-items-start justify-content-between mb-3 flex-wrap gap-3">
@@ -245,7 +267,7 @@
             <div class="lt">
                 <div class="lt-cab" role="row">
                     <div><input type="checkbox" class="form-check-input sel-todos" title="Marcar todos desta página"></div>
-                    <div>Trabalho</div><div>Sessão / apresentação</div><div>Status</div><div>Avaliadores</div><div>Nota geral</div><div></div>
+                    <div>Trabalho</div><div>Sessão / apresentação</div><div>Status</div><div>Avaliação</div><div>Nota geral</div><div></div>
                 </div>
                 @forelse($trabalhos as $t)
                     @php
@@ -281,7 +303,6 @@
                                     @endif
                                 @endif
                             </div>
-                            <div class="lt-aval"><span class="lt-rot">Aval.</span>{{ $concluidas }}/{{ $totalAv }}<div class="barra"><i style="width: {{ $totalAv ? min(100, round($concluidas / $totalAv * 100)) : 0 }}%"></i></div></div>
                             @php
                                 $oc = $ocupacao[$t->id] ?? ['vinculados' => 0];
                                 $vinc = (int) $oc['vinculados'];
@@ -292,7 +313,9 @@
                                     default => ['Acima do limite (' . $vinc . '/' . $limiteAvaliadores . ')', 'info'],
                                 };
                             @endphp
+                            <div class="lt-aval"><span class="lt-rot">Aval.</span>{{ $concluidas }}/{{ $totalAv }}<div class="barra"><i style="width: {{ $totalAv ? min(100, round($concluidas / $totalAv * 100)) : 0 }}%"></i></div>
                             <div class="mt-1"><span class="badge text-bg-{{ $limCor }}" title="Avaliadores vinculados em relação ao limite de {{ $limiteAvaliadores }} por apresentação (recusas e desempate não contam)">{{ $limRot }}</span></div>
+                            </div>
                             <div class="lt-data"><span class="lt-rot">Nota</span><strong>{{ $fmt($t->notaGeral()) }}</strong></div>
                         </div>
 
@@ -311,21 +334,9 @@
                                     <i class="fa-solid fa-clock-rotate-left me-1"></i>Texto: {{ $escritaAv->map(fn ($a) => $a->avaliador->name . ' (' . number_format((float) $a->nota_final, 2, ',', '.') . ')')->implode(', ') }}
                                 </div>
                             @endif
-                            @if($avs->isNotEmpty())
-                                <details class="lt-avaliadores small mt-1">
-                                    <summary><i class="fa-solid fa-user-check me-1"></i> Avaliadores ({{ $totalAv }})</summary>
-                                    @foreach($t->avaliacoesApresentacao as $av)
-                                        <div class="lt-avaliador">
-                                            <span>{{ $av->avaliador->name }}</span>
-                                            <x-badge tipo="avaliacao" :valor="$av->status" :extra="$av->nota_final !== null ? $fmt($av->nota_final) : null" />
-                                            @if($av->status !== 'concluida')
-                                                <button type="submit" form="rm{{ $av->id }}" class="btn btn-sm btn-link text-danger p-0" title="Remover" data-confirmar="Remover {{ $av->avaliador->name }} da avaliação desta apresentação?"><i class="fa-solid fa-user-minus"></i></button>
-                                            @endif
-                                        </div>
-                                    @endforeach
-                                </details>
-                            @endif
                         </div>
+
+                        @include('gestao.trabalhos._avaliadores-apresentacao', ['t' => $t, 'fmt' => $fmt])
 
                         <div class="lt-acoes">
                             @if($t->apresentado)
