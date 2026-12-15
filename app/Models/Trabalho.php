@@ -381,9 +381,14 @@ class Trabalho extends Model
         return $query->where(function ($q) use ($usuario, $participante) {
             $q->where('submetido_por', $usuario->id)
                 ->orWhereHas('autores', function ($a) use ($usuario, $participante) {
-                    $a->where('email', mb_strtolower($usuario->email));
+                    $a->whereRaw('lower(trim(email)) = ?', [mb_strtolower(trim($usuario->email))]);
                     if ($participante) {
-                        $a->orWhere('participante_id', $participante->id)->orWhere('cpf', $participante->cpf);
+                        $a->orWhere('participante_id', $participante->id);
+                        // CPF com ou sem máscara (123.456.789-09 ou 12345678909)
+                        $cpf = preg_replace('/\D+/', '', (string) $participante->cpf);
+                        if (strlen($cpf) === 11) {
+                            $a->orWhereRaw("replace(replace(replace(trim(cpf), '.', ''), '-', ''), ' ', '') = ?", [$cpf]);
+                        }
                     }
                 });
         });

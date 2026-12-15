@@ -36,8 +36,11 @@ class TrabalhoAutor extends Model
     {
         $participante = $usuario->participante;
 
-        return ($this->email && mb_strtolower($this->email) === mb_strtolower($usuario->email))
-            || ($participante && ($this->participante_id === $participante->id || ($this->cpf && $this->cpf === $participante->cpf)));
+        $cpfAutor = preg_replace('/\D+/', '', (string) $this->cpf);
+        $cpfConta = preg_replace('/\D+/', '', (string) $participante?->cpf);
+
+        return ($this->email && mb_strtolower(trim($this->email)) === mb_strtolower(trim($usuario->email)))
+            || ($participante && ($this->participante_id === $participante->id || (strlen($cpfAutor) === 11 && $cpfAutor === $cpfConta)));
     }
 
     /**
