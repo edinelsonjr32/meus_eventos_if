@@ -9,7 +9,7 @@
 <div x-data="{ busca: '', marcados: 0, nada: false,
         sem(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); },
         filtrar() { const b = this.sem(this.busca.trim()); let n = 0;
-            this.$root.querySelectorAll('[data-nome]').forEach(el => { const ok = !b || this.sem(el.dataset.nome).includes(b); el.style.display = ok ? '' : 'none'; if (ok) n++; });
+            this.$root.querySelectorAll('[data-nome]').forEach(el => { const ok = !b || this.sem(el.dataset.nome).includes(b); if (ok) { el.style.removeProperty('display'); n++; } else { el.style.setProperty('display', 'none', 'important'); } });
             this.nada = n === 0; },
         contar() { this.marcados = this.$root.querySelectorAll('input:checked').length; } }"
      class="seletor-avaliadores" id="{{ $id }}">

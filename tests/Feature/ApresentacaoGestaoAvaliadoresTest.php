@@ -160,3 +160,10 @@ it('toda nota exibida na lista está marcada para poder ser ocultada', function 
     }
     expect($html)->toContain('<div data-nota>Nota geral</div>');
 });
+
+it('o filtro do seletor de avaliadores esconde com prioridade, pois os itens usam d-flex (!important)', function () {
+    $itens = collect([(object) ['id' => 1, 'name' => 'Ana Teste', 'carga' => 0, 'impedimento' => null]]);
+    $html = \Illuminate\Support\Facades\Blade::render('<x-seletor-avaliadores name="avaliadores[]" :items="$itens" id="sel" />', ['itens' => $itens]);
+
+    expect($html)->toContain('d-flex')->and($html)->toContain("setProperty('display', 'none', 'important')");
+});
