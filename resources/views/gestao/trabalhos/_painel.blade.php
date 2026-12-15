@@ -395,10 +395,29 @@
         @if($trabalho->apresentado)
             <x-badge tipo="sim-nao" valor="apresentado" />
             <span class="text-muted">{{ $trabalho->apresentado_em?->format('d/m/Y H:i') }} · {{ match ($trabalho->apresentacao_origem) { 'frequencia' => 'confirmado pela frequência', 'avaliacao' => 'confirmado pela avaliação da apresentação', default => 'registrado pela gestão' } }}</span>
+        @elseif($trabalho->nao_compareceu_em)
+            <span class="badge text-bg-danger"><i class="fa-solid fa-user-slash me-1"></i>Não apresentou</span>
+            <span class="text-muted">marcado pela gestão em {{ $trabalho->nao_compareceu_em->format('d/m/Y H:i') }}@if($trabalho->nao_compareceu_motivo) · {{ $trabalho->nao_compareceu_motivo }}@endif</span>
         @else
             <x-badge tipo="sim-nao" valor="nao_apresentado" />
         @endif
     </div>
+
+    @if($trabalho->status === 'aprovado' && !$trabalho->apresentado)
+        <form action="{{ route('gestao.trabalhos.apresentacao', $trabalho) }}" method="POST" class="mb-3 pb-2 border-bottom">
+            @csrf
+            @if($trabalho->nao_compareceu_em)
+                <input type="hidden" name="acao" value="desfazer_nao_compareceu">
+                <button class="btn btn-sm btn-outline-secondary" onclick="return confirm('Desfazer o não comparecimento? O trabalho volta a aguardar a apresentação.')"><i class="fa-solid fa-rotate-left me-1"></i> Desfazer não comparecimento</button>
+            @else
+                <input type="hidden" name="acao" value="nao_compareceu">
+                <div class="input-group input-group-sm">
+                    <input type="text" name="motivo" class="form-control" maxlength="500" placeholder="Motivo (opcional)" aria-label="Motivo do não comparecimento">
+                    <button class="btn btn-outline-danger fw-bold" onclick="return confirm('Marcar este trabalho como NÃO apresentado? Ele não recebe certificado.')"><i class="fa-solid fa-user-slash me-1"></i> Não apresentou</button>
+                </div>
+            @endif
+        </form>
+    @endif
 
     @if($trabalho->status === 'aprovado')
         @php $apresentadores = $trabalho->autores->where('apresentador', true); @endphp

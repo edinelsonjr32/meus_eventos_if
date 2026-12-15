@@ -45,7 +45,7 @@ class TrabalhoGestaoController extends Controller
     }
 
     /** Situações que dependem de mais que a coluna status (ver Trabalho::situacaoDe). */
-    private const SITUACOES_DERIVADAS = ['aprovado', 'aprovado_escrita', 'aguardando_certificado', 'concluido'];
+    private const SITUACOES_DERIVADAS = ['aprovado', 'aprovado_escrita', 'aguardando_certificado', 'concluido', 'nao_compareceu'];
 
     /**
      * Situação de exibição de cada trabalho não-rascunho do evento (id => situação), sem carregar modelos completos.
@@ -60,8 +60,8 @@ class TrabalhoGestaoController extends Controller
 
         return $evento->trabalhos()->where('status', '!=', Trabalho::RASCUNHO)
             ->withExists(['certificados as tem_certificado' => fn ($q) => $q->whereNull('revogado_em')])
-            ->get(['id', 'status', 'apresentado', 'resultado_apresentacao'])
-            ->mapWithKeys(fn ($t) => [$t->id => Trabalho::situacaoDe($t->status, (bool) $t->apresentado, $t->resultado_apresentacao, $ativa, $exige, (bool) $t->tem_certificado)]);
+            ->get(['id', 'status', 'apresentado', 'resultado_apresentacao', 'nao_compareceu_em'])
+            ->mapWithKeys(fn ($t) => [$t->id => Trabalho::situacaoDe($t->status, (bool) $t->apresentado, $t->resultado_apresentacao, $ativa, $exige, (bool) $t->tem_certificado, $t->nao_compareceu_em !== null)]);
     }
 
     /** Consulta de trabalhos submetidos com os filtros da fila (usada na lista e na exportação). */

@@ -49,6 +49,7 @@
                         <select name="acao" class="form-select form-select-sm">
                             <option value="apresentado">Marcar como apresentado</option>
                             <option value="nao_apresentado">Desmarcar apresentação</option>
+                            <option value="nao_compareceu">Marcar como NÃO apresentado</option>
                             <option value="sessao">Definir sessão</option>
                             <option value="emitir">Emitir certificados</option>
                         </select>

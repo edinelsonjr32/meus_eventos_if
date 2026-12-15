@@ -359,6 +359,8 @@
                             <div class="mt-1">
                                 @if($t->apresentado)
                                     <x-badge tipo="sim-nao" valor="apresentado" />
+                                @elseif($t->nao_compareceu_em)
+                                    <span class="badge text-bg-danger" title="{{ $t->nao_compareceu_motivo ?: 'Marcado como não apresentado pela gestão em ' . $t->nao_compareceu_em->format('d/m/Y H:i') }}"><i class="fa-solid fa-user-slash me-1"></i>Não compareceu</span>
                                 @else
                                     <x-badge tipo="sim-nao" valor="nao_apresentado" />
                                 @endif
@@ -376,8 +378,12 @@
                         <div class="lt-acoes">
                             @if($t->apresentado)
                                 <button type="submit" form="ap{{ $t->id }}" name="acao" value="desmarcar" class="btn btn-sm btn-outline-secondary" title="Desmarcar apresentação" data-confirmar="Desmarcar a apresentação?"><i class="fa-solid fa-rotate-left"></i></button>
+                            @elseif($t->nao_compareceu_em)
+                                <button type="submit" form="ap{{ $t->id }}" name="acao" value="desfazer_nao_compareceu" class="btn btn-sm btn-outline-secondary" title="Desfazer o não comparecimento" data-confirmar="Desfazer o não comparecimento? O trabalho volta a aguardar a apresentação."><i class="fa-solid fa-rotate-left"></i> Desfazer</button>
+                                <button type="submit" form="ap{{ $t->id }}" name="acao" value="marcar" class="btn btn-sm btn-outline-success fw-bold" title="Compareceu e apresentou"><i class="fa-solid fa-check"></i> Apresentado</button>
                             @else
                                 <button type="submit" form="ap{{ $t->id }}" name="acao" value="marcar" class="btn btn-sm btn-outline-success fw-bold"><i class="fa-solid fa-check"></i> Apresentado</button>
+                                <button type="submit" form="ap{{ $t->id }}" name="acao" value="nao_compareceu" class="btn btn-sm btn-outline-danger" title="Marcar como não apresentado" data-confirmar="Marcar este trabalho como NÃO apresentado? A situação muda para Não apresentou e ele não recebe certificado."><i class="fa-solid fa-user-slash"></i> Não apresentou</button>
                             @endif
                             <a href="{{ route('gestao.trabalhos.show', $t) }}" class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-folder-open"></i> Abrir</a>
                         </div>

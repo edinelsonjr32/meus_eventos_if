@@ -43,6 +43,10 @@ class CertificadoTrabalhoService
                 : 'aguardando a aprovação na apresentação';
         }
 
+        if ($trabalho->nao_compareceu_em) {
+            return 'trabalho não apresentado';
+        }
+
         $exige = $trabalho->evento->trabalhoConfig?->exige_apresentacao_para_certificado ?? true;
         if ($exige && !$trabalho->apresentado) {
             return 'apresentação ainda não confirmada';

@@ -44,7 +44,7 @@ class ApresentacaoService
     /** Confirma a apresentação se um autor apresentador já tem presença na sessão do trabalho. */
     public function sincronizarTrabalho(Trabalho $trabalho): bool
     {
-        if ($trabalho->status !== 'aprovado' || $trabalho->apresentado || !$trabalho->atividade_id) {
+        if ($trabalho->status !== 'aprovado' || $trabalho->apresentado || $trabalho->nao_compareceu_em || !$trabalho->atividade_id) {
             return false;
         }
 
@@ -74,7 +74,12 @@ class ApresentacaoService
             throw new \DomainException("{$trabalho->codigo}: somente trabalhos aprovados podem ter a apresentação registrada.");
         }
 
-        if ($trabalho->apresentado === $apresentado) {
+        // Não comparecimento registrado pela gestão: confirmações automáticas (presença, avaliação) não o desfazem
+        if ($apresentado && $trabalho->nao_compareceu_em && $origem !== 'manual') {
+            return;
+        }
+
+        if ($trabalho->apresentado === $apresentado && !($apresentado && $trabalho->nao_compareceu_em)) {
             return;
         }
 
@@ -83,7 +88,7 @@ class ApresentacaoService
                 'apresentado' => $apresentado,
                 'apresentado_em' => $apresentado ? now() : null,
                 'apresentacao_origem' => $apresentado ? $origem : null,
-            ]);
+            ] + ($apresentado ? ['nao_compareceu_em' => null, 'nao_compareceu_por' => null, 'nao_compareceu_motivo' => null] : []));
 
             // Registro interno (de = para): não aparece para o autor
             $this->workflow->registrar(
@@ -94,6 +99,50 @@ class ApresentacaoService
                     default => 'Apresentação registrada pela gestão',
                 } : 'Apresentação desmarcada'
             );
+        });
+    }
+
+    /**
+     * A gestão registra que o trabalho aprovado não foi apresentado. Muda a situação para "Não apresentou": não entra
+     * em certificado nem é confirmado por presença ou avaliação. Reversível (desfazer ou marcar como apresentado).
+     *
+     * @throws \DomainException
+     */
+    public function marcarNaoCompareceu(Trabalho $trabalho, ?User $gestor = null, ?string $motivo = null): void
+    {
+        if ($trabalho->status !== 'aprovado') {
+            throw new \DomainException("{$trabalho->codigo}: somente trabalhos aprovados podem ser marcados como não apresentados.");
+        }
+        if ($trabalho->certificados()->whereNull('revogado_em')->exists()) {
+            throw new \DomainException("{$trabalho->codigo}: já tem certificado emitido; revogue os certificados antes de marcar como não apresentado.");
+        }
+        if ($trabalho->nao_compareceu_em) {
+            return;
+        }
+
+        $motivo = $motivo !== null ? trim($motivo) : null;
+
+        DB::transaction(function () use ($trabalho, $gestor, $motivo) {
+            $trabalho->update([
+                'apresentado' => false, 'apresentado_em' => null, 'apresentacao_origem' => null,
+                'nao_compareceu_em' => now(), 'nao_compareceu_por' => $gestor?->id, 'nao_compareceu_motivo' => $motivo ?: null,
+            ]);
+
+            $this->workflow->registrar($trabalho, $gestor, $trabalho->status, $trabalho->status,
+                'Marcado como não apresentado pela gestão' . ($motivo ? ": {$motivo}" : ''));
+        });
+    }
+
+    /** Desfaz o não comparecimento: o trabalho volta a aguardar a apresentação. */
+    public function desfazerNaoCompareceu(Trabalho $trabalho, ?User $gestor = null): void
+    {
+        if (!$trabalho->nao_compareceu_em) {
+            return;
+        }
+
+        DB::transaction(function () use ($trabalho, $gestor) {
+            $trabalho->update(['nao_compareceu_em' => null, 'nao_compareceu_por' => null, 'nao_compareceu_motivo' => null]);
+            $this->workflow->registrar($trabalho, $gestor, $trabalho->status, $trabalho->status, 'Não comparecimento desfeito pela gestão');
         });
     }
 
@@ -108,6 +157,7 @@ class ApresentacaoService
 
         $trabalhos = Trabalho::where('status', 'aprovado')
             ->where('apresentado', false)
+            ->whereNull('nao_compareceu_em')
             ->where('atividade_id', $frequencia->atividade_id)
             ->whereHas('autores', fn ($a) => $a->where('apresentador', true)->where(function ($q) use ($cpf, $email) {
                 // Apresentador identificado pelo CPF ou, na falta dele, pelo e-mail

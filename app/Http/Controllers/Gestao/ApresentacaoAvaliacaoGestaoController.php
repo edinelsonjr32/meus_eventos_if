@@ -68,6 +68,7 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
         'avaliados' => 'Avaliação concluída',
         'apresentado' => 'Marcado como apresentado',
         'nao_apresentado' => 'Ainda não apresentado',
+        'nao_compareceu' => 'Não apresentou (marcado pela gestão)',
         'aprovado' => 'Aprovado após a apresentação',
         'reprovado' => 'Reprovado após a apresentação',
     ];
@@ -114,7 +115,8 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
             'avaliados' => $query->whereHas('avaliacoesApresentacao', fn ($q) => $q->where('status', 'concluida'))
                 ->whereDoesntHave('avaliacoesApresentacao', fn ($q) => $q->whereIn('status', $andamento)),
             'apresentado' => $query->where('apresentado', true),
-            'nao_apresentado' => $query->where(fn ($q) => $q->where('apresentado', false)->orWhereNull('apresentado')),
+            'nao_apresentado' => $query->whereNull('nao_compareceu_em')->where(fn ($q) => $q->where('apresentado', false)->orWhereNull('apresentado')),
+            'nao_compareceu' => $query->whereNotNull('nao_compareceu_em'),
             'aprovado', 'reprovado' => $query->where('resultado_apresentacao', $request->input('situacao')),
             default => null,
         };

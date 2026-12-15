@@ -57,7 +57,7 @@ class ApresentacaoCertificadoController extends Controller
         $this->authorize('gerirTrabalhos', $evento);
 
         $dados = $request->validate([
-            'acao' => ['required', Rule::in(['apresentado', 'nao_apresentado', 'sessao', 'emitir', 'emitir_todos', 'sincronizar'])],
+            'acao' => ['required', Rule::in(['apresentado', 'nao_apresentado', 'nao_compareceu', 'sessao', 'emitir', 'emitir_todos', 'sincronizar'])],
             'trabalhos' => ['nullable', 'array'],
             'trabalhos.*' => ['integer'],
             'atividade_id' => ['nullable', 'integer'],
@@ -97,6 +97,7 @@ class ApresentacaoCertificadoController extends Controller
                 match ($acao) {
                     'apresentado' => $this->apresentacao->marcar($trabalho, true, $request->user()),
                     'nao_apresentado' => $this->apresentacao->marcar($trabalho, false, $request->user()),
+                    'nao_compareceu' => $this->apresentacao->marcarNaoCompareceu($trabalho, $request->user()),
                     'sessao' => $this->apresentacao->definirSessao($trabalho, $atividade),
                     'emitir' => $this->certificados->emitir($trabalho, $request->user()),
                 };
@@ -114,21 +115,28 @@ class ApresentacaoCertificadoController extends Controller
         $this->authorize('gerirTrabalhos', $trabalho->evento);
 
         $dados = $request->validate([
-            'acao' => ['required', Rule::in(['marcar', 'desmarcar', 'sessao'])],
+            'acao' => ['required', Rule::in(['marcar', 'desmarcar', 'nao_compareceu', 'desfazer_nao_compareceu', 'sessao'])],
             'atividade_id' => ['nullable', 'integer'],
+            'motivo' => ['nullable', 'string', 'max:500'],
         ]);
 
         try {
             match ($dados['acao']) {
                 'marcar' => $this->apresentacao->marcar($trabalho, true, $request->user()),
                 'desmarcar' => $this->apresentacao->marcar($trabalho, false, $request->user()),
+                'nao_compareceu' => $this->apresentacao->marcarNaoCompareceu($trabalho, $request->user(), $dados['motivo'] ?? null),
+                'desfazer_nao_compareceu' => $this->apresentacao->desfazerNaoCompareceu($trabalho, $request->user()),
                 'sessao' => $this->apresentacao->definirSessao($trabalho, !empty($dados['atividade_id']) ? Atividade::find($dados['atividade_id']) : null),
             };
         } catch (\DomainException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Apresentação atualizada.');
+        return back()->with('success', match ($dados['acao']) {
+            'nao_compareceu' => 'Trabalho marcado como não apresentado.',
+            'desfazer_nao_compareceu' => 'Não comparecimento desfeito: o trabalho volta a aguardar a apresentação.',
+            default => 'Apresentação atualizada.',
+        });
     }
 
     public function emitir(Request $request, Trabalho $trabalho)

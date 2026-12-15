@@ -46,6 +46,7 @@ class Trabalho extends Model
         'aprovado_apresentacao' => 'Aprovado na apresentação',
         'aguardando_certificado' => 'Aguardando emissão de certificado',
         'concluido' => 'Concluído (certificados emitidos)',
+        'nao_compareceu' => 'Não apresentou',
     ];
 
     public const TIPOS_AUTOR = [
@@ -82,7 +83,7 @@ class Trabalho extends Model
         'evento_id', 'codigo', 'submetido_por', 'titulo', 'resumo', 'abstract', 'palavras_chave', 'tipo_trabalho',
         'area_tematica_id', 'atividade_id', 'sala_apresentacao_id', 'apresentacao_inicio', 'apresentacao_fim', 'agenda_notificada_em', 'agenda_alterada_em', 'lembrete_enviado_em', 'sessao_notificada_em', 'sessao_aviso_assinatura', 'modalidade_apresentacao', 'agencia_fomento', 'projeto_pesquisa', 'comite_etica',
         'status', 'nota_final', 'nota_apresentacao', 'resultado_apresentacao', 'decisao', 'decisao_justificativa', 'decisao_em', 'decidido_por', 'prazo_correcao',
-        'apresentado', 'apresentado_em', 'apresentacao_origem', 'versao_final_pendente', 'versao_final_enviada_em',
+        'apresentado', 'apresentado_em', 'apresentacao_origem', 'nao_compareceu_em', 'nao_compareceu_por', 'nao_compareceu_motivo', 'versao_final_pendente', 'versao_final_enviada_em',
         'autoriza_publicacao', 'autorizou_em', 'autorizacao_solicitada_em', 'submetido_em',
     ];
 
@@ -97,6 +98,7 @@ class Trabalho extends Model
         'prazo_correcao' => 'datetime',
         'apresentado' => 'boolean',
         'apresentado_em' => 'datetime',
+        'nao_compareceu_em' => 'datetime',
         'apresentacao_inicio' => 'datetime',
         'apresentacao_fim' => 'datetime',
         'sessao_notificada_em' => 'datetime',
@@ -277,7 +279,8 @@ class Trabalho extends Model
 
         return self::situacaoDe(
             $this->status, (bool) $this->apresentado, $this->resultado_apresentacao,
-            (bool) $cfg?->avaliacao_apresentacao_ativa, (bool) ($cfg?->exige_apresentacao_para_certificado ?? true), $temCertificado
+            (bool) $cfg?->avaliacao_apresentacao_ativa, (bool) ($cfg?->exige_apresentacao_para_certificado ?? true), $temCertificado,
+            $this->nao_compareceu_em !== null
         );
     }
 
@@ -287,12 +290,17 @@ class Trabalho extends Model
      *   aprovado → aprovado nas duas partes, ainda sem a apresentação confirmada
      *   aguardando_certificado → aprovado nas duas partes e apresentado: pronto para emitir os certificados (em massa)
      *   concluido → certificados emitidos: último passo do fluxo
+     *   nao_compareceu → a gestão registrou que o trabalho aprovado não foi apresentado
      * Os demais status são devolvidos como estão.
      */
-    public static function situacaoDe(string $status, bool $apresentado, ?string $resultadoApresentacao, bool $apresentacaoAtiva, bool $exigeApresentacao, bool $temCertificado): string
+    public static function situacaoDe(string $status, bool $apresentado, ?string $resultadoApresentacao, bool $apresentacaoAtiva, bool $exigeApresentacao, bool $temCertificado, bool $naoCompareceu = false): string
     {
         if ($status !== 'aprovado') {
             return $status;
+        }
+        // a gestão registrou que o trabalho não foi apresentado (certificados ainda emitidos devem ser revogados antes)
+        if ($naoCompareceu && !$temCertificado) {
+            return 'nao_compareceu';
         }
         if ($apresentacaoAtiva && $resultadoApresentacao !== 'aprovado') {
             return 'aprovado_escrita';

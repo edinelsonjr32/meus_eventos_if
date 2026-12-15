@@ -26,7 +26,7 @@
             'aprovado_com_ressalvas' => ['lima', 'fa-circle-exclamation', 'Aprovado com ressalvas'], 'reprovado' => ['vermelho-forte', 'fa-circle-xmark', 'Reprovado'],
             'versao_final_pendente' => ['ambar', 'fa-file-pen', 'Trabalho final pendente'],
             'retirado' => ['ardosia', 'fa-box-archive', 'Retirado'],
-            'aprovado_escrita' => ['lima', 'fa-file-circle-check', 'Aprovado na parte escrita'], 'aguardando_certificado' => ['dourado', 'fa-award', 'Aguardando emissão de certificado'], 'concluido' => ['esmeralda', 'fa-flag-checkered', 'Concluído (certificados emitidos)'], 'aprovado_apresentacao' => ['azul', 'fa-person-chalkboard', 'Aprovado na apresentação'],
+            'aprovado_escrita' => ['lima', 'fa-file-circle-check', 'Aprovado na parte escrita'], 'aguardando_certificado' => ['dourado', 'fa-award', 'Aguardando emissão de certificado'], 'concluido' => ['esmeralda', 'fa-flag-checkered', 'Concluído (certificados emitidos)'], 'aprovado_apresentacao' => ['azul', 'fa-person-chalkboard', 'Aprovado na apresentação'], 'nao_compareceu' => ['vermelho-forte', 'fa-user-slash', 'Não apresentou'],
         ],
         'avaliacao' => [
             'pendente' => ['ambar', 'fa-hourglass-half', 'Pendente'], 'em_andamento' => ['azul', 'fa-pen', 'Em andamento'],
