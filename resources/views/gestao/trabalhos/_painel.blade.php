@@ -248,7 +248,7 @@
                 @endif
                 <div class="border-top pt-2 mt-2">
                     @if($av->edicao_liberada_em)
-                        <p class="mb-1 text-warning fw-bold"><i class="fa-solid fa-unlock me-1"></i> Alteração liberada em {{ $av->edicao_liberada_em->format('d/m/Y H:i') }} (uma vez)</p>
+                        <p class="mb-1 text-warning fw-bold"><i class="fa-solid fa-unlock me-1"></i> Alteração {{ $av->edicao_liberada_por === $av->avaliador_id ? 'aberta pelo próprio avaliador' : 'liberada' }} em {{ $av->edicao_liberada_em->format('d/m/Y H:i') }} (uma vez)</p>
                         <form action="{{ route('gestao.trabalhos.avaliacoes.edicao', [$trabalho, $av]) }}" method="POST">
                             @csrf <input type="hidden" name="acao" value="revogar">
                             <button class="btn btn-sm btn-outline-secondary">Revogar liberação</button>

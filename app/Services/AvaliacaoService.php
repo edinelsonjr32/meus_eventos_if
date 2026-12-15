@@ -221,6 +221,37 @@ class AvaliacaoService
         return $avaliacao->fresh();
     }
 
+    /**
+     * O próprio avaliador reabre a avaliação concluída para alterá-la, enquanto a comissão não decidiu.
+     * Usa o mesmo mecanismo da liberação pela gestão (vale para uma única alteração) e deixa registro.
+     *
+     * @throws \DomainException
+     */
+    public function reabrirParaEdicao(TrabalhoAvaliacao $avaliacao, User $avaliador): TrabalhoAvaliacao
+    {
+        DB::transaction(function () use ($avaliacao, $avaliador) {
+            $trabalho = \App\Models\Trabalho::whereKey($avaliacao->trabalho_id)->lockForUpdate()->first();
+            $avaliacao->refresh();
+            if ($avaliacao->avaliador_id !== $avaliador->id) {
+                throw new \DomainException('Esta avaliação não é sua.');
+            }
+            if ($avaliacao->status !== 'concluida') {
+                throw new \DomainException('Só é possível reabrir uma avaliação já concluída.');
+            }
+            if (!in_array($trabalho->status, ['em_avaliacao', 'avaliado'], true) || $avaliacao->rodada !== $trabalho->rodadaAtual()) {
+                throw new \DomainException('A avaliação não pode mais ser alterada: o trabalho já recebeu decisão ou entrou em outra rodada.');
+            }
+            if ($avaliacao->edicao_liberada_em !== null) {
+                return; // já está aberta para alteração
+            }
+
+            $avaliacao->update(['edicao_liberada_em' => now(), 'edicao_liberada_por' => $avaliador->id]);
+            $this->workflow->registrar($trabalho, $avaliador, $trabalho->status, $trabalho->status, 'Avaliação reaberta pelo avaliador para alteração');
+        });
+
+        return $avaliacao->fresh();
+    }
+
     /** @throws \DomainException */
     public function revogarEdicao(TrabalhoAvaliacao $avaliacao, User $gestor): TrabalhoAvaliacao
     {

@@ -26,6 +26,17 @@
             @endif
             @if($alteravel)
                 <div class="alert alert-warning small"><i class="fa-solid fa-pen me-1"></i> Avaliação <strong>concluída</strong>. Você pode alterá-la até a comissão registrar a decisão final; depois de mudar, toque em <strong>Salvar alterações</strong>.</div>
+            @elseif($reabrivel)
+                <div class="alert alert-success small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <span><i class="fa-solid fa-circle-check me-1"></i> Avaliação <strong>concluída</strong>. Você pode alterar o parecer e as notas até a comissão registrar a decisão final.</span>
+                    <form action="{{ route('avaliador.avaliacoes.reabrir', $avaliacao) }}" method="POST" class="m-0">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-success fw-bold" data-reabrir
+                                onclick="return confirm('Reabrir esta avaliação para alterá-la?')">
+                            <i class="fa-solid fa-pen me-1"></i> Editar minha avaliação
+                        </button>
+                    </form>
+                </div>
             @elseif(!$editavel)
                 <div class="alert alert-secondary small">Esta avaliação está <strong>{{ strtolower($avaliacao->statusRotulo()) }}</strong> e não pode mais ser editada.</div>
             @endif

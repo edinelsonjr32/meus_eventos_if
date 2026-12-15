@@ -191,6 +191,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/{avaliacao}/salvar', [$c, 'salvar'])->name('salvar');
         Route::post('/{avaliacao}/concluir', [$c, 'concluir'])->name('concluir');
         Route::post('/{avaliacao}/atualizar', [$c, 'atualizar'])->name('atualizar');
+        Route::post('/{avaliacao}/reabrir', [$c, 'reabrir'])->name('reabrir');
         Route::post('/{avaliacao}/recusar', [$c, 'recusar'])->name('recusar');
     });
 

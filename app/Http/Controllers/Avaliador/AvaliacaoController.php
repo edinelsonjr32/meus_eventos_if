@@ -67,6 +67,7 @@ class AvaliacaoController extends Controller
             'cega' => $cega,
             'editavel' => $request->user()?->can('avaliar', $avaliacao) ?? false,
             'alteravel' => $request->user()?->can('editar', $avaliacao) ?? false,
+            'reabrivel' => $request->user()?->can('reabrir', $avaliacao) ?? false,
         ]);
     }
 
@@ -94,6 +95,20 @@ class AvaliacaoController extends Controller
         }
 
         return redirect()->route('avaliador.avaliacoes.index')->with('success', 'Avaliação concluída. Obrigado!');
+    }
+
+    /** O avaliador reabre a própria avaliação concluída para alterá-la, até a decisão da comissão. */
+    public function reabrir(Request $request, TrabalhoAvaliacao $avaliacao)
+    {
+        $this->authorize('reabrir', $avaliacao);
+
+        try {
+            $this->servico->reabrirParaEdicao($avaliacao, $request->user());
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('avaliador.avaliacoes.show', $avaliacao)->with('success', 'Avaliação reaberta. Faça as alterações e toque em Salvar alterações.');
     }
 
     public function atualizar(SalvarAvaliacaoRequest $request, TrabalhoAvaliacao $avaliacao)

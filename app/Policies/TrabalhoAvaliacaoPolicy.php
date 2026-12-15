@@ -24,6 +24,16 @@ class TrabalhoAvaliacaoPolicy
             && $avaliacao->rodada === $avaliacao->trabalho->rodadaAtual();
     }
 
+    /** Reabrir a própria avaliação concluída para alterá-la: antes da decisão da comissão e ainda sem alteração aberta. */
+    public function reabrir(User $user, TrabalhoAvaliacao $avaliacao): bool
+    {
+        return $avaliacao->avaliador_id === $user->id
+            && $avaliacao->status === 'concluida'
+            && $avaliacao->edicao_liberada_em === null
+            && in_array($avaliacao->trabalho->status, ['em_avaliacao', 'avaliado'], true)
+            && $avaliacao->rodada === $avaliacao->trabalho->rodadaAtual();
+    }
+
     /** Preencher: própria avaliação, ainda aberta, trabalho em avaliação e rodada vigente. */
     public function avaliar(User $user, TrabalhoAvaliacao $avaliacao): bool
     {
