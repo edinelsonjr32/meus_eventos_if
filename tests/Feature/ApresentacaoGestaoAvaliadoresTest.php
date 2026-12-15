@@ -51,7 +51,7 @@ it('marca com check quem concluiu, com a nota, e destaca quem está pendente', f
 
     $html = ($this->pagina)();
 
-    expect($html)->toContain('lt-av-ok')->toContain('fa-circle-check')->toContain('Concluída · nota 9,10')
+    expect($html)->toContain('lt-av-ok')->toContain('fa-circle-check')->toContain('Concluída<span data-nota> · nota 9,10</span>')
         ->and($html)->toContain('lt-av-pend')->toContain('fa-hourglass-half')->toContain('Pendente · prazo ' . now()->addDays(2)->format('d/m'))
         ->and($html)->toContain('1 pendente');
 });
@@ -122,4 +122,41 @@ it('o selo do limite fica dentro da coluna de avaliação, e não solto como uma
     $html = ($this->pagina)();
 
     expect($html)->toMatch('/class="lt-aval">.*?Faltam 1 \(1\/2\).*?<\/div>\s*<div class="lt-data"/s');
+});
+
+
+// ---------------- ocultar notas e imprimir ----------------
+
+it('tem o botão de ocultar notas, o de imprimir e a linha "Emitido em" só para a impressão', function () {
+    $a = ($this->av)('Avaliador Um', 'a1@x.com');
+    ($this->trab)('Trabalho N', [[$a, 'concluida', 9.1, now()->addDays(2)]]);
+
+    $html = ($this->pagina)();
+
+    expect($html)->toContain('id="btnOcultarNotas"')->toContain('Ocultar notas')
+        ->and($html)->toContain('id="btnImprimir"')
+        ->and($html)->toContain('Emitido em ' . now()->format('d/m/Y'))->toContain('d-none d-print-block')
+        ->and($html)->toContain('@media print')->toContain('A4 landscape')
+        ->and($html)->toContain('html .ap-nao-imprimir')   // prioridade maior que o .d-flex do Bootstrap, senão os botões saem impressos
+        ->and($html)->toContain('.ocultar-notas [data-nota] { display: none !important; }');
+});
+
+it('toda nota exibida na lista está marcada para poder ser ocultada', function () {
+    $a = ($this->av)('Avaliador Um', 'a1@x.com');
+    $b = ($this->av)('Avaliador Dois', 'a2@x.com');
+    $t = ($this->trab)('Trabalho com notas', [[$a, 'concluida', 9.1, now()->addDays(2)]]);
+    $t->forceFill(['nota_final' => 7.77, 'nota_apresentacao' => 6.66])->save();
+    // avaliação da parte escrita concluída, com nota, que a gestão vê como referência
+    \App\Models\TrabalhoAvaliacao::create(['trabalho_id' => $t->id, 'avaliador_id' => $b->id, 'status' => 'concluida', 'nota_final' => 5.55, 'concluida_em' => now()]);
+
+    $html = ($this->pagina)();
+
+    // o corpo da lista (depois do cabeçalho de colunas) não deve ter nenhuma nota fora de um elemento data-nota
+    $corpo = substr($html, strpos($html, 'class="lt-cab"'));
+    $semMarcadores = preg_replace('/<([a-z]+)[^>]*\sdata-nota[^>]*>.*?<\/\1>/s', '', $corpo);
+    foreach (['7,77', '6,66', '5,55', '9,10'] as $nota) {
+        expect($corpo)->toContain($nota);                       // a nota existe na página…
+        expect($semMarcadores)->not->toContain($nota, "{$nota} apareceria mesmo com as notas ocultas");   // …mas só dentro de data-nota
+    }
+    expect($html)->toContain('<div data-nota>Nota geral</div>');
 });

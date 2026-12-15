@@ -34,6 +34,37 @@
                     .lt-avs { grid-column: 1 / -1; grid-row: 5; margin-top: 0; }
                     .lt-acoes { grid-row: 6; }
                 }
+
+                /* Ocultar notas: some tudo o que mostra nota (tela e impressão) e fecha a coluna "Nota geral" */
+                .ap-aviso-notas { display: none; }
+                .ocultar-notas .ap-aviso-notas { display: inline-block; }
+                .ocultar-notas [data-nota] { display: none !important; }
+                .ocultar-notas .lt-cab, .ocultar-notas .lt-item { grid-template-columns: 34px minmax(0, 1fr) 150px 200px 96px 124px; }
+                .ocultar-notas .lt-acoes { grid-column: 6; }
+                .ocultar-notas .lt-avs { grid-column: 2 / 6; }
+                @container lt (max-width: 920px) {
+                    .ocultar-notas .lt-item { grid-template-columns: 28px minmax(0, 1fr) minmax(0, auto); }
+                    .ocultar-notas .lt-acoes, .ocultar-notas .lt-avs { grid-column: 1 / -1; }
+                }
+
+                /* Impressão: só o título e a lista, em paisagem; sem menu, filtros, botões e caixas de seleção */
+                @media print {
+                    @page { size: A4 landscape; margin: 10mm; }
+                    /* "html" na frente aumenta a prioridade: o .d-flex do Bootstrap também usa !important e, sem isso, ganharia */
+                    html .sidebar, html .topbar-mobile, html .sidebar-backdrop, html .gt-nav, html .alert, html .ap-nao-imprimir,
+                    html .lt-sel, html .lt-acoes, html .lt-cat button, html .lt-av-rm { display: none !important; }
+                    .main-content { margin: 0 !important; padding: 0 !important; width: auto !important; max-width: none !important; }
+                    .col-xl-10 { width: 100% !important; max-width: 100% !important; flex: 0 0 100% !important; }
+                    body { background: #fff !important; }
+                    .lt { border-radius: 0; border-color: #cbd5e1; }
+                    .lt .lt-cab, .lt .lt-item { grid-template-columns: minmax(0, 1fr) 150px 200px 96px 74px; padding: .5rem .6rem; }
+                    .lt .lt-cab > :first-child, .lt .lt-cab > :last-child { display: none; }
+                    .lt .lt-main { grid-column: 1; } .lt .lt-cat { grid-column: 2; } .lt .lt-status { grid-column: 3; } .lt .lt-aval { grid-column: 4; } .lt .lt-data { grid-column: 5; }
+                    .lt .lt-avs { grid-column: 1 / -1; }
+                    .ocultar-notas .lt .lt-cab, .ocultar-notas .lt .lt-item { grid-template-columns: minmax(0, 1fr) 150px 200px 96px; }
+                    .lt-item { break-inside: avoid; page-break-inside: avoid; }
+                    .lt-av, .lt-avs-resumo, .lt-proto, .sb, .badge, .barra, .barra > i, .lt-cab { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                }
             </style>
 
             <div class="d-flex align-items-start justify-content-between mb-3 flex-wrap gap-3">
@@ -42,8 +73,12 @@
                     <small class="text-secondary">
                         {{ $evento->titulo }} · <strong>{{ $trabalhos->total() }}</strong> trabalho(s) aprovado(s) na parte escrita
                     </small>
+                    <span class="badge text-bg-secondary ap-aviso-notas ap-nao-imprimir"><i class="fa-solid fa-eye-slash me-1"></i>Notas ocultas</span>
+                    <div class="d-none d-print-block small text-secondary mt-1">Emitido em {{ now()->format('d/m/Y \à\s H:i') }}</div>
                 </div>
-                <div class="d-flex flex-wrap gap-2">
+                <div class="d-flex flex-wrap gap-2 ap-nao-imprimir">
+                    <button type="button" id="btnOcultarNotas" class="btn btn-outline-secondary" aria-pressed="false" title="Esconde todas as notas da tela e da impressão (útil para imprimir o relatório sem notas)"><i class="fa-solid fa-eye-slash me-1"></i><span class="txt">Ocultar notas</span></button>
+                    <button type="button" id="btnImprimir" class="btn btn-outline-secondary" title="Imprime só a lista de trabalhos (sem menu, filtros e botões). Aumente os itens por página para imprimir tudo."><i class="fa-solid fa-print me-1"></i> Imprimir</button>
                     <a href="{{ route('gestao.trabalhos.agenda.index', $evento) }}" class="btn btn-outline-secondary"><i class="fa-solid fa-video me-1"></i> Agenda das orais</a>
                     <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#configAp" aria-expanded="{{ $errors->any() ? 'true' : 'false' }}" aria-controls="configAp">
                         <i class="fa-solid fa-sliders me-1"></i> Configuração e critérios
@@ -65,7 +100,7 @@
                 <div class="alert alert-warning">Crie a chamada de trabalhos antes de configurar a avaliação das apresentações.</div>
             @else
 
-            <div class="mb-3 small text-secondary d-flex flex-wrap align-items-center gap-2">
+            <div class="mb-3 small text-secondary d-flex flex-wrap align-items-center gap-2 ap-nao-imprimir">
                 @if($config->avaliacao_apresentacao_ativa)
                     <x-badge tipo="chamada" valor="aberta" /> <span>Avaliação das apresentações ativa.</span>
                 @else
@@ -76,7 +111,7 @@
 
             {{-- Divulgação pública: turnos e apresentações presenciais e virtuais, fora do ar até a gestão publicar --}}
             @php $linkDivulgacao = route('evento.publico.apresentacoes', $evento->slug); @endphp
-            <div class="card border-0 shadow-sm mb-3" x-data="{ copiado: false }">
+            <div class="card border-0 shadow-sm mb-3 ap-nao-imprimir" x-data="{ copiado: false }">
                 <div class="card-body py-3">
                     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                         <div>
@@ -106,7 +141,7 @@
             </div>
 
             {{-- Aviso da sessão e horário aos autores de pôsteres --}}
-            <div class="card border-0 shadow-sm mb-3">
+            <div class="card border-0 shadow-sm mb-3 ap-nao-imprimir">
                 <div class="card-body py-3">
                     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                         <div>
@@ -127,12 +162,12 @@
                 </div>
             </div>
 
-            <div class="alert alert-light border small">
+            <div class="alert alert-light border small ap-nao-imprimir">
                 <strong>Regra de aprovação:</strong> o trabalho só é <strong>Aprovado (100%)</strong> quando é aprovado na <em>parte escrita</em> <u>e</u> na <em>apresentação</em> A apresentação não elimina sozinha: a nota entra na <em>média final</em> (texto + apresentação, pelos pesos) e só fica abaixo do mínimo se a média final ficar abaixo da nota mínima de aprovação. Aprovado só no texto aparece como <strong>Aprovado na parte escrita</strong>; só os aprovados nas duas partes entram nos Trabalhos Publicados.<br><strong>Como funciona:</strong> 1) o trabalho é <em>aprovado</em> (texto); 2) ele é apresentado na sessão/feira — marque <strong>Apresentado</strong> na linha do trabalho (ou deixe a frequência do autor marcar sozinha); 3) os avaliadores lançam a nota da <strong>apresentação</strong>; 4) o ranking soma texto e apresentação. Marcar "apresentado" só serve ao certificado; a nota da apresentação é separada.
             </div>
 
             {{-- Configuração e critérios: recolhida para a tela principal focar nos trabalhos --}}
-            <div class="collapse{{ $errors->any() ? ' show' : '' }} mb-4" id="configAp">
+            <div class="collapse{{ $errors->any() ? ' show' : '' }} mb-4 ap-nao-imprimir" id="configAp">
             <form action="{{ route('gestao.trabalhos.apresentacoes.config', $evento) }}" method="POST" data-validar class="glass-card bg-white"
                   x-data="criteriosApresentacao({{ \Illuminate\Support\Js::from(old('criterios', $criterios->map(fn ($c) => ['id' => $c->id, 'nome' => $c->nome, 'descricao' => $c->descricao, 'peso' => (float) $c->peso, 'nota_max' => (float) $c->nota_max, 'usado' => in_array($c->id, $criteriosUsados, true)])->values())) }}, {{ \Illuminate\Support\Js::from(collect(\App\Models\CriterioApresentacao::PADROES)->map(fn ($p) => ['id' => null, 'nome' => $p[0], 'descricao' => $p[1], 'peso' => 1, 'nota_max' => 10])->values()) }})">
                 @csrf @method('PUT')
@@ -191,7 +226,7 @@
             </form>
             </div>
 
-            <form method="GET" class="glass-card bg-white mb-3">
+            <form method="GET" class="glass-card bg-white mb-3 ap-nao-imprimir">
                 <div class="row g-2 filtros-grid">
                     <div class="col-md-4"><input type="text" name="q" value="{{ request('q') }}" class="form-control form-control-sm" placeholder="Título, protocolo, autor ou CPF" aria-label="Buscar trabalho"></div>
                     <div class="col-md-4">
@@ -257,17 +292,17 @@
 
 
             @if($trabalhos->total() > 0)
-                <x-lote-avaliadores :action="route('gestao.trabalhos.apresentacoes.lote', $evento)" :avaliadores="$avaliadores" :restricoes="$restricoes" :sessoes="$atividades"
+                <div class="ap-nao-imprimir"><x-lote-avaliadores :action="route('gestao.trabalhos.apresentacoes.lote', $evento)" :avaliadores="$avaliadores" :restricoes="$restricoes" :sessoes="$atividades"
                     :acoes="array_values(array_filter([
                         $config->avaliacao_apresentacao_ativa ? ['valor' => 'atribuir', 'rotulo' => 'Atribuir avaliadores', 'icone' => 'fa-user-plus', 'tom' => 'btn-outline-success'] : null,
                         ['valor' => 'sessao', 'rotulo' => 'Vincular à sessão', 'icone' => 'fa-calendar-plus', 'tom' => 'btn-outline-primary'],
-                    ]))" />
+                    ]))" /></div>
             @endif
 
             <div class="lt">
                 <div class="lt-cab" role="row">
                     <div><input type="checkbox" class="form-check-input sel-todos" title="Marcar todos desta página"></div>
-                    <div>Trabalho</div><div>Sessão / apresentação</div><div>Status</div><div>Avaliação</div><div>Nota geral</div><div></div>
+                    <div>Trabalho</div><div>Sessão / apresentação</div><div>Status</div><div>Avaliação</div><div data-nota>Nota geral</div><div></div>
                 </div>
                 @forelse($trabalhos as $t)
                     @php
@@ -287,7 +322,7 @@
                             @if(\App\Models\Trabalho::MODALIDADES[$t->modalidade_apresentacao] ?? null)
                                 <span class="badge bg-light text-dark border mt-1"><i class="fa-solid {{ $t->modalidade_apresentacao === 'oral' ? 'fa-video' : 'fa-image' }} me-1"></i>{{ $t->modalidade_apresentacao === 'oral' ? 'Oral / virtual' : 'Pôster (banner)' }}</span>
                             @endif
-                            <div class="lt-meta-nota small text-muted mt-1">Texto {{ $fmt($t->nota_final) }} · Apresentação {{ $fmt($t->nota_apresentacao) }}</div>
+                            <div class="lt-meta-nota small text-muted mt-1" data-nota>Texto {{ $fmt($t->nota_final) }} · Apresentação {{ $fmt($t->nota_apresentacao) }}</div>
                         </div>
 
                         <div class="lt-meta">
@@ -316,7 +351,7 @@
                             <div class="lt-aval"><span class="lt-rot">Aval.</span>{{ $concluidas }}/{{ $totalAv }}<div class="barra"><i style="width: {{ $totalAv ? min(100, round($concluidas / $totalAv * 100)) : 0 }}%"></i></div>
                             <div class="mt-1"><span class="badge text-bg-{{ $limCor }}" title="Avaliadores vinculados em relação ao limite de {{ $limiteAvaliadores }} por apresentação (recusas e desempate não contam)">{{ $limRot }}</span></div>
                             </div>
-                            <div class="lt-data"><span class="lt-rot">Nota</span><strong>{{ $fmt($t->notaGeral()) }}</strong></div>
+                            <div class="lt-data" data-nota><span class="lt-rot">Nota</span><strong>{{ $fmt($t->notaGeral()) }}</strong></div>
                         </div>
 
                         <div class="lt-status">
@@ -331,7 +366,7 @@
                             @php $escritaAv = $t->avaliacoes->where('status', 'concluida')->sortBy('concluida_em'); @endphp
                             @if($escritaAv->isNotEmpty())
                                 <div class="small mt-1" style="color:#0f766e" title="Quem avaliou a parte escrita (referência para escolher os avaliadores da apresentação)">
-                                    <i class="fa-solid fa-clock-rotate-left me-1"></i>Texto: {{ $escritaAv->map(fn ($a) => $a->avaliador->name . ' (' . number_format((float) $a->nota_final, 2, ',', '.') . ')')->implode(', ') }}
+                                    <i class="fa-solid fa-clock-rotate-left me-1"></i>Texto: @foreach($escritaAv as $a){{ $a->avaliador->name }}<span data-nota> ({{ number_format((float) $a->nota_final, 2, ',', '.') }})</span>{{ $loop->last ? '' : ', ' }}@endforeach
                                 </div>
                             @endif
                         </div>
@@ -364,7 +399,30 @@
                 <form id="rm{{ $av->id }}" action="{{ route('gestao.trabalhos.apresentacoes.remover', $av) }}" method="POST" class="d-none">@csrf @method('DELETE')</form>
             @endforeach @endforeach
 
-            <div class="mt-3">{{ $trabalhos instanceof \Illuminate\Pagination\AbstractPaginator ? $trabalhos->links() : '' }}</div>
+            <div class="mt-3 ap-nao-imprimir">{{ $trabalhos instanceof \Illuminate\Pagination\AbstractPaginator ? $trabalhos->links() : '' }}</div>
+
+            <script>
+                (function () {
+                    var chave = 'apresentacoes.ocultarNotas', raiz = document.documentElement;
+                    var botao = document.getElementById('btnOcultarNotas'), imprimir = document.getElementById('btnImprimir');
+                    function aplicar(oculta) {
+                        raiz.classList.toggle('ocultar-notas', oculta);
+                        if (!botao) return;
+                        botao.setAttribute('aria-pressed', oculta ? 'true' : 'false');
+                        botao.querySelector('.txt').textContent = oculta ? 'Mostrar notas' : 'Ocultar notas';
+                        botao.querySelector('i').className = 'fa-solid ' + (oculta ? 'fa-eye' : 'fa-eye-slash') + ' me-1';
+                    }
+                    var salvo = false;
+                    try { salvo = sessionStorage.getItem(chave) === '1'; } catch (e) {}   // vale só nesta aba, para não esconder as notas "sem querer" depois
+                    aplicar(salvo);
+                    if (botao) botao.addEventListener('click', function () {
+                        var oculta = !raiz.classList.contains('ocultar-notas');
+                        aplicar(oculta);
+                        try { sessionStorage.setItem(chave, oculta ? '1' : '0'); } catch (e) {}
+                    });
+                    if (imprimir) imprimir.addEventListener('click', function () { window.print(); });
+                })();
+            </script>
             @endunless
         </div>
     </div>

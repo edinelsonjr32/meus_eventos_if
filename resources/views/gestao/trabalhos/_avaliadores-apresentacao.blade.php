@@ -26,8 +26,9 @@
                     default => 'pend',
                 };
                 $icone = ['ok' => 'fa-circle-check', 'rec' => 'fa-ban', 'atr' => 'fa-triangle-exclamation', 'and' => 'fa-pen', 'pend' => 'fa-hourglass-half'][$estado];
+                $notaTxt = $estado === 'ok' && $av->nota_final !== null ? ' · nota ' . $fmt($av->nota_final) : '';
                 $situacao = match ($estado) {
-                    'ok' => 'Concluída' . ($av->nota_final !== null ? ' · nota ' . $fmt($av->nota_final) : ''),
+                    'ok' => 'Concluída',
                     'rec' => 'Recusou',
                     'atr' => 'Em atraso' . ($av->prazo ? ' · prazo ' . $av->prazo->format('d/m') : ''),
                     'and' => 'Em andamento' . ($av->prazo ? ' · prazo ' . $av->prazo->format('d/m') : ''),
@@ -38,7 +39,7 @@
                 <i class="fa-solid {{ $icone }} lt-av-ic" aria-hidden="true"></i>
                 <span class="lt-av-texto">
                     <span class="lt-av-nome">{{ $av->avaliador->name }}</span>
-                    <span class="lt-av-sit">{{ $situacao }}</span>
+                    <span class="lt-av-sit">{{ $situacao }}@if($notaTxt)<span data-nota>{{ $notaTxt }}</span>@endif</span>
                 </span>
                 @if($av->status !== 'concluida')
                     <button type="submit" form="rm{{ $av->id }}" class="lt-av-rm" title="Remover" aria-label="Remover {{ $av->avaliador->name }}" data-confirmar="Remover {{ $av->avaliador->name }} da avaliação desta apresentação?"><i class="fa-solid fa-xmark"></i></button>

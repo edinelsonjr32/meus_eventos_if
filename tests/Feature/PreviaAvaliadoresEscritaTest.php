@@ -45,7 +45,7 @@ it('o painel do trabalho mostra quem avaliou o texto, com a nota, e coloca esses
 it('a lista de apresentações mostra os avaliadores do texto com a nota', function () {
     $this->actingAs($this->gestor)->get(route('gestao.trabalhos.apresentacoes.index', $this->evento))
         ->assertOk()
-        ->assertSee('Texto: Ana Avaliadora (8,50), Bruno Avaliador (7,00)', false);
+        ->assertSee('Texto: Ana Avaliadora<span data-nota> (8,50)</span>, Bruno Avaliador<span data-nota> (7,00)</span>', false);   // a nota fica num data-nota para poder ser ocultada
 });
 
 it('avaliação do texto ainda não concluída não aparece como prévia', function () {
