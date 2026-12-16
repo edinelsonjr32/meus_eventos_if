@@ -2,7 +2,7 @@
     $titulo = match ($tipo) {
         'atualizacao' => 'O horário da apresentação foi atualizado',
         'lembrete' => 'A apresentação começa em breve',
-        default => $papel === 'avaliador' ? 'Sala e horário da apresentação que você vai avaliar' : 'Sala e horário da sua apresentação oral',
+        default => $papel === 'avaliador' ? 'Sala e horário da apresentação que você vai avaliar' : 'Sala e horário da sua apresentação virtual',
     };
     $dia = $inicio->translatedFormat('l, d \d\e F');
     $horas = $inicio->format('H:i') . ($fim ? ' às ' . $fim->format('H:i') : '');

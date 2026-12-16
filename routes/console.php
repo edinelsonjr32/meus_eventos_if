@@ -11,7 +11,7 @@ Artisan::command('inspire', function () {
 // Lembretes diários de avaliações com prazo próximo ou vencido
 Schedule::command('trabalhos:lembrar-avaliadores')->dailyAt('08:00');
 
-// Lembrete (sala e horário) das apresentações orais que começam nos próximos 30 minutos
+// Lembrete (sala e horário) das apresentações virtuais que começam nos próximos 30 minutos
 Schedule::command('apresentacoes:lembrar')->everyFiveMinutes()->withoutOverlapping(4);
 
 // Aviso por e-mail das notícias de evento agendadas, quando entram no ar

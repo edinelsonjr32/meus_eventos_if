@@ -161,7 +161,7 @@ it('plataforma mostra o botão ao autor (show e Meus Trabalhos) e ao avaliador, 
     $rota = route('apresentacao.sala', $this->t1);
 
     $this->actingAs($this->autor)->get(route('trabalhos.show', $this->t1))->assertOk()->assertSee('Entrar na sala')->assertSee($rota, false)->assertDontSee('meet.google.com');
-    $this->actingAs($this->autor)->get(route('trabalhos.index'))->assertOk()->assertSee('Minhas apresentações orais')->assertSee($rota, false);
+    $this->actingAs($this->autor)->get(route('trabalhos.index'))->assertOk()->assertSee('Minhas apresentações virtuais')->assertSee($rota, false);
 
     $this->evento->trabalhoConfig->update(['avaliacao_apresentacao_ativa' => true, 'avaliacao_cega' => true]);
     $a = ApresentacaoAvaliacao::where('trabalho_id', $this->t1->id)->first();
@@ -176,14 +176,14 @@ it('plataforma mostra o botão ao autor (show e Meus Trabalhos) e ao avaliador, 
     $this->actingAs($this->autor)->get(route('trabalhos.show', $this->t1))->assertOk()->assertDontSee('Entrar na sala')->assertSee('Encerrada');
 });
 
-it('limpar o horário remove sala e horário, e a agenda lista só as orais por padrão', function () {
+it('limpar o horário remove sala e horário, e a agenda lista só as virtuais por padrão', function () {
     ($this->programar)([$this->t1->id])->assertSessionHas('success');
     $this->actingAs($this->gestor)->delete(route('gestao.trabalhos.agenda.limpar', [$this->evento, $this->t1]))->assertSessionHas('success');
     expect($this->t1->fresh()->agendado())->toBeFalsy();
 
     $this->actingAs($this->gestor)->get(route('gestao.trabalhos.agenda.index', $this->evento))->assertOk()->assertSee('Primeiro trabalho')->assertDontSee('Um pôster');
     $this->actingAs($this->gestor)->get(route('gestao.trabalhos.agenda.index', [$this->evento, 'todas' => 1]))->assertSee('Um pôster');
-    $this->actingAs($this->gestor)->get(route('gestao.trabalhos.index', $this->evento))->assertOk()->assertSee('Agenda das orais');
+    $this->actingAs($this->gestor)->get(route('gestao.trabalhos.index', $this->evento))->assertOk()->assertSee('Agenda virtual');
 });
 
 // ---------- Edição de uma apresentação (horário/sala digitados errados) ----------

@@ -79,7 +79,7 @@
                 <div class="d-flex flex-wrap gap-2 ap-nao-imprimir">
                     <button type="button" id="btnOcultarNotas" class="btn btn-outline-secondary" aria-pressed="false" title="Esconde todas as notas da tela e da impressão (útil para imprimir o relatório sem notas)"><i class="fa-solid fa-eye-slash me-1"></i><span class="txt">Ocultar notas</span></button>
                     <button type="button" id="btnImprimir" class="btn btn-outline-secondary" title="Imprime só a lista de trabalhos (sem menu, filtros e botões). Aumente os itens por página para imprimir tudo."><i class="fa-solid fa-print me-1"></i> Imprimir</button>
-                    <a href="{{ route('gestao.trabalhos.agenda.index', $evento) }}" class="btn btn-outline-secondary"><i class="fa-solid fa-video me-1"></i> Agenda das orais</a>
+                    <a href="{{ route('gestao.trabalhos.agenda.index', $evento) }}" class="btn btn-outline-secondary"><i class="fa-solid fa-video me-1"></i> Agenda virtual</a>
                     <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#configAp" aria-expanded="{{ $errors->any() ? 'true' : 'false' }}" aria-controls="configAp">
                         <i class="fa-solid fa-sliders me-1"></i> Configuração e critérios
                     </button>
@@ -259,7 +259,7 @@
                         <select name="modalidade" onchange="this.form.submit()" class="form-select form-select-sm" aria-label="Filtrar por modalidade de apresentação">
                             <option value="">Todas as modalidades (banner e virtual)</option>
                             <option value="poster" @selected(request('modalidade') === 'poster')>Pôster (banner)</option>
-                            <option value="oral" @selected(request('modalidade') === 'oral')>Oral / remoto (virtual)</option>
+                            <option value="oral" @selected(request('modalidade') === 'oral')>Virtual (remoto)</option>
                             <option value="sem" @selected(request('modalidade') === 'sem')>Modalidade não informada</option>
                         </select>
                     </div>
@@ -320,7 +320,7 @@
                             <a href="{{ route('gestao.trabalhos.show', $t) }}" class="lt-titulo" title="{{ $t->titulo }}">{{ $t->titulo }}</a>
                             <span class="lt-autores" title="{{ $t->autores->pluck('nome_completo')->implode(', ') }}">{{ $autoresTxt ?: '—' }}</span>
                             @if(\App\Models\Trabalho::MODALIDADES[$t->modalidade_apresentacao] ?? null)
-                                <span class="badge bg-light text-dark border mt-1"><i class="fa-solid {{ $t->modalidade_apresentacao === 'oral' ? 'fa-video' : 'fa-image' }} me-1"></i>{{ $t->modalidade_apresentacao === 'oral' ? 'Oral / virtual' : 'Pôster (banner)' }}</span>
+                                <span class="badge bg-light text-dark border mt-1"><i class="fa-solid {{ $t->modalidade_apresentacao === 'oral' ? 'fa-video' : 'fa-image' }} me-1"></i>{{ $t->modalidade_apresentacao === 'oral' ? 'Virtual' : 'Pôster (banner)' }}</span>
                             @endif
                             <div class="lt-meta-nota small text-muted mt-1" data-nota>Texto {{ $fmt($t->nota_final) }} · Apresentação {{ $fmt($t->nota_apresentacao) }}</div>
                         </div>

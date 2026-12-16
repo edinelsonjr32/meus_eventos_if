@@ -56,12 +56,12 @@ class Trabalho extends Model
         'coorientador' => 'Coorientador',
     ];
 
-    public const MODALIDADES = ['poster' => 'Pôster', 'oral' => 'Apresentação oral/remoto'];
+    public const MODALIDADES = ['poster' => 'Pôster', 'oral' => 'Apresentação virtual'];
 
     /** Selo da modalidade: [rótulo curto, ícone, fundo, texto, borda]. */
     public const SELO_MODALIDADE = [
         'poster' => ['Pôster (banner)', 'fa-image', '#cffafe', '#155e75', '#67e8f9'],
-        'oral' => ['Oral / virtual', 'fa-video', '#fef3c7', '#92400e', '#fcd34d'],
+        'oral' => ['Virtual', 'fa-video', '#fef3c7', '#92400e', '#fcd34d'],
     ];
 
     public static function estiloModalidade(?string $modalidade): ?string
@@ -74,7 +74,7 @@ class Trabalho extends Model
     /** Texto completo exibido no formulário (igual ao do formulário original). */
     public const MODALIDADES_DESCRICAO = [
         'poster' => 'Pôster',
-        'oral' => 'Apresentação oral/remoto (para autores externos na impossibilidade de comparecer no evento)',
+        'oral' => 'Apresentação virtual (para autores externos na impossibilidade de comparecer no evento)',
     ];
 
     public const CATEGORIAS_AUTOR = ['docente' => 'Docente', 'discente' => 'Discente'];
@@ -137,7 +137,7 @@ class Trabalho extends Model
         return $this->belongsTo(SalaApresentacao::class, 'sala_apresentacao_id');
     }
 
-    /** Pôster (presencial): tudo o que não é apresentação oral/remota. */
+    /** Pôster (presencial): tudo o que não é apresentação virtual. */
     public function ehPoster(): bool
     {
         return $this->modalidade_apresentacao !== 'oral';

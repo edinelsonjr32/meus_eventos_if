@@ -88,7 +88,7 @@ class EventoPublicoController extends Controller
     }
 
     /**
-     * Divulgação das apresentações de trabalhos: sessões presenciais (pôster) e salas virtuais (oral/remoto) com horário.
+     * Divulgação das apresentações de trabalhos: sessões presenciais (pôster) e salas virtuais (virtual) com horário.
      * Só vai ao ar quando a gestão publica. O link da sala virtual não vai ao HTML: só quem pode entra pelo botão.
      */
     public function apresentacoes(Request $request, string $slug, \App\Services\AgendaApresentacoes $agenda)
@@ -100,7 +100,7 @@ class EventoPublicoController extends Controller
             ->with(['autores', 'area', 'sala', 'sessao'])
             ->orderBy('codigo')->get();
 
-        // Presencial: tudo o que não é oral, agrupado pela sessão (a sessão pode ter vários dias e turnos)
+        // Presencial: tudo o que não é virtual, agrupado pela sessão (a sessão pode ter vários dias e turnos)
         $presenciais = $trabalhos->where('modalidade_apresentacao', '!=', 'oral');
         $comSessao = $presenciais->filter(fn ($t) => $t->sessao);   // sessão removida = sem sessão
         $sessoes = $comSessao->groupBy('atividade_id')->map(function ($itens) {

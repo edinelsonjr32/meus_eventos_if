@@ -13,7 +13,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** Agenda das apresentações orais: salas (links de videoconferência) e horário de cada trabalho, com aviso a autores e avaliadores. */
+/** Agenda das apresentações virtuais: salas (links de videoconferência) e horário de cada trabalho, com aviso a autores e avaliadores. */
 class AgendaApresentacaoController extends Controller
 {
     public function __construct(private AgendaApresentacoes $agenda)

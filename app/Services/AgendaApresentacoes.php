@@ -12,10 +12,10 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
-/** Agenda das apresentações orais: sala (link) e horário de cada trabalho, conflitos e avisos aos autores e avaliadores. */
+/** Agenda das apresentações virtuais: sala (link) e horário de cada trabalho, conflitos e avisos aos autores e avaliadores. */
 class AgendaApresentacoes
 {
-    /** Trabalhos que apresentam: aprovados na parte escrita, por padrão só os da modalidade oral. */
+    /** Trabalhos que apresentam: aprovados na parte escrita, por padrão só os da modalidade virtual. */
     public function trabalhosDaAgenda(Evento $evento, bool $todasModalidades = false)
     {
         return $evento->trabalhos()->where('status', 'aprovado')

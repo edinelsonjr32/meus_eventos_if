@@ -93,7 +93,7 @@ class ApresentacaoAvaliacaoGestaoController extends Controller
         if ($area = $request->integer('area')) {
             $query->where('area_tematica_id', $area);
         }
-        // modalidade de apresentação: pôster (banner) ou oral/remoto (virtual); "sem" = não informada
+        // modalidade de apresentação: pôster (banner) ou virtual (remoto); "sem" = não informada
         $modalidade = $request->input('modalidade');
         if ($modalidade === 'sem') {
             $query->where(fn ($q) => $q->whereNull('modalidade_apresentacao')->orWhere('modalidade_apresentacao', ''));

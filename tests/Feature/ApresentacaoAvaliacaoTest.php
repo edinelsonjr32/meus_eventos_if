@@ -467,7 +467,7 @@ it('filtra as apresentações por modalidade: pôster (banner), oral (virtual) e
 
     $lista = fn ($q) => $this->actingAs($dono)->get(route('gestao.trabalhos.apresentacoes.index', [$ev] + $q))->assertOk();
     $lista([])->assertSee('T banner')->assertSee('T virtual')->assertSee('T sem modalidade')
-        ->assertSee('Pôster (banner)')->assertSee('Oral / virtual')->assertSee('name="modalidade"', false);
+        ->assertSee('Pôster (banner)')->assertSee('Virtual')->assertSee('name="modalidade"', false);
     $lista(['modalidade' => 'poster'])->assertSee('T banner')->assertDontSee('T virtual')->assertDontSee('T sem modalidade');
     $lista(['modalidade' => 'oral'])->assertSee('T virtual')->assertDontSee('T banner')->assertDontSee('T sem modalidade');
     $lista(['modalidade' => 'sem'])->assertSee('T sem modalidade')->assertDontSee('T banner')->assertDontSee('T virtual');

@@ -24,7 +24,7 @@
 
             <div class="d-flex align-items-start justify-content-between mb-3 flex-wrap gap-3">
                 <div>
-                    <h3 class="fw-bold m-0">Agenda das apresentações orais</h3>
+                    <h3 class="fw-bold m-0">Agenda das apresentações virtuais</h3>
                     <small class="text-secondary">
                         {{ $evento->titulo }} · <strong>{{ $contagens['total'] }}</strong> trabalho(s) na agenda
                     </small>
@@ -165,7 +165,7 @@
                     <a href="#" class="small ms-2 text-decoration-none" id="ag-limpar" onclick="event.preventDefault(); marcarAgenda(false);">Limpar seleção</a>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                    <a href="{{ route('gestao.trabalhos.agenda.index', [$evento, 'todas' => $todas ? 0 : 1]) }}" class="btn btn-sm btn-light border">{{ $todas ? 'Só orais' : 'Incluir pôsteres' }}</a>
+                    <a href="{{ route('gestao.trabalhos.agenda.index', [$evento, 'todas' => $todas ? 0 : 1]) }}" class="btn btn-sm btn-light border">{{ $todas ? 'Só virtuais' : 'Incluir pôsteres' }}</a>
                     <button type="submit" form="prog" formaction="{{ route('gestao.trabalhos.agenda.notificar', $evento) }}" class="btn btn-sm btn-outline-success fw-bold" data-exige-selecao disabled onclick="return confirm('Enviar sala e horário aos autores e avaliadores dos trabalhos marcados?')"><i class="fa-solid fa-paper-plane me-1"></i> Avisar marcados</button>
                     <button type="submit" form="avisar-todos" class="btn btn-sm btn-success fw-bold" @disabled($contagens['pendentes'] === 0) onclick="return confirm('Enviar aviso a todas as apresentações com aviso pendente?')"><i class="fa-solid fa-bell me-1"></i> Avisar pendentes ({{ $contagens['pendentes'] }})</button>
                 </div>
@@ -243,7 +243,7 @@
                     </div>
                 @empty
                     <div class="text-center text-muted py-5"><i class="fa-regular fa-folder-open fs-3 d-block mb-2 opacity-50"></i>
-                        @if($filtrado) Nenhum trabalho encontrado com esses filtros. @else Nenhum trabalho aprovado {{ $todas ? '' : 'na modalidade oral ' }}ainda. @endif
+                        @if($filtrado) Nenhum trabalho encontrado com esses filtros. @else Nenhum trabalho aprovado {{ $todas ? '' : 'na modalidade virtual ' }}ainda. @endif
                     </div>
                 @endforelse
             </div>

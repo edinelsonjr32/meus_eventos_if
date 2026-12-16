@@ -10,7 +10,7 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
-/** Sala e horário da apresentação oral, para autores e avaliadores (sem nomes de autores na versão do avaliador). */
+/** Sala e horário da apresentação virtual, para autores e avaliadores (sem nomes de autores na versão do avaliador). */
 class ApresentacaoAgendadaMail extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
@@ -24,7 +24,7 @@ class ApresentacaoAgendadaMail extends Mailable implements ShouldQueue
         $prefixo = match ($this->tipo) {
             'atualizacao' => 'Horário atualizado',
             'lembrete' => 'Lembrete: a apresentação começa em breve',
-            default => 'Sala e horário da apresentação oral',
+            default => 'Sala e horário da apresentação virtual',
         };
 
         return new Envelope(subject: "{$prefixo} — {$this->trabalho->codigo}");

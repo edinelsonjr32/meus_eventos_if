@@ -447,7 +447,7 @@
                         <i class="fa-solid fa-file-pen nav-ico"></i> Trab. Escrito
                     </a>
                     <a href="{{ route('avaliador.apresentacoes.index') }}" class="nav-link {{ request()->routeIs('avaliador.apresentacoes.*') ? 'active' : '' }}">
-                        <i class="fa-solid fa-person-chalkboard nav-ico"></i> Trab. Oral
+                        <i class="fa-solid fa-person-chalkboard nav-ico"></i> Apres. virtual
                     </a>
                 </div>
             @endif

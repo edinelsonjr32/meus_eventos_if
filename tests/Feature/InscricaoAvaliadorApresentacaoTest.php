@@ -700,7 +700,7 @@ it('os selos mostram sessão com horário, tipo (cada tipo com a sua cor) e moda
         ->and($um['tipo_curto'])->toBe('Pesquisa')->and($um['tipo_estilo'])->toContain('background:#dbeafe')
         ->and($um['modalidade_curta'])->toBe('Pôster (banner)')->and($um['modalidade_icone'])->toBe('fa-image')
         ->and($tres['sessao'])->toBe('Sessão tarde')->and($tres['tipo_curto'])->toBe('Extensão')->and($tres['tipo_estilo'])->toContain('background:#dcfce7')
-        ->and($tres['modalidade_curta'])->toBe('Oral / virtual')->and($tres['modalidade_icone'])->toBe('fa-video')
+        ->and($tres['modalidade_curta'])->toBe('Virtual')->and($tres['modalidade_icone'])->toBe('fa-video')
         ->and($um['tipo_estilo'])->not->toBe($tres['tipo_estilo']);   // cada tipo tem a sua cor
 
     // tela da gestão

@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** Avaliação da apresentação oral/pôster de um trabalho aprovado (feita por avaliadores, em geral na feira de trabalhos). */
+/** Avaliação da apresentação virtual/pôster de um trabalho aprovado (feita por avaliadores, em geral na feira de trabalhos). */
 class ApresentacaoAvaliacao extends Model
 {
     protected $table = 'apresentacao_avaliacoes';

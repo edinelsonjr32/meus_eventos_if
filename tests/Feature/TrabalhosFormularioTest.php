@@ -77,7 +77,7 @@ it('reproduz as seções, perguntas e opções do formulário original', functio
         ->assertSee('(João da Silva - Instituto Federal do Pará - Campus Óbidos)', false)
         // seção 4
         ->assertSee('Envio de arquivo')->assertSee('Modalidade de Apresentação *')->assertSee('Pôster')
-        ->assertSee('Apresentação oral/remoto (para autores externos na impossibilidade de comparecer no evento)')
+        ->assertSee('Apresentação virtual (para autores externos na impossibilidade de comparecer no evento)')
         ->assertSee('Envio de arquivo (Formato PDF) *');
 });
 
@@ -328,8 +328,8 @@ it('usa "Categoria" na exportação e rótulos curtos de modalidade', function (
     $export = new TrabalhosExport(collect([$t->fresh(['autores', 'area', 'avaliacoes'])]));
 
     expect($export->headings())->toContain('Categoria')->not->toContain('Tipo')
-        ->and($export->map($t->fresh(['autores', 'area', 'avaliacoes'])))->toContain('Projeto Integrador (alunos do IFPA)')->toContain('Apresentação oral/remoto');
-    expect(Trabalho::MODALIDADES)->toBe(['poster' => 'Pôster', 'oral' => 'Apresentação oral/remoto']);
+        ->and($export->map($t->fresh(['autores', 'area', 'avaliacoes'])))->toContain('Projeto Integrador (alunos do IFPA)')->toContain('Apresentação virtual');
+    expect(Trabalho::MODALIDADES)->toBe(['poster' => 'Pôster', 'oral' => 'Apresentação virtual']);
 });
 
 it('a configuração da chamada salva tema, abertura, template e exigências', function () {

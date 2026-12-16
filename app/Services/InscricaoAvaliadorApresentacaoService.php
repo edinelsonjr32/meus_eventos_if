@@ -163,7 +163,7 @@ class InscricaoAvaliadorApresentacaoService
         return null;
     }
 
-    /** Apresentação virtual (oral) com sala, dia e hora marcados na agenda das orais. */
+    /** Apresentação virtual com sala, dia e hora marcados na agenda virtual. */
     public function ehVirtualAgendada(Trabalho $t): bool
     {
         return $t->modalidade_apresentacao === 'oral' && $t->apresentacao_inicio && $t->apresentacao_fim;

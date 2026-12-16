@@ -170,7 +170,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/voluntariado/{voluntario}/desistir', [\App\Http\Controllers\VoluntarioController::class, 'desistir'])->name('voluntariado.desistir');
     Route::get('/voluntariado/{voluntario}/certificado', [\App\Http\Controllers\VoluntarioController::class, 'certificado'])->name('voluntariado.certificado');
 
-    // --- Entrar na sala da apresentação oral (autor, avaliador da apresentação ou gestão) ---
+    // --- Entrar na sala da apresentação virtual (autor, avaliador da apresentação ou gestão) ---
     Route::get('/apresentacoes/{trabalho}/sala', [\App\Http\Controllers\ApresentacaoSalaController::class, 'entrar'])->name('apresentacao.sala');
 
     // --- Inscrição como avaliador(a) das apresentações (a pessoa escolhe trabalhos; a gestão aprova os vínculos) ---
@@ -258,14 +258,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/evento/{evento}/exportar-notas', [$c, 'exportarNotas'])->name('exportar-notas');
         $ap = \App\Http\Controllers\Gestao\ApresentacaoAvaliacaoGestaoController::class;
         $ag = \App\Http\Controllers\Gestao\AgendaApresentacaoController::class;
-        Route::get('/evento/{evento}/agenda-orais', [$ag, 'index'])->name('agenda.index');
-        Route::post('/evento/{evento}/agenda-orais/salas', [$ag, 'salaSalvar'])->name('agenda.salas.store');
-        Route::put('/evento/{evento}/agenda-orais/salas/{sala}', [$ag, 'salaSalvar'])->name('agenda.salas.update');
-        Route::delete('/evento/{evento}/agenda-orais/salas/{sala}', [$ag, 'salaExcluir'])->name('agenda.salas.destroy');
-        Route::post('/evento/{evento}/agenda-orais/programar', [$ag, 'programar'])->name('agenda.programar');
-        Route::post('/evento/{evento}/agenda-orais/notificar', [$ag, 'notificar'])->name('agenda.notificar');
-        Route::put('/evento/{evento}/agenda-orais/{trabalho}', [$ag, 'editar'])->name('agenda.editar');
-        Route::delete('/evento/{evento}/agenda-orais/{trabalho}', [$ag, 'limpar'])->name('agenda.limpar');
+        Route::get('/evento/{evento}/agenda-virtual', [$ag, 'index'])->name('agenda.index');
+        // endereço antigo da agenda (links já compartilhados continuam funcionando)
+        Route::get('/evento/{evento}/agenda-orais', fn (\App\Models\Evento $evento) => redirect()->route('gestao.trabalhos.agenda.index', $evento));
+        Route::post('/evento/{evento}/agenda-virtual/salas', [$ag, 'salaSalvar'])->name('agenda.salas.store');
+        Route::put('/evento/{evento}/agenda-virtual/salas/{sala}', [$ag, 'salaSalvar'])->name('agenda.salas.update');
+        Route::delete('/evento/{evento}/agenda-virtual/salas/{sala}', [$ag, 'salaExcluir'])->name('agenda.salas.destroy');
+        Route::post('/evento/{evento}/agenda-virtual/programar', [$ag, 'programar'])->name('agenda.programar');
+        Route::post('/evento/{evento}/agenda-virtual/notificar', [$ag, 'notificar'])->name('agenda.notificar');
+        Route::put('/evento/{evento}/agenda-virtual/{trabalho}', [$ag, 'editar'])->name('agenda.editar');
+        Route::delete('/evento/{evento}/agenda-virtual/{trabalho}', [$ag, 'limpar'])->name('agenda.limpar');
         Route::get('/evento/{evento}/apresentacoes', [$ap, 'index'])->name('apresentacoes.index');
         Route::put('/evento/{evento}/apresentacoes/config', [$ap, 'salvarConfig'])->name('apresentacoes.config');
         Route::put('/evento/{evento}/apresentacoes/divulgacao', [$ap, 'divulgacao'])->name('apresentacoes.divulgacao');
