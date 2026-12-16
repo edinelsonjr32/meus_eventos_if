@@ -546,3 +546,21 @@ it('o CPF não aparece no texto do certificado de premiação, nem em modelos an
     expect(\App\Models\TrabalhoConfig::CERT_PREMIO_CORPO_PADRAO)->not->toContain('CPF');
     expect(\App\Models\TrabalhoConfig::CERT_PREMIO_VARIAVEIS)->not->toContain('{CPF_TRECHO}');
 });
+
+it('o coautor com e-mail em maiúsculas e CPF sem máscara no cadastro do autor ainda vê o certificado individual', function () {
+    $t = premiavel($this, 'pesquisa', 'Z', 9, 9);
+    $co = mkUser('user', 'coautor@x.com');
+    \App\Models\Participante::create(['nome_completo' => 'Co Z', 'cpf' => '529.982.247-25', 'email' => 'coautor@x.com', 'tipo_vinculo' => 'externo', 'user_id' => $co->id]);
+    // o autor foi digitado com e-mail diferente (caixa/espaços) e CPF sem pontuação
+    $t->autores()->where('tipo_autor', 'coautor')->update(['email' => '  CoAutor@X.com ', 'cpf' => '52998224725']);
+
+    $this->svc->aplicarSugestao($this->evento, $this->gestor);
+    $this->svc->divulgar($this->evento->fresh());
+
+    $meus = app(\App\Services\MeusCertificados::class)->para($co->fresh());
+    expect($meus->filter(fn ($i) => str_starts_with($i->descricao, 'Premiação')))->toHaveCount(1);
+
+    // sem divulgar, ninguém vê
+    $this->svc->ocultar($this->evento->fresh());
+    expect(app(\App\Services\MeusCertificados::class)->para($co->fresh())->filter(fn ($i) => str_starts_with($i->descricao, 'Premiação')))->toHaveCount(0);
+});

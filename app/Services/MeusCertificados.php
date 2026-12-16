@@ -16,8 +16,19 @@ class MeusCertificados
     public function para(User $user): Collection
     {
         $participante = $user->participante;
-        $minhaAutoria = fn ($q) => $q->where(fn ($w) => $w->where('email', $user->email)
-            ->when($participante, fn ($x) => $x->orWhere('participante_id', $participante->id)->when($participante->cpf, fn ($y) => $y->orWhere('cpf', $participante->cpf))));
+        // Autor que sou eu: e-mail sem diferença de caixa/espaços, vínculo de participante ou CPF com ou sem máscara
+        $cpf = preg_replace('/\D+/', '', (string) $participante?->cpf);
+        $minhaAutoria = function ($q) use ($user, $participante, $cpf) {
+            $q->where(function ($w) use ($user, $participante, $cpf) {
+                $w->whereRaw('lower(trim(email)) = ?', [mb_strtolower(trim($user->email))]);
+                if ($participante) {
+                    $w->orWhere('participante_id', $participante->id);
+                    if (strlen($cpf) === 11) {
+                        $w->orWhereRaw("replace(replace(replace(trim(cpf), '.', ''), '-', ''), ' ', '') = ?", [$cpf]);
+                    }
+                }
+            });
+        };
 
         $itens = collect();
 
