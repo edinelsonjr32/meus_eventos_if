@@ -8,7 +8,7 @@
                     <a href="{{ route('gestao.trabalhos.ranking', $evento) }}" class="btn btn-light rounded-circle shadow-sm" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-arrow-left"></i></a>
                     <div>
                         <h3 class="fw-bold m-0"><i class="fa-solid fa-trophy me-1" style="color:#ca8a04;"></i> Premiação</h3>
-                        <small class="text-secondary">{{ $evento->titulo }} · 1º, 2º e 3º por categoria, pela nota geral ({{ $comApresentacao ? 'texto + apresentação' : 'texto' }})</small>
+                        <small class="text-secondary">{{ $evento->titulo }} · 1º, 2º e 3º por categoria, pela nota geral — empatados dividem a colocação ({{ $comApresentacao ? 'texto + apresentação' : 'texto' }})</small>
                     </div>
                 </div>
                 <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -16,7 +16,7 @@
                         <i class="fa-solid {{ $divulgada ? 'fa-eye' : 'fa-eye-slash' }}"></i> {{ $divulgada ? 'Divulgada aos autores' : 'Visível só para a gestão' }}
                     </span>
                     <form action="{{ route('gestao.trabalhos.premiacao.sugerir', $evento) }}" method="POST">@csrf
-                        <button class="btn btn-sm btn-outline-primary" data-confirmar="Apurar a premiação pelo ranking? As escolhas atuais serão substituídas pela sugestão (top 3 de cada categoria)."><i class="fa-solid fa-wand-magic-sparkles"></i> Apurar pelo ranking</button>
+                        <button class="btn btn-sm btn-outline-primary" data-confirmar="Apurar a premiação pelo ranking? As escolhas atuais serão substituídas pela sugestão (as 3 primeiras colocações de cada categoria, com os empatados juntos)."><i class="fa-solid fa-wand-magic-sparkles"></i> Apurar pelo ranking</button>
                     </form>
                     <a href="{{ route('gestao.trabalhos.premiacao.imprimir', $evento) }}" target="_blank" class="btn btn-sm btn-tone-amber @if($atuais->isEmpty()) disabled @endif"><i class="fa-solid fa-print"></i> Imprimir todos os certificados</a>
                     @if($divulgada)
@@ -33,7 +33,7 @@
 
             <div class="alert alert-light border small">
                 <i class="fa-solid fa-circle-info me-1"></i> Concorrem trabalhos <strong>aprovados nas duas partes</strong> e com nota geral, na categoria do próprio trabalho. O certificado já pode ser <strong>impresso pela gestão</strong>;
-                o autor só o vê no perfil depois de <strong>Divulgar aos autores</strong>. Em empate de nota geral, vale a nota do texto, depois a da apresentação e, por fim, o protocolo; ajuste manualmente se a comissão decidir diferente.
+                o autor só o vê no perfil depois de <strong>Divulgar aos autores</strong>. <strong>Trabalhos com a mesma nota geral ficam na mesma colocação</strong>: se cinco empatam em 2º, os cinco são 2º lugar e o próximo continua sendo o 3º. Ao escolher um trabalho empatado, os demais entram junto automaticamente.
             </div>
 
             <form action="{{ route('gestao.trabalhos.premiacao.salvar', $evento) }}" method="POST" data-validar>
@@ -49,26 +49,38 @@
                                 </div>
 
                                 @foreach([1, 2, 3] as $col)
-                                    @php $premio = $atual->get($col); $sug = $sugestao[$tipo][$col] ?? null; @endphp
+                                    @php
+                                        $premios = $atual->get($col, collect());
+                                        $escolhido = $premios->first()?->trabalho_id;
+                                        $naColocacao = $ranking->where('posicao', $col);
+                                    @endphp
                                     <div class="mb-3">
                                         <label class="small fw-bold d-flex align-items-center gap-2" for="p-{{ $tipo }}-{{ $col }}">
                                             <span class="d-inline-flex align-items-center justify-content-center rounded-circle fw-bold" style="width:26px;height:26px;background:{{ $medalha[$col][0] }};color:#422006;font-size:.75rem;">{{ $medalha[$col][1] }}</span>
                                             {{ \App\Models\Premiacao::COLOCACOES[$col] }}
-                                            @if($premio) <span class="sb" style="background:#dcfce7;color:#15803d;border-color:#86efac;"><i class="fa-solid fa-check"></i> definido</span> @endif
+                                            @if($premios->isNotEmpty()) <span class="sb" style="background:#dcfce7;color:#15803d;border-color:#86efac;"><i class="fa-solid fa-check"></i> definido</span> @endif
+                                            @if($premios->count() > 1) <span class="sb" style="background:#fef3c7;color:#b45309;border-color:#fcd34d;" title="Mesma nota geral: todos ficam nesta colocação"><i class="fa-solid fa-equals"></i> empate · {{ $premios->count() }} trabalhos</span> @endif
                                         </label>
                                         <select name="escolhas[{{ $tipo }}][{{ $col }}]" id="p-{{ $tipo }}-{{ $col }}" class="form-select form-select-sm" @disabled($ranking->isEmpty())>
                                             <option value="">— sem premiado —</option>
-                                            @foreach($ranking as $i => $t)
-                                                <option value="{{ $t->id }}" @selected(($premio?->trabalho_id ?? null) === $t->id)>
-                                                    {{ $i + 1 }}º no ranking · {{ $t->codigo }} · {{ \Illuminate\Support\Str::limit($t->titulo, 45) }} · nota {{ $fmt($t->nota_geral_calculada) }}{{ $t->empate ? ' (empate)' : '' }}
+                                            @foreach($ranking as $t)
+                                                <option value="{{ $t->id }}" @selected($escolhido === $t->id)>
+                                                    {{ $t->posicao }}º · {{ $t->codigo }} · {{ \Illuminate\Support\Str::limit($t->titulo, 45) }} · nota {{ $fmt($t->nota_geral_calculada) }}{{ $t->empate ? ' (empate)' : '' }}
                                                 </option>
                                             @endforeach
                                         </select>
-                                        @if($premio)
+                                        @if($premios->isEmpty() && $naColocacao->isNotEmpty())
+                                            <div class="small text-muted mt-1"><i class="fa-solid fa-wand-magic-sparkles me-1"></i> Pelo ranking: {{ $naColocacao->pluck('codigo')->implode(', ') }} (nota {{ $fmt($naColocacao->first()->nota_geral_calculada) }})</div>
+                                        @endif
+                                        @foreach($premios as $premio)
                                             <div class="small mt-1 d-flex flex-wrap gap-2 align-items-center">
+                                                <span class="fw-bold">{{ $premio->trabalho->codigo }}</span>
                                                 <span class="text-muted">{{ $premio->trabalho->autores->pluck('nome_completo')->take(3)->implode(', ') }}</span>
                                                 <a href="{{ route('gestao.trabalhos.premiacao.imprimir', [$evento, 'premiacao' => $premio->id]) }}" target="_blank" class="btn btn-sm btn-tone-amber py-0"><i class="fa-solid fa-print"></i> Imprimir ({{ $premio->certificados->count() }})</a>
                                             </div>
+                                        @endforeach
+                                        @if($premios->count() > 1)
+                                            <a href="{{ route('gestao.trabalhos.premiacao.imprimir', [$evento, 'tipo' => $tipo, 'colocacao' => $col]) }}" target="_blank" class="btn btn-sm btn-outline-secondary py-0 mt-1"><i class="fa-solid fa-print"></i> Imprimir toda a colocação</a>
                                         @endif
                                     </div>
                                 @endforeach
@@ -76,7 +88,7 @@
                                 @if($ranking->isEmpty())
                                     <div class="small text-muted"><i class="fa-solid fa-hourglass-half me-1"></i> Nenhum trabalho elegível nesta categoria ainda.</div>
                                 @elseif($ranking->contains(fn ($t) => $t->empate))
-                                    <div class="small text-warning"><i class="fa-solid fa-triangle-exclamation me-1"></i> Há empate de nota geral nesta categoria: confira a ordem.</div>
+                                    <div class="small text-warning"><i class="fa-solid fa-equals me-1"></i> Há empate de nota geral nesta categoria: os trabalhos empatados dividem a mesma colocação.</div>
                                 @endif
                             </div>
                         </div>

@@ -102,7 +102,7 @@ class PremiacaoGestaoController extends Controller
         return back()->with('success', 'Modelo do certificado de premiação salvo.');
     }
 
-    /** Imprime os certificados: todos do evento, de uma categoria (tipo) ou de uma colocação (premiacao). */
+    /** Imprime os certificados: todos do evento, de uma categoria (tipo), de uma colocação (tipo + colocacao, com os empatados) ou de um trabalho (premiacao). */
     public function imprimir(Request $request, Evento $evento)
     {
         $this->authorize('gerirTrabalhos', $evento);
@@ -111,10 +111,11 @@ class PremiacaoGestaoController extends Controller
             ->whereHas('premiacao', function ($q) use ($evento, $request) {
                 $q->where('evento_id', $evento->id)
                     ->when($request->filled('tipo'), fn ($w) => $w->where('tipo_trabalho', $request->input('tipo')))
+                    ->when($request->filled('colocacao'), fn ($w) => $w->where('colocacao', (int) $request->input('colocacao')))
                     ->when($request->filled('premiacao'), fn ($w) => $w->whereKey((int) $request->input('premiacao')));
             })
-            ->with(['premiacao', 'autor'])->get()
-            ->sortBy(fn ($c) => [$c->premiacao->tipo_trabalho, $c->premiacao->colocacao, $c->autor->ordem ?? 0, $c->id])->values();
+            ->with(['premiacao.trabalho', 'autor'])->get()
+            ->sortBy(fn ($c) => [$c->premiacao->tipo_trabalho, $c->premiacao->colocacao, $c->premiacao->trabalho->codigo, $c->autor->ordem ?? 0, $c->id])->values();
 
         abort_if($certificados->isEmpty(), 404, 'Nenhum certificado de premiação para imprimir.');
 

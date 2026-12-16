@@ -113,16 +113,10 @@ class RelatorioNotas
             $lista[$i]['posicao'] = $posicao;
         }
 
-        // Posição dentro da categoria entre os ELEGÍVEIS, pela pontuação (empates dividem o lugar: 1, 2, 2, 4...)
+        // Colocação dentro da categoria entre os ELEGÍVEIS, pela pontuação: mesma nota, mesma colocação (1, 2, 2, 3...)
         foreach (collect($lista)->groupBy(fn ($l) => $l['trabalho']->tipo_trabalho, true) as $grupo) {
-            $ord = $grupo->filter(fn ($l) => $l['pontuacao'] !== null && $l['elegivel_premio'])->sortByDesc('pontuacao')->keys()->all();
-            $pos = 0;
-            $ant = null;
-            foreach ($ord as $n => $chave) {
-                if ($lista[$chave]['pontuacao'] !== $ant) {
-                    $pos = $n + 1;
-                    $ant = $lista[$chave]['pontuacao'];
-                }
+            $notas = $grupo->filter(fn ($l) => $l['pontuacao'] !== null && $l['elegivel_premio'])->map(fn ($l) => $l['pontuacao'])->all();
+            foreach (PremiacaoService::colocacoes($notas) as $chave => $pos) {
                 $lista[$chave]['posicao_categoria'] = $pos;
             }
         }

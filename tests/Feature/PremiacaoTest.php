@@ -58,7 +58,7 @@ it('sugestão: os três primeiros de cada categoria', function () {
 
     $s = $this->svc->sugestao($this->evento);
     expect(array_keys($s))->toBe(['pesquisa', 'extensao'])->and(count($s['pesquisa']))->toBe(3)->and(count($s['extensao']))->toBe(1);
-    expect(\App\Models\Trabalho::find($s['pesquisa'][1])->titulo)->toBe('P1')->and(\App\Models\Trabalho::find($s['pesquisa'][3])->titulo)->toBe('P3');
+    expect(\App\Models\Trabalho::find($s['pesquisa'][1][0])->titulo)->toBe('P1')->and(\App\Models\Trabalho::find($s['pesquisa'][3][0])->titulo)->toBe('P3');
 });
 
 it('gestão apura pelo ranking, ajusta manualmente e os certificados já ficam prontos para impressão', function () {
@@ -257,4 +257,134 @@ it('categoria Outros: existe na lista de categorias e funciona no ranking e na p
 
     $this->actingAs($this->gestor)->post(route('gestao.trabalhos.premiacao.sugerir', $this->evento))->assertSessionHas('success');
     expect(Premiacao::where('evento_id', $this->evento->id)->where('tipo_trabalho', 'outros')->count())->toBe(1);
+});
+
+
+// ------------------------------------------------------------------ empate: mesma nota, mesma colocação
+
+it('colocação em ranking denso: mesma nota, mesma colocação, e a seguinte é a próxima', function () {
+    expect(PremiacaoService::colocacoes(['a' => 9.5, 'b' => 9.5, 'c' => 10, 'd' => 8, 'e' => 9.5, 'f' => null]))
+        ->toBe(['a' => 2, 'b' => 2, 'c' => 1, 'd' => 3, 'e' => 2])
+        ->and(PremiacaoService::colocacoes(['x' => 9.004, 'y' => 9.0]))->toBe(['x' => 1, 'y' => 1])   // compara a nota exibida (2 casas)
+        ->and(PremiacaoService::colocacoes([]))->toBe([]);
+});
+
+/** Cenário do pedido: 1 trabalho com 10, cinco empatados com 9,5, um com 9,0 e um com 8,0. */
+function cenarioDeEmpate($ctx): array
+{
+    $campeao = premiavel($ctx, 'pesquisa', 'Campeão', 10, 10);
+    $empatados = collect(['E1', 'E2', 'E3', 'E4', 'E5'])->map(fn ($n) => premiavel($ctx, 'pesquisa', $n, 9.5, 9.5));
+    $terceiro = premiavel($ctx, 'pesquisa', 'Terceiro', 9, 9);
+    $quarto = premiavel($ctx, 'pesquisa', 'Quarto', 8, 8);
+
+    return [$campeao, $empatados, $terceiro, $quarto];
+}
+
+it('o ranking marca a colocação de cada trabalho: cinco empatados em 2º e o próximo continua sendo o 3º', function () {
+    [$campeao, $empatados, $terceiro, $quarto] = cenarioDeEmpate($this);
+
+    $r = $this->svc->ranking($this->evento, 'pesquisa')->keyBy('titulo');
+    expect($r['Campeão']->posicao)->toBe(1)->and($r['Campeão']->empate)->toBeFalse()
+        ->and($empatados->every(fn ($t) => $r[$t->titulo]->posicao === 2 && $r[$t->titulo]->empate))->toBeTrue()
+        ->and($r['Terceiro']->posicao)->toBe(3)->and($r['Quarto']->posicao)->toBe(4);
+});
+
+it('apurar pelo ranking premia todos os empatados na mesma colocação e emite um certificado por autor', function () {
+    [$campeao, $empatados, $terceiro, $quarto] = cenarioDeEmpate($this);
+
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.premiacao.sugerir', $this->evento))->assertSessionHas('success');
+
+    $prem = Premiacao::where('evento_id', $this->evento->id)->get();
+    expect($prem)->toHaveCount(7)   // 1 + 5 + 1; o 4º colocado não é premiado
+        ->and($prem->where('colocacao', 1)->pluck('trabalho_id')->all())->toBe([$campeao->id])
+        ->and($prem->where('colocacao', 2)->pluck('trabalho_id')->sort()->values()->all())->toBe($empatados->pluck('id')->sort()->values()->all())
+        ->and($prem->where('colocacao', 3)->pluck('trabalho_id')->all())->toBe([$terceiro->id])
+        ->and($prem->pluck('trabalho_id')->contains($quarto->id))->toBeFalse()
+        ->and(CertificadoPremiacao::count())->toBe(14)   // 2 autores × 7 trabalhos
+        ->and($prem->where('colocacao', 2)->every(fn ($p) => $p->nota_geral === 9.5))->toBeTrue();
+});
+
+it('apurar de novo com empates não duplica nem refaz os certificados', function () {
+    cenarioDeEmpate($this);
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.premiacao.sugerir', $this->evento));
+    $hashes = CertificadoPremiacao::orderBy('id')->pluck('hash_validacao')->all();
+
+    $this->post(route('gestao.trabalhos.premiacao.sugerir', $this->evento))->assertSessionHas('success');
+
+    expect(Premiacao::count())->toBe(7)->and(CertificadoPremiacao::orderBy('id')->pluck('hash_validacao')->all())->toBe($hashes);
+});
+
+it('escolher um trabalho empatado inclui os demais na mesma colocação', function () {
+    [$campeao, $empatados] = cenarioDeEmpate($this);
+
+    $this->actingAs($this->gestor)->put(route('gestao.trabalhos.premiacao.salvar', $this->evento), ['escolhas' => ['pesquisa' => [1 => $campeao->id, 2 => $empatados[2]->id]]])
+        ->assertSessionHas('success');
+
+    $prem = Premiacao::where('evento_id', $this->evento->id)->get();
+    expect($prem)->toHaveCount(6)->and($prem->where('colocacao', 2))->toHaveCount(5)->and($prem->where('colocacao', 2)->pluck('trabalho_id')->sort()->values()->all())->toBe($empatados->pluck('id')->sort()->values()->all());
+});
+
+it('recusa separar trabalhos com a mesma nota em colocações diferentes', function () {
+    [$campeao, $empatados] = cenarioDeEmpate($this);
+
+    $this->actingAs($this->gestor)->put(route('gestao.trabalhos.premiacao.salvar', $this->evento), ['escolhas' => ['pesquisa' => [2 => $empatados[0]->id, 3 => $empatados[1]->id]]])
+        ->assertSessionHas('error');
+
+    expect(Premiacao::count())->toBe(0);
+});
+
+it('quando o empate se desfaz, a apuração seguinte reorganiza as colocações', function () {
+    [$campeao, $empatados] = cenarioDeEmpate($this);
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.premiacao.sugerir', $this->evento));
+    expect(Premiacao::where('colocacao', 2)->count())->toBe(5);
+
+    $empatados[0]->update(['nota_final' => 10, 'nota_apresentacao' => 10]);   // passa a empatar com o campeão: 1º lugar
+    $this->post(route('gestao.trabalhos.premiacao.sugerir', $this->evento));
+
+    $prem = Premiacao::where('evento_id', $this->evento->id)->get();
+    expect($prem->where('colocacao', 1)->pluck('trabalho_id')->sort()->values()->all())->toBe(collect([$campeao->id, $empatados[0]->id])->sort()->values()->all())
+        ->and($prem->where('colocacao', 2))->toHaveCount(4)->and($prem->where('colocacao', 3))->toHaveCount(1);
+});
+
+it('a tela de premiação mostra os empatados da colocação, com impressão por trabalho e da colocação inteira', function () {
+    [$campeao, $empatados] = cenarioDeEmpate($this);
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.premiacao.sugerir', $this->evento));
+
+    $html = $this->get(route('gestao.trabalhos.premiacao.index', $this->evento))->assertOk()
+        ->assertSee('empate · 5 trabalhos')->assertSee('Imprimir toda a colocação')->assertSee('mesma colocação')->getContent();
+    foreach ($empatados as $t) {
+        expect($html)->toContain($t->codigo);
+    }
+    expect($html)->toContain('colocacao=2');
+});
+
+it('imprime os certificados de uma colocação inteira, dos empatados, em um PDF', function () {
+    cenarioDeEmpate($this);
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.premiacao.sugerir', $this->evento));
+
+    $r = $this->get(route('gestao.trabalhos.premiacao.imprimir', [$this->evento, 'tipo' => 'pesquisa', 'colocacao' => 2]))->assertOk();
+    expect($r->headers->get('content-type'))->toContain('pdf');
+
+    // colocação sem premiados: não há o que imprimir
+    $this->get(route('gestao.trabalhos.premiacao.imprimir', [$this->evento, 'tipo' => 'pesquisa', 'colocacao' => 3, 'premiacao' => 999999]))->assertNotFound();
+});
+
+it('o relatório do ranking dá a mesma colocação aos empatados e mantém a seguinte', function () {
+    [$campeao, $empatados, $terceiro, $quarto] = cenarioDeEmpate($this);
+
+    $linhas = app(\App\Services\RelatorioNotas::class)->resumo($this->evento->fresh())->keyBy(fn ($l) => $l['trabalho']->titulo);
+    expect($linhas['Campeão']['posicao_categoria'])->toBe(1)
+        ->and($empatados->every(fn ($t) => $linhas[$t->titulo]['posicao_categoria'] === 2))->toBeTrue()
+        ->and($linhas['Terceiro']['posicao_categoria'])->toBe(3)->and($linhas['Quarto']['posicao_categoria'])->toBe(4);
+});
+
+it('os certificados dos empatados dizem a mesma colocação', function () {
+    [$campeao, $empatados] = cenarioDeEmpate($this);
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.premiacao.sugerir', $this->evento));
+
+    $certs = CertificadoPremiacao::whereHas('premiacao', fn ($q) => $q->where('colocacao', 2))->get();
+    expect($certs)->toHaveCount(10);
+    foreach ($certs as $c) {
+        expect($this->svc->textos($c)['corpo'])->toContain('2º lugar');
+    }
 });

@@ -17,7 +17,7 @@ use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 /**
  * Premiação: 1º, 2º e 3º lugar por categoria (tipo de trabalho aceito no evento), pela nota geral
- * (parte escrita + apresentação). O certificado já pode ser impresso pela gestão; o autor só o vê
+ * (parte escrita + apresentação). Mesma nota geral, mesma colocação (a seguinte continua sendo a próxima). O certificado já pode ser impresso pela gestão; o autor só o vê
  * em seu perfil depois que a gestão divulga a premiação.
  */
 class PremiacaoService
@@ -33,8 +33,25 @@ class PremiacaoService
     }
 
     /**
+     * Colocação de cada nota, em "ranking denso": a mesma nota fica na mesma colocação e a seguinte é a próxima
+     * (9,5 · 9,5 · 9,5 · 8,0 → 1º, 1º, 1º, 2º). A comparação usa a nota arredondada a 2 casas, como é exibida.
+     *
+     * @param  array<int|string,float|int|null>  $notas  chave => nota (nulas ficam de fora)
+     * @return array<int|string,int>  chave => colocação
+     */
+    public static function colocacoes(array $notas): array
+    {
+        $validas = array_map(fn ($n) => round((float) $n, 2), array_filter($notas, fn ($n) => $n !== null));
+        $distintas = array_values(array_unique($validas));
+        rsort($distintas);
+
+        return array_map(fn ($n) => array_search($n, $distintas, true) + 1, $validas);
+    }
+
+    /**
      * Trabalhos da categoria que podem ser premiados (aprovados nas duas partes, com nota geral), do melhor ao pior.
-     * Desempate: nota do texto, nota da apresentação, protocolo (quem submeteu antes). "empate" marca nota geral igual à do vizinho.
+     * Mesma nota geral = mesma colocação (`posicao`, em ranking denso) e `empate` verdadeiro. A ordem da lista só
+     * organiza a exibição dos empatados (nota do texto, nota da apresentação, protocolo) e não muda a colocação.
      */
     public function ranking(Evento $evento, string $tipo): Collection
     {
@@ -50,36 +67,45 @@ class PremiacaoService
                     <=> [$a->nota_geral_calculada, $a->nota_final, $a->nota_apresentacao ?? 0, $b->codigo];
             })->values();
 
-        return $lista->each(function (Trabalho $t, int $i) use ($lista) {
-            $vizinhos = collect([$lista->get($i - 1), $lista->get($i + 1)])->filter();
-            $t->empate = $vizinhos->contains(fn ($v) => $v->nota_geral_calculada === $t->nota_geral_calculada);
+        $posicoes = self::colocacoes($lista->mapWithKeys(fn (Trabalho $t) => [$t->id => $t->nota_geral_calculada])->all());
+        $porPosicao = array_count_values($posicoes);
+
+        return $lista->each(function (Trabalho $t) use ($posicoes, $porPosicao) {
+            $t->posicao = $posicoes[$t->id];
+            $t->empate = $porPosicao[$t->posicao] > 1;
         });
     }
 
-    /** Sugestão automática: os três primeiros do ranking de cada categoria. @return array<string,array<int,int>> tipo => [colocacao => trabalho_id] */
+    /**
+     * Sugestão automática: todos os trabalhos das três primeiras colocações de cada categoria (empatados juntos).
+     *
+     * @return array<string,array<int,array<int,int>>> tipo => [colocacao => [trabalho_id, ...]]
+     */
     public function sugestao(Evento $evento): array
     {
         $out = [];
         foreach (array_keys($this->categorias($evento)) as $tipo) {
-            foreach ($this->ranking($evento, $tipo)->take(3)->values() as $i => $t) {
-                $out[$tipo][$i + 1] = $t->id;
+            foreach ($this->ranking($evento, $tipo)->filter(fn ($t) => $t->posicao <= 3) as $t) {
+                $out[$tipo][$t->posicao][] = $t->id;
             }
         }
 
         return $out;
     }
 
-    /** Premiações gravadas, indexadas por categoria e colocação. @return Collection<string,Collection<int,Premiacao>> */
+    /** Premiações gravadas por categoria e colocação (várias por colocação em caso de empate). @return Collection<string,Collection<int,Collection<int,Premiacao>>> */
     public function atuais(Evento $evento): Collection
     {
-        return $evento->premiacoes()->with(['trabalho.autores', 'certificados.autor'])->get()->groupBy('tipo_trabalho')->map(fn ($g) => $g->keyBy('colocacao'));
+        return $evento->premiacoes()->with(['trabalho.autores', 'certificados.autor'])->get()->sortBy(fn ($p) => $p->trabalho->codigo)->groupBy('tipo_trabalho')->map(fn ($g) => $g->groupBy('colocacao'));
     }
 
     /**
      * Grava as colocações escolhidas e emite os certificados dos autores premiados (prontos para impressão).
-     * Colocações trocadas descartam os certificados antigos daquele lugar; as que não mudam são preservadas.
+     * Trabalhos com a mesma nota geral ocupam sempre a mesma colocação: escolher um deles inclui os empatados, e
+     * escolhas que separam empatados em colocações diferentes são recusadas. Colocações trocadas descartam os
+     * certificados antigos daquele lugar; as que não mudam são preservadas.
      *
-     * @param  array<string,array<int,int|string|null>>  $escolhas  tipo => [colocacao => trabalho_id|null]
+     * @param  array<string,array<int,int|string|array<int,int|string>|null>>  $escolhas  tipo => [colocacao => trabalho_id|[trabalho_id...]|null]
      * @throws \DomainException
      */
     public function salvar(Evento $evento, array $escolhas, ?User $gestor = null): Collection
@@ -88,21 +114,37 @@ class PremiacaoService
         $novas = [];   // [tipo, colocacao, trabalho]
 
         foreach ($categorias as $tipo => $rotulo) {
+            $ranking = $this->ranking($evento, $tipo);
+            $porNota = $ranking->groupBy(fn ($t) => (string) round((float) $t->nota_geral_calculada, 2));
             $usados = [];
+            $colocacaoDaNota = [];   // nota => colocação escolhida
+
             foreach ([1, 2, 3] as $col) {
-                $id = $escolhas[$tipo][$col] ?? null;
-                if (blank($id)) {
-                    continue;
+                foreach (\Illuminate\Support\Arr::wrap($escolhas[$tipo][$col] ?? []) as $id) {
+                    if (blank($id)) {
+                        continue;
+                    }
+                    $trabalho = $ranking->firstWhere('id', (int) $id);
+                    if (!$trabalho) {
+                        throw new \DomainException("Trabalho inválido para {$col}º lugar em {$rotulo}: precisa ser da categoria, aprovado nas duas partes e com nota geral.");
+                    }
+                    if (in_array($trabalho->id, $usados, true)) {
+                        throw new \DomainException("O mesmo trabalho não pode ocupar dois lugares em {$rotulo}.");
+                    }
+                    $nota = (string) round((float) $trabalho->nota_geral_calculada, 2);
+                    if (isset($colocacaoDaNota[$nota]) && $colocacaoDaNota[$nota] !== $col) {
+                        throw new \DomainException("Trabalhos com a mesma nota geral ({$nota}) precisam ocupar a mesma colocação em {$rotulo}.");
+                    }
+                    $colocacaoDaNota[$nota] = $col;
+                    $usados[] = $trabalho->id;
                 }
-                $trabalho = $this->ranking($evento, $tipo)->firstWhere('id', (int) $id);
-                if (!$trabalho) {
-                    throw new \DomainException("Trabalho inválido para {$col}º lugar em {$rotulo}: precisa ser da categoria, aprovado nas duas partes e com nota geral.");
+            }
+
+            // os empatados que não foram marcados entram junto, na mesma colocação
+            foreach ($colocacaoDaNota as $nota => $col) {
+                foreach ($porNota[$nota] ?? collect() as $trabalho) {
+                    $novas[] = [$tipo, $col, $trabalho];
                 }
-                if (in_array($trabalho->id, $usados, true)) {
-                    throw new \DomainException("O mesmo trabalho não pode ocupar dois lugares em {$rotulo}.");
-                }
-                $usados[] = $trabalho->id;
-                $novas[] = [$tipo, $col, $trabalho];
             }
         }
 
@@ -118,7 +160,7 @@ class PremiacaoService
             }
 
             foreach ($novas as [$tipo, $col, $trabalho]) {
-                $atual = $evento->premiacoes()->where('tipo_trabalho', $tipo)->where('colocacao', $col)->first();
+                $atual = $evento->premiacoes()->where('trabalho_id', $trabalho->id)->first();
                 $campos = ['nota_geral' => $trabalho->nota_geral_calculada ?? $trabalho->notaGeral(), 'nota_texto' => $trabalho->nota_final, 'nota_apresentacao' => $trabalho->nota_apresentacao, 'apurada_por' => $gestor?->id];
                 $p = $atual ? tap($atual)->update($campos) : $evento->premiacoes()->create($campos + ['trabalho_id' => $trabalho->id, 'tipo_trabalho' => $tipo, 'colocacao' => $col]);
                 $this->emitirCertificados($p, $gestor);
