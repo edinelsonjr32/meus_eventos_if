@@ -564,3 +564,16 @@ it('o coautor com e-mail em maiúsculas e CPF sem máscara no cadastro do autor 
     $this->svc->ocultar($this->evento->fresh());
     expect(app(\App\Services\MeusCertificados::class)->para($co->fresh())->filter(fn ($i) => str_starts_with($i->descricao, 'Premiação')))->toHaveCount(0);
 });
+
+it('quem submeteu o trabalho premiado vê, na Minha área, os certificados de todos os autores, identificados pelo nome', function () {
+    $t = premiavel($this, 'pesquisa', 'Y', 9, 9);   // $this->autor é o responsável pela submissão; os autores têm outros e-mails/CPFs
+    $this->svc->aplicarSugestao($this->evento, $this->gestor);
+    $this->svc->divulgar($this->evento->fresh());
+
+    $premios = app(\App\Services\MeusCertificados::class)->para($this->autor)->filter(fn ($i) => str_starts_with($i->descricao, 'Premiação'));
+    expect($premios)->toHaveCount(2)->and($premios->pluck('descricao')->implode('|'))->toContain('Co Y');
+
+    // quem não tem relação nenhuma não vê
+    $estranho = mkUser('user', 'estranho2@x.com');
+    expect(app(\App\Services\MeusCertificados::class)->para($estranho)->filter(fn ($i) => str_starts_with($i->descricao, 'Premiação')))->toHaveCount(0);
+});

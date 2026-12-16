@@ -48,17 +48,26 @@ class MeusCertificados
                 'url' => route('certificado.trabalho.download', $c->hash_validacao),
             ]));
 
-        // individual: o autor do certificado sou eu; do trabalho: sou autor ou o responsável pela submissão do trabalho premiado
+        // O autor do certificado sou eu; ou sou o responsável pela submissão do trabalho premiado (vê o do trabalho e o de cada
+        // autor, como na tela do trabalho: quem submeteu entrega os certificados de coautores que não têm conta); ou, no do
+        // trabalho, sou autor dele
         CertificadoPremiacao::whereNull('revogado_em')
-            ->where(fn ($q) => $q->whereHas('autor', $minhaAutoria)->orWhere(fn ($t) => $t->where('tipo', 'trabalho')->where(fn ($w) => $w->whereHas('premiacao.trabalho.autores', $minhaAutoria)->orWhereHas('premiacao.trabalho', fn ($x) => $x->where('submetido_por', $user->id)))))
-            ->with(['premiacao.trabalho.evento.trabalhoConfig'])->latest('emitido_em')->get()
+            ->where(fn ($q) => $q->whereHas('autor', $minhaAutoria)
+                ->orWhereHas('premiacao.trabalho', fn ($x) => $x->where('submetido_por', $user->id))
+                ->orWhere(fn ($t) => $t->where('tipo', 'trabalho')->whereHas('premiacao.trabalho.autores', $minhaAutoria)))
+            ->with(['premiacao.trabalho.evento.trabalhoConfig', 'autor'])->latest('emitido_em')->get()
             ->filter(fn ($c) => $c->premiacao?->trabalho?->evento?->trabalhoConfig?->premiacao_divulgada_em)   // só depois de divulgada
             ->filter(fn ($c) => in_array($c->tipo, PremiacaoService::tiposDoModo($c->premiacao->trabalho->evento->trabalhoConfig->cert_premio_modo), true))   // só o modo vigente
-            ->each(fn ($c) => $itens->push((object) [
-                'titulo' => $c->premiacao->trabalho->titulo,
-                'descricao' => ($c->doTrabalho() ? 'Premiação do trabalho · ' : 'Premiação · ') . $c->premiacao->trabalho->evento->titulo,
-                'url' => route('certificado.premiacao.download', $c->hash_validacao),
-            ]));
+            ->each(function ($c) use ($itens, $user) {
+                $trabalho = $c->premiacao->trabalho;
+                // certificado individual de outro autor (visto por quem submeteu): identifica de quem é
+                $deOutro = !$c->doTrabalho() && $c->autor && !$c->autor->pertenceA($user);
+                $itens->push((object) [
+                    'titulo' => $trabalho->titulo,
+                    'descricao' => ($c->doTrabalho() ? 'Premiação do trabalho · ' : 'Premiação · ') . $trabalho->evento->titulo . ($deOutro ? ' · ' . $c->autor->nome_completo : ''),
+                    'url' => route('certificado.premiacao.download', $c->hash_validacao),
+                ]);
+            });
 
         CertificadoAvaliador::where('user_id', $user->id)->whereNull('revogado_em')->with('evento')->latest('emitido_em')->get()
             ->filter(fn ($c) => $c->evento)
