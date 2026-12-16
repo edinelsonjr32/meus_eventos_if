@@ -69,3 +69,40 @@ it('quem não tem o papel não registra presença manual', function () {
     $this->post(route('gestao.frequencia.registrar', [$this->atividade, $this->aluno]))->assertForbidden();
     expect(Frequencia::count())->toBe(0);
 });
+
+it('gestor de frequência de uma atividade vê e opera só ela; sem escolher atividade o papel não é criado', function () {
+    $a2 = Atividade::create(['evento_id' => $this->evento->id, 'titulo' => 'Minicurso Paralelo', 'tipo' => 'minicurso', 'data_inicio' => now(), 'data_fim' => now()->addHours(2), 'carga_horaria' => 2, 'vagas' => 10, 'token_frequencia' => 'QR-A2']);
+    foreach ([$this->atividade, $a2] as $a) {
+        $a->update(['frequencia_liberada_em' => now()]);
+    }
+    $designar = fn (array $extra = []) => $this->actingAs($this->admin)->post(route('admin.eventos.papeis.store', $this->evento), ['email' => 'gestorfreq@x.com', 'papel' => 'freq_atividade'] + $extra);
+
+    $designar()->assertSessionHas('error');
+    expect(DB::table('evento_user')->where('role', 'freq_atividade')->count())->toBe(0);
+
+    $designar(['atividades' => [$a2->id]])->assertSessionHas('success');
+    $this->actingAs($this->gestor)->get(route('gestao.frequencia.index'))->assertOk()->assertSee('Minicurso Paralelo')->assertDontSee('Palestra de Abertura');
+    $this->get(route('gestao.frequencia.qr', $a2))->assertOk();
+    $this->get(route('gestao.frequencia.qr', $this->atividade))->assertForbidden();
+    $this->post(route('gestao.frequencia.registrar', [$this->atividade, $this->aluno]))->assertForbidden();
+    $this->post(route('gestao.frequencia.registrar', [$a2, $this->aluno]))->assertSessionHas('success');
+
+    // vincular a mais uma atividade soma, sem duplicar o papel
+    $designar(['atividades' => [$this->atividade->id]])->assertSessionHas('success');
+    expect(DB::table('evento_user')->where('role', 'freq_atividade')->count())->toBe(1)->and(DB::table('atividade_gestores_frequencia')->count())->toBe(2);
+    $this->actingAs($this->gestor)->get(route('gestao.frequencia.qr', $this->atividade))->assertOk();
+
+    // desvincular uma; ao desvincular a última, perde o papel
+    $this->actingAs($this->admin)->delete(route('admin.eventos.papeis.atividade.destroy', [$this->evento, $this->gestor, $a2]))->assertSessionHas('success');
+    $this->actingAs($this->gestor)->get(route('gestao.frequencia.qr', $a2))->assertForbidden();
+    $this->actingAs($this->admin)->delete(route('admin.eventos.papeis.atividade.destroy', [$this->evento, $this->gestor, $this->atividade]));
+    expect(DB::table('evento_user')->where('role', 'freq_atividade')->count())->toBe(0);
+    $this->actingAs($this->gestor)->get(route('gestao.frequencia.qr', $this->atividade))->assertForbidden();
+
+    // a tela de papéis lista as atividades vinculadas
+    $designar(['atividades' => [$a2->id]]);
+    $this->actingAs($this->admin)->get(route('admin.eventos.papeis.index', $this->evento))->assertOk()->assertSee('Minicurso Paralelo');
+    // o gestor geral continua vendo tudo
+    mkPapel($this->gestor, $this->evento, 'gestor_frequencia');
+    $this->actingAs($this->gestor)->get(route('gestao.frequencia.qr', $this->atividade))->assertOk();
+});

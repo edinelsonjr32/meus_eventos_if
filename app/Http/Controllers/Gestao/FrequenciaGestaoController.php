@@ -32,7 +32,9 @@ class FrequenciaGestaoController extends Controller
         // Quem só controla a frequência vê apenas as atividades que o administrador já liberou
         $eventos->each(function (Evento $evento) use ($request) {
             if (!$request->user()->can('gerenciar', $evento)) {
-                $evento->setRelation('atividades', $evento->atividades->whereNotNull('frequencia_liberada_em')->values());
+                $minhas = $evento->atividadesDeFrequenciaDe($request->user());   // null = todas; lista = só as vinculadas
+                $atividades = $evento->atividades->whereNotNull('frequencia_liberada_em');
+                $evento->setRelation('atividades', ($minhas === null ? $atividades : $atividades->whereIn('id', $minhas))->values());
                 $evento->setAttribute('soLiberadas', true);
             }
         });
@@ -231,6 +233,8 @@ class FrequenciaGestaoController extends Controller
     {
         abort_unless($atividade->evento, 404);
         $this->authorize('gerirFrequencia', $atividade->evento);
+        $minhas = $atividade->evento->atividadesDeFrequenciaDe(request()->user());
+        abort_unless($minhas === null || in_array($atividade->id, $minhas, true), 403, 'Você não foi vinculado(a) à frequência desta atividade.');
         abort_unless(
             $atividade->frequencia_liberada_em || request()->user()->can('gerenciar', $atividade->evento),
             403, 'A frequência desta atividade ainda não foi liberada pelo administrador.'

@@ -172,6 +172,12 @@ class Atividade extends Model
         return (bool) ($this->gera_certificado ?? true);
     }
 
+    /** Gestores de frequência vinculados só a esta atividade. */
+    public function gestoresFrequencia(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'atividade_gestores_frequencia')->withTimestamps();
+    }
+
     public function evento(): BelongsTo
     {
         return $this->belongsTo(Evento::class);

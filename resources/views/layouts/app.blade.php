@@ -404,7 +404,7 @@
                 $ehAdmin = Auth::user()->role === 'admin';
                 $ehRecepcao = \Illuminate\Support\Facades\DB::table('evento_user')->where('user_id', Auth::id())->where('role', 'recepcao')->exists()
                     || \App\Models\Evento::credenciamentoPor(Auth::user())->exists();   // designado à recepção, criador do evento ou co-administrador: todos fazem check-in e credenciamento
-                $ehGestorFreq = \Illuminate\Support\Facades\DB::table('evento_user')->where('user_id', Auth::id())->where('role', 'gestor_frequencia')->exists();
+                $ehGestorFreq = \Illuminate\Support\Facades\DB::table('evento_user')->where('user_id', Auth::id())->whereIn('role', ['gestor_frequencia', 'freq_atividade'])->exists();
                 $ehGestorTrab = !$ehAdmin && \App\Models\Evento::gestaoTrabalhosPor(Auth::user())->exists();
                 $naoLidas = Auth::user()->unreadNotifications()->count();
             @endphp

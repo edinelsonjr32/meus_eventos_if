@@ -520,6 +520,7 @@ Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.'
     // --- Papéis por evento (co-administrador, gestor de trabalhos, avaliador) ---
     Route::get('eventos/{evento}/papeis', [\App\Http\Controllers\Admin\EventoPapelController::class, 'index'])->name('eventos.papeis.index');
     Route::post('eventos/{evento}/papeis', [\App\Http\Controllers\Admin\EventoPapelController::class, 'store'])->name('eventos.papeis.store');
+    Route::delete('eventos/{evento}/papeis/{user}/atividade/{atividade}', [\App\Http\Controllers\Admin\EventoPapelController::class, 'removerAtividade'])->name('eventos.papeis.atividade.destroy');
     Route::delete('eventos/{evento}/papeis/{user}/{papel}', [\App\Http\Controllers\Admin\EventoPapelController::class, 'destroy'])->name('eventos.papeis.destroy');
 
     // Listagem de Inscritos Geral

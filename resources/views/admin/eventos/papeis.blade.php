@@ -33,15 +33,30 @@
                                 <div class="form-text small">A pessoa precisa ter uma conta na plataforma.</div>
                             </div>
 
-                            <div class="mb-4">
+                            <div class="mb-4" x-data="{ papel: '{{ old('papel') }}' }">
                                 <label class="small fw-bold text-secondary">Papel</label>
-                                <select name="papel" class="form-select" required>
+                                <select name="papel" class="form-select" required x-model="papel" onchange="document.getElementById('blocoAtividades').hidden = this.value !== 'freq_atividade'">
                                     @foreach($papeis as $valor => $rotulo)
                                         @if($valor !== 'editor' || $ehDono)
                                             <option value="{{ $valor }}" @selected(old('papel') === $valor)>{{ $rotulo }}</option>
                                         @endif
                                     @endforeach
                                 </select>
+                            </div>
+
+                            <div class="mb-4" id="blocoAtividades" @if(old('papel') !== 'freq_atividade') hidden @endif>
+                                <label class="small fw-bold text-secondary">Atividade(s) deste gestor</label>
+                                <div class="border rounded-3 p-2" style="max-height: 220px; overflow:auto;">
+                                    @forelse($atividades as $a)
+                                        <div class="form-check small">
+                                            <input class="form-check-input" type="checkbox" name="atividades[]" value="{{ $a->id }}" id="atv{{ $a->id }}" @checked(in_array($a->id, (array) old('atividades', [])))>
+                                            <label class="form-check-label" for="atv{{ $a->id }}">{{ $a->titulo }}@if($a->data_inicio) <span class="text-muted">· {{ $a->data_inicio->format('d/m H:i') }}</span>@endif</label>
+                                        </div>
+                                    @empty
+                                        <span class="small text-muted">O evento ainda não tem atividades.</span>
+                                    @endforelse
+                                </div>
+                                <div class="form-text small">Ele verá só o QR Code e a presença destas atividades (e só depois de liberadas). Para incluir mais, designe de novo.</div>
                             </div>
 
                             <button type="submit" class="btn btn-primary-custom w-100 shadow-sm fw-bold">
@@ -75,7 +90,17 @@
                                                     <div class="fw-bold">{{ $d->name }}</div>
                                                     <small class="text-muted">{{ $d->email }}</small>
                                                 </td>
-                                                <td><x-badge tipo="papel" :valor="$d->papel" :rotulo="$papeis[$d->papel] ?? null" /></td>
+                                                <td>
+                                                    <x-badge tipo="papel" :valor="$d->papel" :rotulo="$papeis[$d->papel] ?? null" />
+                                                    @if($d->papel === 'freq_atividade')
+                                                        @foreach($porAtividade[$d->user_id] ?? [] as $atvId => $atvTitulo)
+                                                            <form action="{{ route('admin.eventos.papeis.atividade.destroy', [$evento->id, $d->user_id, $atvId]) }}" method="POST" class="d-inline" onsubmit="return confirm('Desvincular esta atividade?')">
+                                                                @csrf @method('DELETE')
+                                                                <span class="badge text-bg-light border fw-normal mt-1">{{ \Illuminate\Support\Str::limit($atvTitulo, 38) }} <button class="btn btn-sm p-0 ms-1 text-danger border-0" title="Desvincular"><i class="fa-solid fa-xmark"></i></button></span>
+                                                            </form>
+                                                        @endforeach
+                                                    @endif
+                                                </td>
                                                 <td class="text-end pe-4">
                                                     @if($d->papel !== 'editor' || $ehDono)
                                                         <form action="{{ route('admin.eventos.papeis.destroy', [$evento->id, $d->user_id, $d->papel]) }}" method="POST" onsubmit="return confirm('Remover este papel?')">

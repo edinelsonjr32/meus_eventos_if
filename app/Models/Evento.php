@@ -16,6 +16,8 @@ class Evento extends Model
     public const PAPEL_AVALIADOR = 'avaliador';
     public const PAPEL_RECEPCAO = 'recepcao';
     public const PAPEL_FREQUENCIA = 'gestor_frequencia';
+    /** Gestor de frequência de atividades específicas (ver atividade_gestores_frequencia). A coluna role aceita 20 caracteres. */
+    public const PAPEL_FREQUENCIA_ATIVIDADE = 'freq_atividade';
 
     protected $fillable = [
         'titulo',
@@ -148,9 +150,25 @@ class Evento extends Model
         return $query->where(function ($q) use ($user) {
             $q->where('criado_por', $user->id)
                 ->orWhereHas('administradoresSecundarios', function ($u) use ($user) {
-                    $u->where('users.id', $user->id)->whereIn('evento_user.role', [self::PAPEL_EDITOR, self::PAPEL_FREQUENCIA]);
+                    $u->where('users.id', $user->id)->whereIn('evento_user.role', [self::PAPEL_EDITOR, self::PAPEL_FREQUENCIA, self::PAPEL_FREQUENCIA_ATIVIDADE]);
                 });
         });
+    }
+
+    /**
+     * Atividades que o usuário controla na frequência neste evento: null = todas (dono, co-administrador ou gestor de
+     * frequência geral); lista de ids = só as atividades em que foi vinculado individualmente.
+     */
+    public function atividadesDeFrequenciaDe(User $user): ?array
+    {
+        if ($user->can('gerenciar', $this) || $user->papelNoEvento($this, [self::PAPEL_FREQUENCIA])) {
+            return null;
+        }
+
+        return \Illuminate\Support\Facades\DB::table('atividade_gestores_frequencia')
+            ->join('atividades', 'atividades.id', '=', 'atividade_gestores_frequencia.atividade_id')
+            ->where('atividades.evento_id', $this->id)->where('atividade_gestores_frequencia.user_id', $user->id)
+            ->pluck('atividades.id')->all();
     }
 
     public function anais()

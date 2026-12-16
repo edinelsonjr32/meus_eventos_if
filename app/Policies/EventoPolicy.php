@@ -42,7 +42,7 @@ class EventoPolicy
     public function gerirFrequencia(User $user, Evento $evento): bool
     {
         return $this->gerenciar($user, $evento)
-            || $user->papelNoEvento($evento, [Evento::PAPEL_FREQUENCIA]);
+            || $user->papelNoEvento($evento, [Evento::PAPEL_FREQUENCIA, Evento::PAPEL_FREQUENCIA_ATIVIDADE]);
     }
 
     public function avaliar(User $user, Evento $evento): bool
