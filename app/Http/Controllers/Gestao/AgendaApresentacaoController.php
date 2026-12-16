@@ -218,4 +218,21 @@ class AgendaApresentacaoController extends Controller
 
         return back()->with('success', "Aviso enviado para {$trabalhos->count()} apresentação(ões) ({$emails} e-mail(s) para autores e avaliadores).");
     }
+
+    /** Reenvia o aviso de uma apresentação (a todos ou só a quem ainda não confirmou o recebimento). */
+    public function reenviar(Request $request, Evento $evento, Trabalho $trabalho)
+    {
+        $this->authorize('gerirTrabalhos', $evento);
+        abort_unless($trabalho->evento_id === $evento->id, 404);
+
+        if (!$trabalho->agendado()) {
+            return back()->with('error', 'Defina sala e horário antes de avisar.');
+        }
+        $soSemCiencia = $request->boolean('so_sem_ciencia');
+        $emails = $this->agenda->reenviar($trabalho->load('evento'), $soSemCiencia);
+
+        return $emails === 0
+            ? back()->with('success', 'Todos já confirmaram o recebimento; nada a reenviar.')
+            : back()->with('success', "Aviso reenviado para {$emails} e-mail(s) de {$trabalho->codigo}.");
+    }
 }

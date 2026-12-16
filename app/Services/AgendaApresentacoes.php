@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Mail\ApresentacaoAgendadaMail;
+use App\Models\AgendaAviso;
 use App\Models\ApresentacaoAvaliacao;
 use App\Models\Evento;
 use App\Models\Trabalho;
@@ -20,7 +21,7 @@ class AgendaApresentacoes
     {
         return $evento->trabalhos()->where('status', 'aprovado')
             ->when(!$todasModalidades, fn ($q) => $q->where('modalidade_apresentacao', 'oral'))
-            ->with(['sala', 'autores', 'avaliacoesApresentacao.avaliador', 'avaliacoes.avaliador'])
+            ->with(['sala', 'autores', 'avaliacoesApresentacao.avaliador', 'avaliacoes.avaliador', 'avisosDeAgenda'])
             ->orderByRaw('apresentacao_inicio is null')->orderBy('apresentacao_inicio')->orderBy('codigo');
     }
 
@@ -174,11 +175,28 @@ class AgendaApresentacoes
         return $t->avaliacoesApresentacao()->with('avaliador')->where('status', '!=', 'recusada')->get()->pluck('avaliador')->filter()->unique('id');
     }
 
+    /** Destinatários do aviso: [email => papel]. O e-mail de autor vale para quem também é avaliador. */
+    public function destinatarios(Trabalho $t): array
+    {
+        $dest = [];
+        foreach ($this->emailsDosAutores($t) as $email) {
+            $dest[$email] = 'autor';
+        }
+        foreach ($this->avaliadoresDaApresentacao($t) as $av) {
+            if ($av->email) {
+                $dest[mb_strtolower($av->email)] ??= 'avaliador';
+            }
+        }
+
+        return $dest;
+    }
+
     /**
      * Envia sala e horário aos autores e avaliadores. Retorna quantos e-mails foram enfileirados.
-     * $tipo: 'convite' (primeiro aviso), 'atualizacao' (mudou depois do aviso) ou 'lembrete'.
+     * $tipo: 'convite' (primeiro aviso), 'atualizacao' (mudou depois do aviso), 'lembrete' ou 'reenvio'.
+     * $somente: restringe a estes e-mails (reenvio individual). Cada e-mail leva um botão para confirmar o recebimento.
      */
-    public function notificar(Trabalho $t, string $tipo = 'convite'): int
+    public function notificar(Trabalho $t, string $tipo = 'convite', ?array $somente = null): int
     {
         if (!$t->agendado()) {
             return 0;
@@ -186,20 +204,41 @@ class AgendaApresentacoes
         $t->loadMissing(['sala', 'evento']);
         $n = 0;
 
-        foreach ($this->emailsDosAutores($t) as $email) {
-            Mail::to($email)->queue(new ApresentacaoAgendadaMail($t, 'autor', $tipo));
-            $n++;
-        }
-        foreach ($this->avaliadoresDaApresentacao($t) as $av) {
-            Mail::to($av->email)->queue(new ApresentacaoAgendadaMail($t, 'avaliador', $tipo));
+        foreach ($this->destinatarios($t) as $email => $papel) {
+            if ($somente !== null && !in_array($email, $somente, true)) {
+                continue;
+            }
+            $aviso = AgendaAviso::emitir($t, $email, $papel, $tipo);
+            Mail::to($email)->queue(new ApresentacaoAgendadaMail($t, $papel, $tipo, $aviso->token));
             $n++;
         }
 
-        $t->update($tipo === 'lembrete'
-            ? ['lembrete_enviado_em' => now()]
-            : ['agenda_notificada_em' => now(), 'agenda_alterada_em' => null]);
+        if ($tipo === 'lembrete') {
+            $t->update(['lembrete_enviado_em' => now()]);
+        } elseif ($tipo !== 'reenvio') {
+            $t->update(['agenda_notificada_em' => now(), 'agenda_alterada_em' => null]);
+        }
+        $t->unsetRelation('avisosDeAgenda');
 
         return $n;
+    }
+
+    /**
+     * Reenvia o aviso de um trabalho sem mexer no controle de "pendente de aviso".
+     * $soSemCiencia: só para quem ainda não confirmou o recebimento do último aviso.
+     * Se o trabalho nunca foi avisado, faz o primeiro aviso.
+     */
+    public function reenviar(Trabalho $t, bool $soSemCiencia = false): int
+    {
+        if (!$t->agenda_notificada_em) {
+            return $this->notificar($t, 'convite');
+        }
+        $somente = $soSemCiencia ? $t->load('avisosDeAgenda')->cienciaDaAgenda()['pendentes'] : null;
+        if ($soSemCiencia && $somente === []) {
+            return 0;
+        }
+
+        return $this->notificar($t, 'reenvio', $somente);
     }
 
     /** Escolhe convite ou atualização conforme o histórico de avisos do trabalho. */

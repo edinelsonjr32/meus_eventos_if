@@ -36,6 +36,13 @@ Route::view('/privacidade', 'privacidade')->name('privacidade');
 // Portal de Eventos (página inicial pública)
 Route::get('/', [\App\Http\Controllers\Publico\PortalController::class, 'home'])->name('home');
 
+// Confirmação de recebimento do aviso de sala e horário (o código secreto do e-mail é a chave)
+Route::middleware('throttle:60,1')->group(function () {
+    $c = \App\Http\Controllers\ApresentacaoConfirmacaoController::class;
+    Route::get('/apresentacoes/confirmar/{token}', [$c, 'mostrar'])->where('token', '[A-Za-z0-9]{40}')->name('apresentacao.confirmar');
+    Route::post('/apresentacoes/confirmar/{token}', [$c, 'confirmar'])->where('token', '[A-Za-z0-9]{40}')->name('apresentacao.confirmar.registrar');
+});
+
 // Anais de Trabalhos (públicos somente após a publicação pela gestão)
 // Endereço antigo (/anais) continua funcionando: redireciona para o novo
 Route::get('e/{slug}/anais/{resto?}', function (string $slug, ?string $resto = null) {
@@ -56,6 +63,7 @@ Route::prefix('e')->group(function () {
     Route::get('/{slug}', [EventoPublicoController::class, 'show'])->name('evento.publico.show');
     Route::get('/{slug}/programacao', [EventoPublicoController::class, 'programacao'])->name('evento.publico.programacao');
     Route::get('/{slug}/apresentacoes', [EventoPublicoController::class, 'apresentacoes'])->name('evento.publico.apresentacoes');
+    Route::get('/{slug}/resultados', [EventoPublicoController::class, 'resultados'])->name('evento.publico.resultados');
     Route::get('/{slug}/noticias/{noticia}/anexos/{anexo}', [EventoPublicoController::class, 'anexoNoticia'])->whereNumber(['noticia', 'anexo'])->name('evento.publico.noticia.anexo');
     // A inscrição exige conta: quem não está logado é levado ao login/cadastro e volta ao evento depois
     Route::post('/{slug}', [EventoPublicoController::class, 'store'])->middleware('auth')->name('evento.publico.store');
@@ -251,6 +259,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('/evento/{evento}/premiacao', [$pr, 'salvar'])->name('premiacao.salvar');
         Route::post('/evento/{evento}/premiacao/sugerir', [$pr, 'sugerir'])->name('premiacao.sugerir');
         Route::post('/evento/{evento}/premiacao/divulgar', [$pr, 'divulgar'])->name('premiacao.divulgar');
+        $rf = \App\Http\Controllers\Gestao\ResultadoFaseGestaoController::class;
+        Route::get('/evento/{evento}/resultados', [$rf, 'index'])->name('resultados.index');
+        Route::post('/evento/{evento}/resultados/{fase}/publicar', [$rf, 'publicar'])->whereIn('fase', ['triagem', 'escrita', 'apresentacao'])->name('resultados.publicar');
+        Route::delete('/evento/{evento}/resultados/{fase}', [$rf, 'ocultar'])->whereIn('fase', ['triagem', 'escrita', 'apresentacao'])->name('resultados.ocultar');
         Route::post('/evento/{evento}/premiacao/ocultar', [$pr, 'ocultar'])->name('premiacao.ocultar');
         Route::put('/evento/{evento}/premiacao/modelo', [$pr, 'modelo'])->name('premiacao.modelo');
         Route::get('/evento/{evento}/premiacao/certificados', [$pr, 'imprimir'])->name('premiacao.imprimir');
@@ -266,6 +278,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('/evento/{evento}/agenda-virtual/salas/{sala}', [$ag, 'salaExcluir'])->name('agenda.salas.destroy');
         Route::post('/evento/{evento}/agenda-virtual/programar', [$ag, 'programar'])->name('agenda.programar');
         Route::post('/evento/{evento}/agenda-virtual/notificar', [$ag, 'notificar'])->name('agenda.notificar');
+        Route::post('/evento/{evento}/agenda-virtual/{trabalho}/reenviar', [$ag, 'reenviar'])->name('agenda.reenviar');
         Route::put('/evento/{evento}/agenda-virtual/{trabalho}', [$ag, 'editar'])->name('agenda.editar');
         Route::delete('/evento/{evento}/agenda-virtual/{trabalho}', [$ag, 'limpar'])->name('agenda.limpar');
         Route::get('/evento/{evento}/apresentacoes', [$ap, 'index'])->name('apresentacoes.index');

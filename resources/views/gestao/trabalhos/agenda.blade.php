@@ -201,6 +201,20 @@
                             @if(!$t->agendado()) <span class="sb sb-externo">Sem horário</span>
                             @elseif($t->agendaPendenteDeAviso()) <span class="sb sb-pend">{{ $t->agenda_notificada_em ? 'Alterado: reenviar' : 'Não avisado' }}</span>
                             @else <span class="sb sb-ok">Avisado {{ $t->agenda_notificada_em->format('d/m H:i') }}</span> @endif
+                            @if($t->agendado() && $t->agenda_notificada_em)
+                                @php $ciencia = $t->cienciaDaAgenda(); @endphp
+                                @if($ciencia['total'] > 0)
+                                    <div class="small mt-1 {{ $ciencia['pendentes'] ? 'text-warning-emphasis' : 'text-success' }}" title="{{ $ciencia['pendentes'] ? 'Sem confirmação: ' . implode(', ', $ciencia['pendentes']) : 'Todos confirmaram o recebimento' }}">
+                                        <i class="fa-solid {{ $ciencia['pendentes'] ? 'fa-hourglass-half' : 'fa-circle-check' }} me-1"></i>{{ $ciencia['confirmados'] }}/{{ $ciencia['total'] }} confirmaram
+                                    </div>
+                                @endif
+                                <div class="d-flex flex-wrap gap-1 mt-1">
+                                    <button type="submit" form="re{{ $t->id }}" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:.72rem" onclick="return confirm('Reenviar o aviso de {{ $t->codigo }} a todos os autores e avaliadores?')"><i class="fa-solid fa-paper-plane me-1"></i>Reenviar</button>
+                                    @if(($ciencia['pendentes'] ?? []) && ($ciencia['confirmados'] ?? 0) > 0)
+                                        <button type="submit" form="re{{ $t->id }}s" class="btn btn-sm btn-outline-warning py-0 px-2" style="font-size:.72rem">Só quem não confirmou</button>
+                                    @endif
+                                </div>
+                            @endif
                         </div>
 
                         <div class="lt-aval">
@@ -251,6 +265,8 @@
 
             @foreach($trabalhos as $t)
                 <form id="av{{ $t->id }}" action="{{ route('gestao.trabalhos.agenda.notificar', $evento) }}" method="POST" class="d-none">@csrf <input type="hidden" name="trabalhos[]" value="{{ $t->id }}"></form>
+                <form id="re{{ $t->id }}" action="{{ route('gestao.trabalhos.agenda.reenviar', [$evento, $t]) }}" method="POST" class="d-none">@csrf</form>
+                <form id="re{{ $t->id }}s" action="{{ route('gestao.trabalhos.agenda.reenviar', [$evento, $t]) }}" method="POST" class="d-none">@csrf <input type="hidden" name="so_sem_ciencia" value="1"></form>
                 <form id="lp{{ $t->id }}" action="{{ route('gestao.trabalhos.agenda.limpar', [$evento, $t]) }}" method="POST" class="d-none">@csrf @method('DELETE')</form>
             @endforeach
 

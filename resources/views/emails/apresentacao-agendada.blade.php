@@ -1,6 +1,7 @@
 @php
     $titulo = match ($tipo) {
-        'atualizacao' => 'O horário da apresentação foi atualizado',
+        'atualizacao' => 'A sala ou o horário da apresentação mudou',
+        'reenvio' => 'Reenvio: sala e horário da apresentação',
         'lembrete' => 'A apresentação começa em breve',
         default => $papel === 'avaliador' ? 'Sala e horário da apresentação que você vai avaliar' : 'Sala e horário da sua apresentação virtual',
     };
@@ -20,6 +21,8 @@
 
     @if($tipo === 'atualizacao')
         <x-email.aviso tipo="alerta">O dia, o horário ou a sala mudaram. Considere esta mensagem no lugar das anteriores.</x-email.aviso>
+    @elseif($tipo === 'reenvio')
+        <x-email.aviso tipo="info">Estamos reenviando este aviso para garantir que você o receba. Estas são as informações vigentes.</x-email.aviso>
     @elseif($tipo === 'lembrete')
         <x-email.aviso tipo="info">Entre na sala alguns minutos antes para testar áudio e vídeo.</x-email.aviso>
     @elseif($papel === 'avaliador')
@@ -35,6 +38,11 @@
     @if($sala->linkSeguro())
         <x-email.botao :href="$sala->linkSeguro()">Entrar na sala</x-email.botao>
         <p style="margin:0 0 12px;font-size:12px;color:#64748b;">Se o botão não abrir, copie o endereço: {{ $sala->linkSeguro() }}</p>
+    @endif
+
+    @if($confirmarUrl && $tipo !== 'lembrete')
+        <x-email.botao :href="$confirmarUrl">Confirmar recebimento</x-email.botao>
+        <p style="margin:0 0 12px;font-size:12px;color:#64748b;">Clique para registrar que você recebeu e leu estas informações. Não precisa de login.</p>
     @endif
 
     <p style="margin:0 0 4px;font-size:13px;">Você também encontra o botão <strong>Entrar na sala</strong> na plataforma: <a href="{{ $rota }}" style="color:#047857;">{{ $rota }}</a></p>

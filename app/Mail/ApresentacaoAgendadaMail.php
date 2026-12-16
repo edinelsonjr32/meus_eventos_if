@@ -15,14 +15,15 @@ class ApresentacaoAgendadaMail extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public Trabalho $trabalho, public string $papel, public string $tipo = 'convite')
+    public function __construct(public Trabalho $trabalho, public string $papel, public string $tipo = 'convite', public ?string $token = null)
     {
     }
 
     public function envelope(): Envelope
     {
         $prefixo = match ($this->tipo) {
-            'atualizacao' => 'Horário atualizado',
+            'atualizacao' => 'Mudança de sala ou horário',
+            'reenvio' => 'Reenvio: sala e horário da apresentação virtual',
             'lembrete' => 'Lembrete: a apresentação começa em breve',
             default => 'Sala e horário da apresentação virtual',
         };
@@ -34,6 +35,7 @@ class ApresentacaoAgendadaMail extends Mailable implements ShouldQueue
     {
         return new Content(view: 'emails.apresentacao-agendada', with: [
             'inicio' => $this->trabalho->apresentacao_inicio, 'fim' => $this->trabalho->apresentacao_fim, 'sala' => $this->trabalho->sala,
+            'confirmarUrl' => $this->token ? route('apresentacao.confirmar', $this->token) : null,
         ]);
     }
 }

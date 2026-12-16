@@ -289,3 +289,70 @@ it('a tela da agenda tem o botão de editar com os valores atuais da apresentaç
         ->assertSee('id="modalEditarAg"', false)->assertSee(route('gestao.trabalhos.agenda.editar', [$this->evento, $this->t1]), false)
         ->assertSee('data-inicio="2026-12-10T19:30"', false)->assertSee('data-duracao="20"', false)->assertSee('data-sala="' . $this->sala->id . '"', false);
 });
+
+it('cada aviso leva um código; a pessoa confirma o recebimento sem login e a gestão vê quem confirmou', function () {
+    ($this->programar)([$this->t1->id])->assertSessionHas('success');
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.agenda.notificar', $this->evento))->assertSessionHas('success');
+
+    $avisos = \App\Models\AgendaAviso::where('trabalho_id', $this->t1->id)->get();
+    expect($avisos)->toHaveCount(2);
+    Mail::assertQueued(ApresentacaoAgendadaMail::class, fn ($m) => $m->hasTo('autora@x.com') && $m->token === $avisos->firstWhere('email', 'autora@x.com')->token);
+
+    $html = (new ApresentacaoAgendadaMail($this->t1->fresh(['sala', 'evento']), 'autor', 'convite', 'A'.str_repeat('b', 39)))->render();
+    expect($html)->toContain('Confirmar recebimento')->toContain('/apresentacoes/confirmar/A'.str_repeat('b', 39));
+
+    $token = $avisos->firstWhere('email', 'autora@x.com')->token;
+    auth()->logout();
+    // abrir o link NÃO confirma (leitores de e-mail abrem links); só o botão (POST)
+    $this->get(route('apresentacao.confirmar', $token))->assertOk()->assertSee('Sala 1')->assertSee('Confirmar que recebi');
+    expect(\App\Models\AgendaAviso::where('token', $token)->first()->confirmado())->toBeFalse();
+    $this->post(route('apresentacao.confirmar.registrar', $token))->assertRedirect(route('apresentacao.confirmar', $token));
+    $this->get(route('apresentacao.confirmar', $token))->assertSee('Recebimento confirmado');
+
+    expect($this->t1->fresh(['avisosDeAgenda'])->cienciaDaAgenda())->toMatchArray(['total' => 2, 'confirmados' => 1, 'pendentes' => ['av@x.com']]);
+    $this->get(route('apresentacao.confirmar', str_repeat('z', 40)))->assertNotFound();
+});
+
+it('reenvio individual: a todos ou só a quem não confirmou, sem mexer no controle de pendência', function () {
+    ($this->programar)([$this->t1->id])->assertSessionHas('success');
+    $reenviar = fn (array $d = []) => $this->actingAs($this->gestor)->post(route('gestao.trabalhos.agenda.reenviar', [$this->evento, $this->t1]), $d);
+
+    // nunca avisado: o reenvio faz o primeiro aviso
+    $reenviar()->assertSessionHas('success');
+    Mail::assertQueued(ApresentacaoAgendadaMail::class, fn ($m) => $m->tipo === 'convite');
+    expect($this->t1->fresh()->agenda_notificada_em)->not->toBeNull();
+
+    $autora = \App\Models\AgendaAviso::where('trabalho_id', $this->t1->id)->where('email', 'autora@x.com')->first();
+    $autora->update(['confirmado_em' => now()]);
+
+    Mail::fake();
+    $reenviar(['so_sem_ciencia' => 1])->assertSessionHas('success');
+    Mail::assertQueued(ApresentacaoAgendadaMail::class, 1);
+    Mail::assertQueued(ApresentacaoAgendadaMail::class, fn ($m) => $m->hasTo('av@x.com') && $m->tipo === 'reenvio');
+
+    Mail::fake();
+    $reenviar()->assertSessionHas('success');
+    Mail::assertQueued(ApresentacaoAgendadaMail::class, 2);
+    expect($this->t1->fresh()->agendaPendenteDeAviso())->toBeFalse();
+
+    // o novo aviso volta a exigir confirmação (vale o último de cada e-mail)
+    expect($this->t1->fresh(['avisosDeAgenda'])->cienciaDaAgenda()['confirmados'])->toBe(0);
+
+    // quem não é da gestão não reenvia
+    $this->actingAs($this->estranho)->post(route('gestao.trabalhos.agenda.reenviar', [$this->evento, $this->t1]))->assertForbidden();
+});
+
+it('mudança de sala depois do aviso gera e-mail de mudança e a confirmação antiga fica sem efeito', function () {
+    ($this->programar)([$this->t1->id])->assertSessionHas('success');
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.agenda.notificar', $this->evento));
+    $velho = \App\Models\AgendaAviso::where('trabalho_id', $this->t1->id)->where('email', 'autora@x.com')->first();
+
+    $sala2 = SalaApresentacao::create(['evento_id' => $this->evento->id, 'nome' => 'Sala 2', 'link' => 'https://zoom.us/j/1']);
+    ($this->programar)([$this->t1->id], $sala2)->assertSessionHas('success');
+    expect($this->t1->fresh()->agendaPendenteDeAviso())->toBeTrue();
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.agenda.notificar', $this->evento));
+
+    Mail::assertQueued(ApresentacaoAgendadaMail::class, fn ($m) => $m->tipo === 'atualizacao' && str_contains($m->envelope()->subject, 'Mudança de sala'));
+    auth()->logout();
+    $this->get(route('apresentacao.confirmar', $velho->token))->assertOk()->assertSee('mudaram depois deste aviso')->assertDontSee('Confirmar que recebi');
+});

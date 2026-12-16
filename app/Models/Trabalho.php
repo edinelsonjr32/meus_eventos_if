@@ -186,6 +186,27 @@ class Trabalho extends Model
         return $this->agendado() && (!$this->agenda_notificada_em || $this->agenda_alterada_em !== null);
     }
 
+    public function avisosDeAgenda(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(AgendaAviso::class);
+    }
+
+    /**
+     * Ciência do último aviso de sala/horário: considera só o aviso mais recente de cada e-mail
+     * (um aviso novo, após mudança de sala ou horário, volta a exigir confirmação).
+     * Retorna ['total' => int, 'confirmados' => int, 'pendentes' => string[] (e-mails)].
+     */
+    public function cienciaDaAgenda(): array
+    {
+        $ultimos = $this->avisosDeAgenda->sortByDesc('id')->unique('email');
+
+        return [
+            'total' => $ultimos->count(),
+            'confirmados' => $ultimos->filter->confirmado()->count(),
+            'pendentes' => $ultimos->reject->confirmado()->pluck('email')->values()->all(),
+        ];
+    }
+
     public function premiacao(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(Premiacao::class);
