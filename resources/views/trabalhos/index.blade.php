@@ -127,6 +127,34 @@
                     </div>
                 </div>
             @endif
+
+            @if($porNome->isNotEmpty())
+                <div class="glass-card bg-white p-0 overflow-hidden mt-4">
+                    <div class="px-4 py-3 border-bottom" style="background:#fffbeb">
+                        <h5 class="fw-bold m-0"><i class="fa-solid fa-user-magnifying-glass me-1"></i> Possíveis vínculos pelo nome ({{ $porNome->count() }})</h5>
+                        <div class="small text-secondary mt-1">
+                            Estes trabalhos têm um autor com o seu nome, mas o e-mail ou o CPF informado não é o da sua conta. Se for você, peça a quem submeteu
+                            (ou à gestão do evento) para corrigir o e-mail/CPF do autor; só assim o trabalho passa a ser seu na plataforma. Se for outra pessoa com nome parecido, ignore.
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <tbody>
+                                @foreach($porNome as $t)
+                                    <tr>
+                                        <td class="ps-4">
+                                            <div class="fw-bold">{{ $t->titulo }}</div>
+                                            <small class="text-muted">{{ $t->codigo }} · {{ $t->evento->titulo }}</small>
+                                            <div class="small text-secondary">Autor com seu nome: {{ $t->autores->first(fn ($a) => $a->coincidePorNome(auth()->user()))?->nome_completo }}</div>
+                                        </td>
+                                        <td class="text-end pe-4"><x-badge tipo="trabalho" :valor="$t->status" /></td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            @endif
         </div>
     </div>
 </x-app-layout>

@@ -54,3 +54,21 @@ it('o trabalho em que sou só coautor não conta no meu limite de submissões', 
 
     $this->actingAs($this->eu)->get(route('trabalhos.index'))->assertOk()->assertViewHas('meusPorEvento', fn ($m) => $m->isEmpty());
 });
+
+it('lista à parte, sem acesso, trabalhos com autor de nome igual ao meu mas e-mail/CPF diferentes', function () {
+    Mail::fake();
+    $dono = mkUser('admin');
+    $evento = mkEvento($dono);
+    $eu = mkUser('user', 'eu@x.com');
+    $eu->update(['name' => 'Maria das Dores Silva Souza']);
+    $outro = mkUser('user', 'outra@x.com');
+
+    $t = mkTrabalho($evento, $outro, ['titulo' => 'Trabalho de outra pessoa'], 'submetido');
+    $t->autores()->first()->update(['nome_completo' => 'Maria Dores da Silva Sousa', 'email' => 'errado@x.com', 'cpf' => '12345678909']);
+    $homonimo = mkTrabalho($evento, mkUser('user', 'h@x.com'), ['titulo' => 'Outro assunto'], 'submetido');
+    $homonimo->autores()->first()->update(['nome_completo' => 'Joana Pereira Lima']);
+
+    $this->actingAs($eu)->get(route('trabalhos.index'))->assertOk()
+        ->assertSee('Possíveis vínculos pelo nome')->assertSee('Trabalho de outra pessoa')->assertDontSee('Outro assunto');
+    $this->actingAs($eu)->get(route('trabalhos.show', $t))->assertForbidden();   // só informativo
+});

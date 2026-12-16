@@ -36,7 +36,23 @@ class TrabalhoController extends Controller
         // (somente os que EU submeti: coautores não contam no limite)
         $meusPorEvento = $trabalhos->where('submetido_por', $request->user()->id)->where('status', '!=', Trabalho::RETIRADO)->groupBy('evento_id')->map->count();
 
-        return view('trabalhos.index', compact('trabalhos', 'eventos', 'meusPorEvento'));
+        // Trabalhos em que algum autor tem o MEU nome, mas e-mail/CPF não batem com a conta: só informativo (sem acesso)
+        $porNome = $this->vinculadosPorNome($request->user(), $trabalhos->pluck('id')->all());
+
+        return view('trabalhos.index', compact('trabalhos', 'eventos', 'meusPorEvento', 'porNome'));
+    }
+
+    /**
+     * Trabalhos fora da lista do usuário em que consta um autor com o nome dele (ex.: submetido por outra pessoa
+     * com o e-mail ou o CPF errado). Só aparecem para ele conferir; o acesso continua exigindo e-mail, CPF ou vínculo.
+     */
+    private function vinculadosPorNome(\App\Models\User $usuario, array $jaListados)
+    {
+        return Trabalho::whereNotIn('id', $jaListados)->where('status', '!=', Trabalho::RASCUNHO)
+            ->with(['evento:id,titulo', 'autores'])
+            ->get()
+            ->filter(fn (Trabalho $t) => $t->autores->contains(fn ($a) => $a->coincidePorNome($usuario)))
+            ->values();
     }
 
     public function create(Request $request, string $slug)
