@@ -83,7 +83,11 @@
                             </div>
                         </div>
                     </div>
-                    <div class="d-flex gap-3">
+                    <div class="d-flex gap-3 align-items-stretch flex-wrap justify-content-center">
+                        <a href="{{ route('presenca.numero') }}" class="stat-box text-white text-decoration-none d-flex flex-column justify-content-center" style="background: rgba(255,255,255,.22);">
+                            <div class="fs-2"><i class="fa-solid fa-location-crosshairs"></i></div>
+                            <div class="small fw-bold text-uppercase">Frequência</div>
+                        </a>
                         <div class="stat-box">
                             <div class="fs-2 fw-bold">{{ $eventosInscritos->count() }}</div>
                             <div class="small text-uppercase tracking-wide opacity-75">Eventos</div>
@@ -241,6 +245,11 @@
                                                 </div>
 
                                                 <div class="ms-md-auto" style="min-width: 160px;">
+
+                                                    @php $podeDigitarCodigo = !$presente && !$continuacao && $atividade->qr_rotativo && $atividade->frequenciaAberta(); @endphp
+                                                    @if($podeDigitarCodigo)
+                                                        <a href="{{ route('presenca.numero') }}" class="btn btn-success w-100 fw-bold shadow-sm mb-2"><i class="fa-solid fa-location-crosshairs me-2"></i> Registrar frequência</a>
+                                                    @endif
 
                                                     @if($continuacao)
                                                         <div class="small text-secondary text-md-center">

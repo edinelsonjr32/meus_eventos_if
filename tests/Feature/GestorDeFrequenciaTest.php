@@ -106,3 +106,16 @@ it('gestor de frequência de uma atividade vê e opera só ela; sem escolher ati
     mkPapel($this->gestor, $this->evento, 'gestor_frequencia');
     $this->actingAs($this->gestor)->get(route('gestao.frequencia.qr', $this->atividade))->assertOk();
 });
+
+it('Minha área tem o botão de frequência e, nas atividades com código rotativo abertas, o atalho para digitar o código', function () {
+    $aluno = mkUser('user', 'aluno@x.com');
+    $p = Participante::create(['nome_completo' => 'Aluno Teste', 'cpf' => '111.444.777-35', 'email' => 'aluno@x.com', 'tipo_vinculo' => 'externo', 'user_id' => $aluno->id]);
+    Inscricao::create(['evento_id' => $this->evento->id, 'participante_id' => $p->id, 'data_inscricao' => now()]);
+    $this->atividade->update(['data_inicio' => now()->subMinutes(5), 'data_fim' => now()->addHour(), 'frequencia_liberada_em' => now(), 'qr_rotativo' => true]);
+
+    $this->actingAs($aluno)->get(route('inscrito.dashboard'))->assertOk()
+        ->assertSee(route('presenca.numero'), false)->assertSee('Registrar frequência')->assertSee('Palestra de Abertura');
+
+    $this->atividade->update(['qr_rotativo' => false]);
+    $this->actingAs($aluno)->get(route('inscrito.dashboard'))->assertDontSee('Registrar frequência')->assertSee('Frequência');
+});
