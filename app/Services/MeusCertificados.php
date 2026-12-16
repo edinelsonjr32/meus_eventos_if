@@ -35,6 +35,7 @@ class MeusCertificados
         AtividadeEquipe::daConta($user)->with('atividade.evento')->latest('presenca_em')->get()
             ->filter(fn ($r) => $r->atividade?->evento && $r->atividade->emiteCertificado())
             ->each(fn ($r) => $itens->push((object) [
+                'tipo' => 'equipe',
                 'titulo' => $r->atividade->titulo,
                 'descricao' => $r->funcaoRotulo() . ' · ' . $r->atividade->evento->titulo . ' · ' . \App\Support\Horas::curto($r->atividade->carga_horaria),
                 'url' => route('certificado.atividade.meu', $r),
@@ -43,6 +44,7 @@ class MeusCertificados
         CertificadoTrabalho::whereNull('revogado_em')->whereHas('autor', $minhaAutoria)->with(['trabalho.evento', 'autor'])->latest('emitido_em')->get()
             ->filter(fn ($c) => $c->trabalho?->evento)
             ->each(fn ($c) => $itens->push((object) [
+                'tipo' => 'autoria',
                 'titulo' => $c->trabalho->titulo,
                 'descricao' => $c->funcaoRotulo() . ' · ' . $c->trabalho->evento->titulo,
                 'url' => route('certificado.trabalho.download', $c->hash_validacao),
@@ -63,6 +65,8 @@ class MeusCertificados
                 // certificado individual de outro autor (visto por quem submeteu): identifica de quem é
                 $deOutro = !$c->doTrabalho() && $c->autor && !$c->autor->pertenceA($user);
                 $itens->push((object) [
+                    'tipo' => 'premiacao',
+                    'colocacao' => (string) $c->premiacao->colocacao,
                     'titulo' => $trabalho->titulo,
                     'descricao' => ($c->doTrabalho() ? 'Premiação do trabalho · ' : 'Premiação · ') . $trabalho->evento->titulo . ($deOutro ? ' · ' . $c->autor->nome_completo : ''),
                     'url' => route('certificado.premiacao.download', $c->hash_validacao),
@@ -72,6 +76,7 @@ class MeusCertificados
         CertificadoAvaliador::where('user_id', $user->id)->whereNull('revogado_em')->with('evento')->latest('emitido_em')->get()
             ->filter(fn ($c) => $c->evento)
             ->each(fn ($c) => $itens->push((object) [
+                'tipo' => 'avaliador',
                 'titulo' => 'Avaliador(a) de trabalhos',
                 'descricao' => $c->faseRotulo() . ' · ' . $c->evento->titulo . ' · ' . $c->quantidade . ' trabalho(s)',
                 'url' => route('certificado.avaliador.download', $c->hash_validacao),

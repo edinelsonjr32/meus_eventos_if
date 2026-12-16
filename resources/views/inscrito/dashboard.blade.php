@@ -116,6 +116,13 @@
                     @foreach($outrosCertificados as $c)
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 {{ $loop->last ? '' : 'border-bottom' }}">
                             <div style="min-width:0">
+                                <div class="mb-1">
+                                    @if($c->tipo === 'premiacao')
+                                        <x-badge tipo="premio" :valor="$c->colocacao" />
+                                    @else
+                                        <x-badge tipo="origem_certificado" :valor="$c->tipo" />
+                                    @endif
+                                </div>
                                 <div class="fw-bold texto-quebra">{{ $c->titulo }}</div>
                                 <div class="small text-muted texto-quebra">{{ $c->descricao }}</div>
                             </div>

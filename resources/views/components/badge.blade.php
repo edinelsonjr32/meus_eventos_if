@@ -57,6 +57,10 @@
         'premio' => [
             '1' => ['dourado', 'fa-trophy', 'Premiado · 1º lugar'], '2' => ['cinza', 'fa-medal', 'Premiado · 2º lugar'], '3' => ['laranja', 'fa-medal', 'Premiado · 3º lugar'],
         ],
+        'origem_certificado' => [
+            'equipe' => ['azul', 'fa-chalkboard-user', 'Equipe da atividade'], 'autoria' => ['roxo', 'fa-file-lines', 'Autoria de trabalho'],
+            'avaliador' => ['indigo', 'fa-clipboard-check', 'Avaliação de trabalhos'],
+        ],
         'pendencia' => [
             'vincular_apresentador' => ['ambar', 'fa-user-tag', 'Aguardando vincular apresentador'],
             'vincular_sessao' => ['ciano', 'fa-calendar-plus', 'Aguardando definir sessão'],

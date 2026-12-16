@@ -577,3 +577,11 @@ it('quem submeteu o trabalho premiado vê, na Minha área, os certificados de to
     $estranho = mkUser('user', 'estranho2@x.com');
     expect(app(\App\Services\MeusCertificados::class)->para($estranho)->filter(fn ($i) => str_starts_with($i->descricao, 'Premiação')))->toHaveCount(0);
 });
+
+it('na Minha área o certificado de premiação leva o selo de premiado com a colocação', function () {
+    $t = premiavel($this, 'pesquisa', 'W', 9, 9);
+    $this->svc->aplicarSugestao($this->evento, $this->gestor);
+    $this->svc->divulgar($this->evento->fresh());
+
+    $this->actingAs($this->autor)->get(route('inscrito.dashboard'))->assertOk()->assertSee('Premiado · 1º lugar');
+});
