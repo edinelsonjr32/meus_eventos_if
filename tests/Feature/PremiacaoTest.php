@@ -388,3 +388,161 @@ it('os certificados dos empatados dizem a mesma colocação', function () {
         expect($this->svc->textos($c)['corpo'])->toContain('2º lugar');
     }
 });
+
+// ------------------------------------------------------------------ certificado individual ou do trabalho
+
+function trocarModo($ctx, string $modo, array $extra = [])
+{
+    return $ctx->actingAs($ctx->gestor)->put(route('gestao.trabalhos.premiacao.modelo', $ctx->evento), ['cert_premio_modo' => $modo] + $extra);
+}
+
+it('o modo padrão é individual: um certificado por autor', function () {
+    premiavel($this, 'pesquisa', 'Padrão', 9, 9);
+    $this->svc->aplicarSugestao($this->evento, $this->gestor);
+
+    expect($this->svc->modo($this->evento->fresh()))->toBe('individual')
+        ->and(CertificadoPremiacao::count())->toBe(2)->and(CertificadoPremiacao::where('tipo', 'individual')->count())->toBe(2);
+});
+
+it('modo "do trabalho": um certificado por trabalho premiado, sem autor próprio, e os individuais não são emitidos', function () {
+    trocarModo($this, 'trabalho')->assertSessionHas('success');
+    $t1 = premiavel($this, 'pesquisa', 'Primeiro', 9, 9);
+    premiavel($this, 'pesquisa', 'Segundo', 8, 8);
+    $this->svc->aplicarSugestao($this->evento->fresh(), $this->gestor);
+
+    $certs = CertificadoPremiacao::orderBy('id')->get();
+    expect($certs)->toHaveCount(2)->and($certs->every(fn ($c) => $c->tipo === 'trabalho' && $c->trabalho_autor_id === null))->toBeTrue()
+        ->and($certs->first()->doTrabalho())->toBeTrue();
+});
+
+it('o texto do certificado do trabalho traz a premiação primeiro e os autores depois', function () {
+    trocarModo($this, 'trabalho');
+    premiavel($this, 'pesquisa', 'Projeto Árvore', 9.5, 9.5);
+    $this->svc->aplicarSugestao($this->evento->fresh(), $this->gestor);
+    $corpo = $this->svc->textos(CertificadoPremiacao::first())['corpo'];
+
+    expect($corpo)->toContain('Projeto Árvore')->toContain('1º lugar')->toContain('9,50')->toContain('AUTOR PROJETO ÁRVORE e CO PROJETO ÁRVORE')
+        ->and(strpos($corpo, '1º lugar'))->toBeLessThan(strpos($corpo, 'AUTOR PROJETO'))   // a premiação vem antes dos nomes
+        ->and($corpo)->not->toContain('{AUTORES}')->not->toContain('{AUTOR}');
+});
+
+it('o texto do certificado do trabalho é escapado e o modelo é configurável', function () {
+    trocarModo($this, 'trabalho', ['cert_premio_trabalho_corpo' => 'Prêmio de {COLOCACAO}: {TITULO_TRABALHO}. Autores: {AUTORES}. <script>x</script>']);
+    premiavel($this, 'pesquisa', 'Título <b>x</b>', 9, 9);
+    $this->svc->aplicarSugestao($this->evento->fresh(), $this->gestor);
+    $corpo = $this->svc->textos(CertificadoPremiacao::first())['corpo'];
+
+    expect($corpo)->toContain('Prêmio de 1º lugar: Título &lt;b&gt;x&lt;/b&gt;. Autores: AUTOR')->not->toContain('<script>');
+});
+
+it('modo "ambos": um por autor e um para o trabalho; impressão e contagem trazem os dois', function () {
+    trocarModo($this, 'ambos');
+    premiavel($this, 'pesquisa', 'Ambos', 9, 9);
+    $this->svc->aplicarSugestao($this->evento->fresh(), $this->gestor);
+
+    expect(CertificadoPremiacao::count())->toBe(3)->and(CertificadoPremiacao::where('tipo', 'trabalho')->count())->toBe(1)->and(CertificadoPremiacao::where('tipo', 'individual')->count())->toBe(2);
+
+    $r = $this->get(route('gestao.trabalhos.premiacao.imprimir', $this->evento))->assertOk();
+    expect($r->headers->get('content-type'))->toContain('pdf');
+    $this->get(route('gestao.trabalhos.premiacao.index', $this->evento))->assertOk()->assertSee('Imprimir (3)');
+});
+
+it('trocar o modo emite o que falta nos premiados já apurados, sem refazer os existentes', function () {
+    premiavel($this, 'pesquisa', 'Já apurado', 9, 9);
+    $this->svc->aplicarSugestao($this->evento, $this->gestor);
+    $hashes = CertificadoPremiacao::orderBy('id')->pluck('hash_validacao')->all();
+
+    trocarModo($this, 'ambos')->assertSessionHas('success', fn ($m) => str_contains($m, '1 certificado(s) novo(s)'));
+
+    expect(CertificadoPremiacao::count())->toBe(3)->and(CertificadoPremiacao::orderBy('id')->limit(2)->pluck('hash_validacao')->all())->toBe($hashes);
+
+    // salvar de novo não duplica
+    $this->svc->aplicarSugestao($this->evento->fresh(), $this->gestor);
+    expect(CertificadoPremiacao::count())->toBe(3);
+});
+
+it('os certificados do outro modo ficam guardados mas não são impressos nem divulgados ao autor', function () {
+    $t = premiavel($this, 'pesquisa', 'Troca', 9, 9);
+    $this->svc->aplicarSugestao($this->evento, $this->gestor);   // individual
+    trocarModo($this, 'trabalho');
+    $this->svc->divulgar($this->evento->fresh());
+
+    expect(CertificadoPremiacao::count())->toBe(3);   // 2 individuais guardados + 1 do trabalho
+
+    $this->actingAs($this->autor)->get(route('trabalhos.show', $t))->assertOk()->assertSee('Certificado do trabalho');
+    $html = $this->get(route('trabalhos.show', $t))->getContent();
+    expect(substr_count($html, 'certificado-premiacao/download'))->toBe(1);
+
+    $meus = app(\App\Services\MeusCertificados::class)->para($this->autor);
+    expect($meus->filter(fn ($i) => str_starts_with($i->descricao, 'Premiação do trabalho')))->toHaveCount(1)->and($meus->filter(fn ($i) => str_starts_with($i->descricao, 'Premiação ·')))->toHaveCount(0);
+
+    // voltando ao modo individual, os guardados voltam a valer
+    trocarModo($this, 'individual');
+    $html = $this->actingAs($this->autor)->get(route('trabalhos.show', $t))->getContent();
+    expect(substr_count($html, 'certificado-premiacao/download'))->toBe(2);
+});
+
+it('o coautor também vê o certificado do trabalho; quem não é autor não', function () {
+    trocarModo($this, 'trabalho');
+    $t = premiavel($this, 'pesquisa', 'Coautoria', 9, 9);
+    $this->svc->aplicarSugestao($this->evento->fresh(), $this->gestor);
+    $this->svc->divulgar($this->evento->fresh());
+
+    $co = mkUser('user', 'c@x.com');   // e-mail do coautor
+    $html = $this->actingAs($co)->get(route('trabalhos.show', $t))->assertOk()->getContent();
+    expect(substr_count($html, 'certificado-premiacao/download'))->toBe(1);
+    expect(app(\App\Services\MeusCertificados::class)->para($co)->filter(fn ($i) => str_starts_with($i->descricao, 'Premiação do trabalho')))->toHaveCount(1);
+
+    $estranho = mkUser('user', 'estranho@x.com');
+    expect(app(\App\Services\MeusCertificados::class)->para($estranho)->filter(fn ($i) => str_starts_with($i->descricao, 'Premiação')))->toHaveCount(0);
+});
+
+it('baixa, valida e imprime o certificado do trabalho (PDF e página pública, sem CPF)', function () {
+    trocarModo($this, 'trabalho');
+    premiavel($this, 'pesquisa', 'Validar trabalho', 9, 9);
+    $this->svc->aplicarSugestao($this->evento->fresh(), $this->gestor);
+    $cert = CertificadoPremiacao::first();
+
+    $this->get(route('certificado.premiacao.validar', $cert->hash_validacao))->assertOk()->assertSee('Certificado de premiação autêntico')->assertSee('Autoria')
+        ->assertSee('Autor Validar trabalho')->assertSee('Co Validar trabalho')->assertDontSee('111.444.777-35');
+    foreach ([route('gestao.trabalhos.premiacao.certificado', $cert), route('certificado.premiacao.download', $cert->hash_validacao), route('gestao.trabalhos.premiacao.imprimir', $this->evento)] as $url) {
+        expect($this->get($url)->assertOk()->headers->get('content-type'))->toContain('pdf');
+    }
+});
+
+it('com empates, o certificado do trabalho sai para cada trabalho empatado, todos na mesma colocação', function () {
+    trocarModo($this, 'trabalho');
+    cenarioDeEmpate($this);
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.premiacao.sugerir', $this->evento));
+
+    expect(CertificadoPremiacao::count())->toBe(7)
+        ->and(CertificadoPremiacao::whereHas('premiacao', fn ($q) => $q->where('colocacao', 2))->count())->toBe(5);
+    foreach (CertificadoPremiacao::whereHas('premiacao', fn ($q) => $q->where('colocacao', 2))->get() as $c) {
+        expect($this->svc->textos($c)['corpo'])->toContain('2º lugar');
+    }
+});
+
+it('rejeita um modo de certificado inválido', function () {
+    trocarModo($this, 'qualquer')->assertSessionHasErrors('cert_premio_modo');
+    expect($this->evento->trabalhoConfig->fresh()->cert_premio_modo)->toBe('individual');
+});
+
+
+it('o CPF não aparece no texto do certificado de premiação, nem em modelos antigos que ainda usam a variável', function () {
+    premiavel($this, 'pesquisa', 'Sem documento', 9, 9);
+    $this->svc->aplicarSugestao($this->evento, $this->gestor);
+    $cert = CertificadoPremiacao::where('tipo', 'individual')->first();
+
+    expect($this->svc->textos($cert)['corpo'])->not->toContain('CPF')->not->toContain('111.444.777-35')->not->toContain('{CPF_TRECHO}');
+
+    // modelo antigo salvo com a variável do CPF e com o marcador {CPF}
+    $this->evento->trabalhoConfig->update(['cert_premio_corpo' => 'Certificamos que <b>{AUTOR}</b>{CPF_TRECHO}, inscrito(a) sob o CPF nº <b>{CPF}</b>, ganhou o {COLOCACAO}.']);
+    $corpo = $this->svc->textos($cert->fresh())['corpo'];
+    expect($corpo)->not->toContain('CPF')->not->toContain('111.444.777-35')->not->toContain('{CPF')->toContain('ganhou o 1º lugar');
+
+    // o PDF gerado também não traz o número
+    $pdf = $this->actingAs($this->gestor)->get(route('gestao.trabalhos.premiacao.certificado', $cert))->assertOk();
+    expect($pdf->headers->get('content-type'))->toContain('pdf');
+    expect(\App\Models\TrabalhoConfig::CERT_PREMIO_CORPO_PADRAO)->not->toContain('CPF');
+    expect(\App\Models\TrabalhoConfig::CERT_PREMIO_VARIAVEIS)->not->toContain('{CPF_TRECHO}');
+});

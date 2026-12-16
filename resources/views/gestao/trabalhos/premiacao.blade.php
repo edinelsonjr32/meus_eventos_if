@@ -76,7 +76,7 @@
                                             <div class="small mt-1 d-flex flex-wrap gap-2 align-items-center">
                                                 <span class="fw-bold">{{ $premio->trabalho->codigo }}</span>
                                                 <span class="text-muted">{{ $premio->trabalho->autores->pluck('nome_completo')->take(3)->implode(', ') }}</span>
-                                                <a href="{{ route('gestao.trabalhos.premiacao.imprimir', [$evento, 'premiacao' => $premio->id]) }}" target="_blank" class="btn btn-sm btn-tone-amber py-0"><i class="fa-solid fa-print"></i> Imprimir ({{ $premio->certificados->count() }})</a>
+                                                <a href="{{ route('gestao.trabalhos.premiacao.imprimir', [$evento, 'premiacao' => $premio->id]) }}" target="_blank" class="btn btn-sm btn-tone-amber py-0"><i class="fa-solid fa-print"></i> Imprimir ({{ $premio->certificados->whereIn('tipo', $tiposAtivos)->count() }})</a>
                                             </div>
                                         @endforeach
                                         @if($premios->count() > 1)
@@ -104,11 +104,24 @@
                 <summary class="fw-bold text-success" style="cursor:pointer;"><i class="fa-solid fa-certificate me-1"></i> Modelo do certificado de premiação</summary>
                 <form action="{{ route('gestao.trabalhos.premiacao.modelo', $evento) }}" method="POST" class="mt-3">
                     @csrf @method('PUT')
+                    <label class="small fw-bold text-secondary d-block mb-1">Como emitir o certificado de premiação</label>
+                    <div class="mb-3">
+                        @foreach(\App\Models\TrabalhoConfig::CERT_PREMIO_MODOS as $valor => $rotulo)
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="cert_premio_modo" id="modo-{{ $valor }}" value="{{ $valor }}" @checked(old('cert_premio_modo', $modo) === $valor)>
+                                <label class="form-check-label small" for="modo-{{ $valor }}">{{ $rotulo }}</label>
+                            </div>
+                        @endforeach
+                        <div class="form-text">Ao trocar, os certificados que faltam são emitidos na hora. Os do outro modo ficam guardados (não são impressos nem divulgados) e voltam se você escolher o modo de novo.</div>
+                    </div>
                     <label class="small fw-bold text-secondary">Cabeçalho (vazio usa o do certificado de trabalhos)</label>
                     <textarea name="cert_premio_cabecalho" rows="2" class="form-control mb-3">{{ old('cert_premio_cabecalho', $config->cert_premio_cabecalho) }}</textarea>
-                    <label class="small fw-bold text-secondary">Texto</label>
+                    <label class="small fw-bold text-secondary">Texto do certificado individual (um por autor)</label>
                     <textarea name="cert_premio_corpo" rows="5" class="form-control mb-1" placeholder="{{ \App\Models\TrabalhoConfig::CERT_PREMIO_CORPO_PADRAO }}">{{ old('cert_premio_corpo', $config->cert_premio_corpo) }}</textarea>
                     <div class="form-text mb-3">Variáveis: <code>{{ implode('  ', \App\Models\TrabalhoConfig::CERT_PREMIO_VARIAVEIS) }}</code>. Formatação: &lt;b&gt;, &lt;i&gt;, &lt;u&gt;, &lt;br&gt;. Vazio usa o texto padrão.</div>
+                    <label class="small fw-bold text-secondary">Texto do certificado do trabalho (a premiação primeiro, os autores depois)</label>
+                    <textarea name="cert_premio_trabalho_corpo" rows="4" class="form-control mb-1" placeholder="{{ \App\Models\TrabalhoConfig::CERT_PREMIO_TRABALHO_CORPO_PADRAO }}">{{ old('cert_premio_trabalho_corpo', $config->cert_premio_trabalho_corpo) }}</textarea>
+                    <div class="form-text mb-3">Variáveis: <code>{{ implode('  ', \App\Models\TrabalhoConfig::CERT_PREMIO_TRABALHO_VARIAVEIS) }}</code>. <code>{AUTORES}</code> lista todos os autores ("A, B e C"). Vazio usa o texto padrão.</div>
                     <label class="small fw-bold text-secondary">Rodapé</label>
                     <textarea name="cert_premio_rodape" rows="2" class="form-control mb-3">{{ old('cert_premio_rodape', $config->cert_premio_rodape) }}</textarea>
                     <button class="btn btn-sm btn-outline-success fw-bold"><i class="fa-regular fa-floppy-disk"></i> Salvar modelo</button>

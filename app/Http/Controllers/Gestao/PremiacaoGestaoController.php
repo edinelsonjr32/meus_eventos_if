@@ -33,6 +33,8 @@ class PremiacaoGestaoController extends Controller
             'atuais' => $this->servico->atuais($evento),
             'sugestao' => $this->servico->sugestao($evento),
             'divulgada' => $this->servico->divulgada($evento),
+            'modo' => $this->servico->modo($evento),
+            'tiposAtivos' => PremiacaoService::tiposDoModo($this->servico->modo($evento)),
             'comApresentacao' => (bool) $evento->trabalhoConfig->avaliacao_apresentacao_ativa,
         ]);
     }
@@ -96,10 +98,15 @@ class PremiacaoGestaoController extends Controller
             'cert_premio_cabecalho' => ['nullable', 'string', 'max:1000'],
             'cert_premio_corpo' => ['nullable', 'string', 'max:5000'],
             'cert_premio_rodape' => ['nullable', 'string', 'max:1000'],
+            'cert_premio_modo' => ['sometimes', 'in:' . implode(',', array_keys(\App\Models\TrabalhoConfig::CERT_PREMIO_MODOS))],
+            'cert_premio_trabalho_corpo' => ['nullable', 'string', 'max:5000'],
         ]);
         $evento->trabalhoConfig->update($dados);
 
-        return back()->with('success', 'Modelo do certificado de premiação salvo.');
+        // trocou o modo: emite o que falta (os certificados do outro modo ficam guardados)
+        $novos = $this->servico->emitirFaltantes($evento->fresh('trabalhoConfig'), $request->user());
+
+        return back()->with('success', 'Modelo do certificado de premiação salvo.' . ($novos ? " {$novos} certificado(s) novo(s) emitido(s) para os premiados." : ''));
     }
 
     /** Imprime os certificados: todos do evento, de uma categoria (tipo), de uma colocação (tipo + colocacao, com os empatados) ou de um trabalho (premiacao). */
@@ -108,6 +115,7 @@ class PremiacaoGestaoController extends Controller
         $this->authorize('gerirTrabalhos', $evento);
 
         $certificados = CertificadoPremiacao::query()->whereNull('revogado_em')
+            ->whereIn('tipo', PremiacaoService::tiposDoModo($this->servico->modo($evento)))
             ->whereHas('premiacao', function ($q) use ($evento, $request) {
                 $q->where('evento_id', $evento->id)
                     ->when($request->filled('tipo'), fn ($w) => $w->where('tipo_trabalho', $request->input('tipo')))
@@ -115,7 +123,7 @@ class PremiacaoGestaoController extends Controller
                     ->when($request->filled('premiacao'), fn ($w) => $w->whereKey((int) $request->input('premiacao')));
             })
             ->with(['premiacao.trabalho', 'autor'])->get()
-            ->sortBy(fn ($c) => [$c->premiacao->tipo_trabalho, $c->premiacao->colocacao, $c->premiacao->trabalho->codigo, $c->autor->ordem ?? 0, $c->id])->values();
+            ->sortBy(fn ($c) => [$c->premiacao->tipo_trabalho, $c->premiacao->colocacao, $c->premiacao->trabalho->codigo, $c->doTrabalho() ? 0 : 1, $c->autor?->ordem ?? 0, $c->id])->values();
 
         abort_if($certificados->isEmpty(), 404, 'Nenhum certificado de premiação para imprimir.');
 
@@ -129,6 +137,6 @@ class PremiacaoGestaoController extends Controller
         $this->authorize('gerirTrabalhos', $evento);
         abort_if($certificado->revogado(), 410, 'Este certificado foi revogado.');
 
-        return $this->servico->gerarPdf(collect([$certificado]))->stream('Premiacao_' . Str::slug($certificado->autor->nome_completo) . '.pdf');
+        return $this->servico->gerarPdf(collect([$certificado]))->stream('Premiacao_' . Str::slug($certificado->autor?->nome_completo ?? $certificado->premiacao->trabalho->codigo) . '.pdf');
     }
 }

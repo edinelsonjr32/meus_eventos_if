@@ -62,9 +62,21 @@ class TrabalhoConfig extends Model
 
     public const CERT_CORPO_PADRAO = 'Certificamos que <b>{AUTOR}</b> participou como <b>{TIPO_AUTOR}</b> do trabalho "<b>{TITULO_TRABALHO}</b>" (categoria: {TIPO_TRABALHO}, código {CODIGO_TRABALHO}), apresentado no evento <b>{EVENTO}</b>, em {DATA_APRESENTACAO}.{COAUTORES}';
 
-    public const CERT_PREMIO_CORPO_PADRAO = 'Certificamos que <b>{AUTOR}</b>{CPF_TRECHO} foi premiado(a) com o <b>{COLOCACAO}</b> na categoria <b>{CATEGORIA}</b>, com o trabalho "<b>{TITULO_TRABALHO}</b>" (código {CODIGO_TRABALHO}), apresentado no evento <b>{EVENTO}</b>, com nota geral {NOTA_GERAL}.{COAUTORES}';
+    public const CERT_PREMIO_CORPO_PADRAO = 'Certificamos que <b>{AUTOR}</b> foi premiado(a) com o <b>{COLOCACAO}</b> na categoria <b>{CATEGORIA}</b>, com o trabalho "<b>{TITULO_TRABALHO}</b>" (código {CODIGO_TRABALHO}), apresentado no evento <b>{EVENTO}</b>, com nota geral {NOTA_GERAL}.{COAUTORES}';
 
-    public const CERT_PREMIO_VARIAVEIS = ['{AUTOR}', '{CPF_TRECHO}', '{COLOCACAO}', '{CATEGORIA}', '{TITULO_TRABALHO}', '{CODIGO_TRABALHO}', '{EVENTO}', '{NOTA_GERAL}', '{COAUTORES}', '{INSTITUICAO}'];
+    public const CERT_PREMIO_VARIAVEIS = ['{AUTOR}', '{COLOCACAO}', '{CATEGORIA}', '{TITULO_TRABALHO}', '{CODIGO_TRABALHO}', '{EVENTO}', '{NOTA_GERAL}', '{COAUTORES}', '{INSTITUICAO}', '{AUTORES}'];
+
+    /** Certificado de premiação do TRABALHO: a premiação vem primeiro e os autores depois. */
+    public const CERT_PREMIO_TRABALHO_CORPO_PADRAO = 'Certificamos que o trabalho "<b>{TITULO_TRABALHO}</b>" (código {CODIGO_TRABALHO}) conquistou o <b>{COLOCACAO}</b> na categoria <b>{CATEGORIA}</b> do evento <b>{EVENTO}</b>, com nota geral {NOTA_GERAL}. Autoria: <b>{AUTORES}</b>.';
+
+    public const CERT_PREMIO_TRABALHO_VARIAVEIS = ['{TITULO_TRABALHO}', '{CODIGO_TRABALHO}', '{COLOCACAO}', '{CATEGORIA}', '{EVENTO}', '{NOTA_GERAL}', '{AUTORES}'];
+
+    /** Modo de emissão do certificado de premiação (opção do evento). */
+    public const CERT_PREMIO_MODOS = [
+        'individual' => 'Individual: um certificado para cada autor (o texto fala do autor)',
+        'trabalho' => 'Do trabalho: um certificado por trabalho premiado (a premiação primeiro, os autores depois)',
+        'ambos' => 'Os dois: um por autor e um por trabalho',
+    ];
 
     public const CERT_VARIAVEIS = [
         '{AUTOR}', '{CPF}', '{TIPO_AUTOR}', '{TITULO_TRABALHO}', '{TIPO_TRABALHO}', '{AREA}', '{COAUTORES}',
@@ -76,7 +88,7 @@ class TrabalhoConfig extends Model
         'resumo_min_palavras', 'resumo_max_palavras', 'max_trabalhos_por_usuario', 'avaliacao_cega',
         'tipos_permitidos', 'regras_texto', 'chamada_tema', 'chamada_intro', 'template_url', 'template_anonimo_url', 'exige_resumo',
         'exige_palavras_chave', 'exige_cpf_apresentador',
-        'avaliacao_apresentacao_ativa', 'peso_apresentacao', 'nota_minima_apresentacao', 'premiacao_divulgada_em', 'cert_premio_cabecalho', 'cert_premio_corpo', 'cert_premio_rodape', 'autor_ve_nota_apresentacao', 'desempate_apresentacao',
+        'avaliacao_apresentacao_ativa', 'peso_apresentacao', 'nota_minima_apresentacao', 'premiacao_divulgada_em', 'cert_premio_cabecalho', 'cert_premio_corpo', 'cert_premio_rodape', 'cert_premio_modo', 'cert_premio_trabalho_corpo', 'autor_ve_nota_apresentacao', 'desempate_apresentacao',
         'recurso_inicio', 'recurso_fim', 'nota_minima_recurso',
         'inscricao_avaliadores_ativa', 'inscricao_avaliadores_inicio', 'inscricao_avaliadores_fim', 'limite_trabalhos_avaliador',
         'inscricao_avaliadores_token', 'inscricao_avaliadores_aceita_alunos', 'avaliadores_por_apresentacao', 'divulgar_apresentacoes',

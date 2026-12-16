@@ -203,9 +203,11 @@
                             // Certificado de premiação: só aparece para o autor depois que a gestão divulga a premiação
                             $premiacaoAutor = $trabalho->premiacao;
                             $premiacaoVisivel = $premiacaoAutor && $trabalho->evento->trabalhoConfig?->premiacao_divulgada_em;
-                            $certsPremio = $premiacaoVisivel ? $premiacaoAutor->certificados->whereNull('revogado_em') : collect();
+                            $tiposPremio = \App\Services\PremiacaoService::tiposDoModo($trabalho->evento->trabalhoConfig?->cert_premio_modo);
+                            $certsPremio = $premiacaoVisivel ? $premiacaoAutor->certificados->whereNull('revogado_em')->whereIn('tipo', $tiposPremio) : collect();
                             if ($premiacaoVisivel && $trabalho->submetido_por !== auth()->id()) {
-                                $certsPremio = $certsPremio->filter(fn ($c) => $c->autor->pertenceA(auth()->user()));
+                                // o certificado do trabalho (sem autor próprio) é de todos os autores; o individual, só do autor dele
+                                $certsPremio = $certsPremio->filter(fn ($c) => $c->doTrabalho() || $c->autor->pertenceA(auth()->user()));
                             }
                         @endphp
                         @if($premiacaoVisivel)
@@ -215,7 +217,7 @@
                                 <div class="small text-muted mt-1">{{ $premiacaoAutor->categoriaRotulo() }}</div>
                                 @foreach($certsPremio as $c)
                                     <div class="d-flex justify-content-between align-items-center small mt-2 pt-2 border-top">
-                                        <div class="fw-bold">{{ $c->autor->nome_completo }}</div>
+                                        <div class="fw-bold">{{ $c->doTrabalho() ? 'Certificado do trabalho' : $c->autor->nome_completo }}</div>
                                         <a href="{{ route('certificado.premiacao.download', $c->hash_validacao) }}" target="_blank" class="btn btn-sm btn-tone-amber"><i class="fa-solid fa-download"></i> Certificado</a>
                                     </div>
                                 @endforeach

@@ -176,16 +176,54 @@ class PremiacaoService
         return $this->salvar($evento, $this->sugestao($evento), $gestor);
     }
 
-    /** Emite o certificado de cada autor do trabalho premiado que ainda não tem (idempotente). */
+    /** Tipos de certificado vigentes em cada modo do evento (os de outro modo ficam guardados, mas não são impressos nem divulgados). */
+    public static function tiposDoModo(?string $modo): array
+    {
+        return match ($modo) {
+            'trabalho' => ['trabalho'],
+            'ambos' => ['individual', 'trabalho'],
+            default => ['individual'],
+        };
+    }
+
+    public function modo(Evento $evento): string
+    {
+        $modo = $evento->trabalhoConfig?->cert_premio_modo;
+
+        return array_key_exists((string) $modo, TrabalhoConfig::CERT_PREMIO_MODOS) ? $modo : 'individual';
+    }
+
+    /**
+     * Emite os certificados do trabalho premiado que faltam, conforme o modo do evento (idempotente):
+     * um por autor (individual) e/ou um para o trabalho, com todos os autores (trabalho).
+     */
     public function emitirCertificados(Premiacao $premiacao, ?User $gestor = null): Collection
     {
-        $premiacao->loadMissing('trabalho.autores');
-        $existentes = $premiacao->certificados()->pluck('trabalho_autor_id');
+        $premiacao->loadMissing('trabalho.autores', 'trabalho.evento.trabalhoConfig');
+        $tipos = self::tiposDoModo($premiacao->trabalho->evento->trabalhoConfig?->cert_premio_modo);
+        $novos = collect();
 
-        return $premiacao->trabalho->autores->reject(fn ($a) => $existentes->contains($a->id))
-            ->map(fn (TrabalhoAutor $a) => $premiacao->certificados()->create([
-                'trabalho_autor_id' => $a->id, 'hash_validacao' => $this->novoHash(), 'emitido_em' => now(), 'emitido_por' => $gestor?->id,
-            ]))->values();
+        if (in_array('individual', $tipos, true)) {
+            $existentes = $premiacao->certificados()->where('tipo', 'individual')->pluck('trabalho_autor_id');
+            $premiacao->trabalho->autores->reject(fn ($a) => $existentes->contains($a->id))
+                ->each(fn (TrabalhoAutor $a) => $novos->push($premiacao->certificados()->create([
+                    'tipo' => 'individual', 'trabalho_autor_id' => $a->id, 'hash_validacao' => $this->novoHash(), 'emitido_em' => now(), 'emitido_por' => $gestor?->id,
+                ])));
+        }
+
+        if (in_array('trabalho', $tipos, true) && !$premiacao->certificados()->where('tipo', 'trabalho')->exists()) {
+            $novos->push($premiacao->certificados()->create([
+                'tipo' => 'trabalho', 'trabalho_autor_id' => null, 'hash_validacao' => $this->novoHash(), 'emitido_em' => now(), 'emitido_por' => $gestor?->id,
+            ]));
+        }
+
+        return $novos->values();
+    }
+
+    /** Emite o que falta de todos os premiados do evento (depois de trocar o modo do certificado). */
+    public function emitirFaltantes(Evento $evento, ?User $gestor = null): int
+    {
+        return $evento->premiacoes()->get()->sum(fn (Premiacao $p) => $this->emitirCertificados($p, $gestor)->count());
     }
 
     public function divulgar(Evento $evento): void
@@ -214,27 +252,37 @@ class PremiacaoService
         $autor = $certificado->autor;
         $config = $trabalho->evento->trabalhoConfig;
 
-        $coautores = $trabalho->autores->where('id', '!=', $autor->id)->pluck('nome_completo');
         $nota = $premiacao->nota_geral !== null ? number_format($premiacao->nota_geral, 2, ',', '.') : '—';
+        $autores = $trabalho->autores->sortBy('ordem')->pluck('nome_completo')->map(fn ($n) => mb_strtoupper($n));
 
         $valores = [
-            '{AUTOR}' => e(mb_strtoupper($autor->nome_completo)),
-            '{CPF_TRECHO}' => filled($autor->cpf) ? ', CPF ' . e($autor->cpf) . ',' : '',
             '{COLOCACAO}' => e($premiacao->colocacaoRotulo()),
             '{CATEGORIA}' => e(mb_strtolower($premiacao->categoriaRotulo())),
             '{TITULO_TRABALHO}' => e($trabalho->titulo),
             '{CODIGO_TRABALHO}' => e($trabalho->codigo),
             '{EVENTO}' => e($trabalho->evento->titulo),
             '{NOTA_GERAL}' => e($nota),
-            '{COAUTORES}' => $coautores->isEmpty() ? '' : ' Coautoria: ' . e($coautores->implode(', ')) . '.',
-            '{INSTITUICAO}' => e((string) $autor->instituicao),
+            // "A, B e C": a lista de autores, na ordem de autoria
+            '{AUTORES}' => e($autores->count() > 1 ? $autores->slice(0, -1)->implode(', ') . ' e ' . $autores->last() : (string) $autores->first()),
         ];
 
-        $corpo = $config?->cert_premio_corpo ?: TrabalhoConfig::CERT_PREMIO_CORPO_PADRAO;
+        if ($certificado->doTrabalho()) {
+            // certificado do trabalho: a premiação primeiro e, depois, os autores
+            $corpo = $config?->cert_premio_trabalho_corpo ?: TrabalhoConfig::CERT_PREMIO_TRABALHO_CORPO_PADRAO;
+        } else {
+            $coautores = $trabalho->autores->where('id', '!=', $autor->id)->pluck('nome_completo');
+            $valores += [
+                '{AUTOR}' => e(mb_strtoupper($autor->nome_completo)),
+                '{CPF_TRECHO}' => '',   // o CPF não aparece no certificado (modelos antigos que ainda usam a variável saem sem ele)
+                '{COAUTORES}' => $coautores->isEmpty() ? '' : ' Coautoria: ' . e($coautores->implode(', ')) . '.',
+                '{INSTITUICAO}' => e((string) $autor->instituicao),
+            ];
+            $corpo = $config?->cert_premio_corpo ?: TrabalhoConfig::CERT_PREMIO_CORPO_PADRAO;
+        }
 
         return [
             'cabecalho' => e($config?->cert_premio_cabecalho ?: ($config?->cert_trab_cabecalho ?: TrabalhoConfig::CERT_CABECALHO_PADRAO)),
-            'corpo' => str_replace(array_keys($valores), array_values($valores), strip_tags($corpo, self::TAGS_PERMITIDAS)),
+            'corpo' => str_replace(array_keys($valores), array_values($valores), strip_tags(\App\Support\SemCpf::remover($corpo), self::TAGS_PERMITIDAS)),
             'rodape' => e((string) ($config?->cert_premio_rodape ?: $config?->cert_trab_rodape)),
         ];
     }

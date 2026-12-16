@@ -17,7 +17,7 @@ class CertificadoPremiacaoController extends Controller
 
     public function validar(string $hash)
     {
-        $certificado = CertificadoPremiacao::with(['autor', 'premiacao.trabalho.evento'])->where('hash_validacao', strtoupper($hash))->first();
+        $certificado = CertificadoPremiacao::with(['autor', 'premiacao.trabalho.autores', 'premiacao.trabalho.evento'])->where('hash_validacao', strtoupper($hash))->first();
 
         return view('publico.validar-certificado-premiacao', compact('certificado', 'hash'));
     }
@@ -34,6 +34,6 @@ class CertificadoPremiacaoController extends Controller
 
         $certificado->increment('downloads');
 
-        return $this->servico->gerarPdf(collect([$certificado]))->stream('Premiacao_' . Str::slug($certificado->autor->nome_completo) . '.pdf');
+        return $this->servico->gerarPdf(collect([$certificado]))->stream('Premiacao_' . Str::slug($certificado->autor?->nome_completo ?? $certificado->premiacao->trabalho->codigo) . '.pdf');
     }
 }

@@ -9,7 +9,7 @@ class CertificadoPremiacao extends Model
 {
     protected $table = 'certificados_premiacao';
 
-    protected $fillable = ['premiacao_id', 'trabalho_autor_id', 'hash_validacao', 'emitido_em', 'emitido_por', 'downloads', 'revogado_em', 'revogado_motivo'];
+    protected $fillable = ['premiacao_id', 'trabalho_autor_id', 'tipo', 'hash_validacao', 'emitido_em', 'emitido_por', 'downloads', 'revogado_em', 'revogado_motivo'];
 
     protected $casts = ['emitido_em' => 'datetime', 'revogado_em' => 'datetime'];
 
@@ -21,6 +21,12 @@ class CertificadoPremiacao extends Model
     public function autor(): BelongsTo
     {
         return $this->belongsTo(TrabalhoAutor::class, 'trabalho_autor_id');
+    }
+
+    /** Certificado do trabalho (todos os autores no mesmo documento), em vez do individual. */
+    public function doTrabalho(): bool
+    {
+        return $this->tipo === 'trabalho';
     }
 
     public function revogado(): bool

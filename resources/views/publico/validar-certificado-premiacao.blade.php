@@ -33,11 +33,19 @@
                 <p class="text-secondary mb-4">Documento emitido pelo sistema MeusEventosIF.</p>
 
                 <div class="text-start">
-                    <div class="data-row">
-                        <span class="data-label">Premiado(a)</span>
-                        <div class="fw-bold">{{ $certificado->autor->nome_completo }}</div>
-                        <small class="text-muted">@if($certificado->autor->cpf) CPF: ***.{{ substr($certificado->autor->cpf, 4, 3) }}.***-** @endif</small>
-                    </div>
+                    @if($certificado->doTrabalho())
+                        <div class="data-row">
+                            <span class="data-label">Autoria</span>
+                            <div class="fw-bold">{{ $certificado->premiacao->trabalho->autores->sortBy('ordem')->pluck('nome_completo')->implode(', ') }}</div>
+                            <small class="text-muted">Certificado do trabalho premiado</small>
+                        </div>
+                    @else
+                        <div class="data-row">
+                            <span class="data-label">Premiado(a)</span>
+                            <div class="fw-bold">{{ $certificado->autor->nome_completo }}</div>
+                            <small class="text-muted">@if($certificado->autor->cpf) CPF: ***.{{ substr($certificado->autor->cpf, 4, 3) }}.***-** @endif</small>
+                        </div>
+                    @endif
                     <div class="data-row">
                         <span class="data-label">Colocação</span>
                         <div class="fw-bold">{{ $certificado->premiacao->colocacaoRotulo() }} · {{ $certificado->premiacao->categoriaRotulo() }}</div>
