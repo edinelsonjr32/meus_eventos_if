@@ -83,7 +83,7 @@ class Trabalho extends Model
         'evento_id', 'codigo', 'submetido_por', 'titulo', 'resumo', 'abstract', 'palavras_chave', 'tipo_trabalho',
         'area_tematica_id', 'atividade_id', 'sala_apresentacao_id', 'apresentacao_inicio', 'apresentacao_fim', 'agenda_notificada_em', 'agenda_alterada_em', 'lembrete_enviado_em', 'sessao_notificada_em', 'sessao_aviso_assinatura', 'modalidade_apresentacao', 'agencia_fomento', 'projeto_pesquisa', 'comite_etica',
         'status', 'nota_final', 'nota_apresentacao', 'resultado_apresentacao', 'decisao', 'decisao_justificativa', 'decisao_em', 'decidido_por', 'prazo_correcao',
-        'apresentado', 'apresentado_em', 'apresentacao_origem', 'nao_compareceu_em', 'nao_compareceu_por', 'nao_compareceu_motivo', 'versao_final_pendente', 'versao_final_enviada_em',
+        'apresentado', 'apresentado_em', 'apresentacao_origem', 'nao_compareceu_em', 'nao_compareceu_por', 'nao_compareceu_motivo', 'versao_final_pendente', 'versao_final_enviada_em', 'versao_final_aceita_em', 'versao_final_recusada_em', 'versao_final_recusa_motivo', 'versao_final_recusas',
         'autoriza_publicacao', 'autorizou_em', 'autorizacao_solicitada_em', 'submetido_em',
     ];
 
@@ -108,6 +108,8 @@ class Trabalho extends Model
         'nota_final' => 'float',
         'versao_final_pendente' => 'boolean',
         'versao_final_enviada_em' => 'datetime',
+        'versao_final_aceita_em' => 'datetime',
+        'versao_final_recusada_em' => 'datetime',
     ];
 
     public function evento(): BelongsTo
@@ -396,6 +398,13 @@ class Trabalho extends Model
     }
 
     /** O usuário é o responsável pela submissão ou consta entre os autores (por e-mail, CPF ou cadastro)? */
+    /** Versão final enviada pelo autor e ainda não conferida pela gestão. */
+    public function versaoFinalAguardaConferencia(): bool
+    {
+        return $this->status === 'aprovado' && !$this->versao_final_pendente
+            && $this->versao_final_enviada_em !== null && $this->versao_final_aceita_em === null;
+    }
+
     public function ehAutor(User $usuario): bool
     {
         return $this->submetido_por === $usuario->id

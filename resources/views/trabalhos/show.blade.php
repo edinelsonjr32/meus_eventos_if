@@ -130,6 +130,13 @@
                         @if($trabalho->versao_final_pendente && $trabalho->ehAutor(auth()->user()))
                             <div class="glass-card bg-white mb-4 border border-warning">
                                 <h6 class="fw-bold text-warning-emphasis mb-2"><i class="fa-solid fa-file-pen me-1"></i> Enviar versão final corrigida</h6>
+                                @if($trabalho->versao_final_recusada_em)
+                                    <div class="alert alert-danger small">
+                                        <strong><i class="fa-solid fa-rotate-left me-1"></i> A gestão pediu novos ajustes na versão enviada:</strong>
+                                        <div class="texto-quebra mt-1">{{ $trabalho->versao_final_recusa_motivo }}</div>
+                                        <div class="mt-1">Novo prazo: <strong>{{ $trabalho->prazo_correcao?->format('d/m/Y') }}</strong></div>
+                                    </div>
+                                @endif
                                 <p class="small text-secondary">Atenda às ressalvas dos avaliadores e envie o PDF final. Não precisa de nova aprovação: ele substitui o arquivo atual e o trabalho vai para os Trabalhos Publicados (se autorizado).</p>
                                 <form action="{{ route('trabalhos.versao-final', $trabalho) }}" method="POST" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-start">
                                     @csrf

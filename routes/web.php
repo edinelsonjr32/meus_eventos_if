@@ -307,6 +307,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/{trabalho}/avaliacoes/{avaliacao}/edicao', [$c, 'edicaoAvaliacao'])->name('avaliacoes.edicao');
         Route::post('/{trabalho}/recursos/{recurso}/decidir', [\App\Http\Controllers\Gestao\TrabalhoRecursoGestaoController::class, 'decidir'])->name('recursos.decidir');
         Route::post('/{trabalho}/prorrogar-correcao', [$c, 'prorrogarCorrecao'])->name('prorrogar');
+        Route::post('/{trabalho}/versao-final/aceitar', [$c, 'aceitarVersaoFinal'])->name('versao-final.aceitar');
+        Route::post('/{trabalho}/versao-final/recusar', [$c, 'recusarVersaoFinal'])->name('versao-final.recusar');
         Route::post('/{trabalho}/reavaliar', [$c, 'reavaliar'])->name('reavaliar');
         Route::post('/{trabalho}/arquivo-final', [$n, 'arquivoFinal'])->name('arquivo-final');
         Route::get('/{trabalho}/arquivo-final', [$n, 'baixarFinal'])->name('arquivo-final.baixar');

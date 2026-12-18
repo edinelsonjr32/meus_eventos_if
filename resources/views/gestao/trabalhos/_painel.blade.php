@@ -369,12 +369,37 @@
     <p class="small mb-1"><strong>{{ ['aprovado' => 'Aprovado', 'aprovado_com_ressalvas' => 'Aprovado com ressalvas', 'reprovado' => 'Reprovado'][$trabalho->decisao] }}</strong>
         em {{ $trabalho->decisao_em?->format('d/m/Y H:i') }}</p>
     @if($trabalho->versao_final_enviada_em)
-        <p class="small text-success mb-1"><i class="fa-solid fa-circle-check me-1"></i> Versão final enviada em {{ $trabalho->versao_final_enviada_em->format('d/m/Y H:i') }}.</p>
+        <p class="small text-success mb-1"><i class="fa-solid fa-circle-check me-1"></i> Versão final enviada em {{ $trabalho->versao_final_enviada_em->format('d/m/Y H:i') }}@if($trabalho->versao_final_recusas > 0) <span class="text-muted">(reenvio nº {{ $trabalho->versao_final_recusas }})</span>@endif.</p>
+    @endif
+    @if($trabalho->versao_final_aceita_em)
+        <p class="small text-success fw-bold mb-1"><i class="fa-solid fa-check-double me-1"></i> Versão final aceita pela gestão em {{ $trabalho->versao_final_aceita_em->format('d/m/Y H:i') }}.</p>
+    @endif
+    @if($trabalho->versaoFinalAguardaConferencia())
+        <div class="border border-warning rounded-3 p-3 mb-2 bg-light" id="conferir-versao-final">
+            <div class="small fw-bold text-warning-emphasis mb-2"><i class="fa-solid fa-file-circle-question me-1"></i> Versão final aguardando conferência</div>
+            <p class="small text-secondary mb-2">Abra o PDF enviado e confira se as ressalvas foram atendidas. Se não, recuse pedindo os ajustes: o autor reenvia até você aceitar.</p>
+            <form action="{{ route('gestao.trabalhos.versao-final.aceitar', $trabalho) }}" method="POST" class="mb-2">
+                @csrf
+                <button class="btn btn-sm btn-success fw-bold" data-confirmar="Aceitar a versão final deste trabalho?"><i class="fa-solid fa-check"></i> Aceitar versão final</button>
+            </form>
+            <form action="{{ route('gestao.trabalhos.versao-final.recusar', $trabalho) }}" method="POST">
+                @csrf
+                <textarea name="motivo" rows="3" maxlength="2000" class="form-control form-control-sm mb-2" placeholder="O que precisa ser ajustado? O autor vê este texto." required></textarea>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <label class="small fw-bold text-secondary mb-0">Novo prazo</label>
+                    <input type="date" name="prazo_correcao" class="form-control form-control-sm w-auto" min="{{ now()->addDay()->format('Y-m-d') }}" value="{{ now()->addDays(7)->format('Y-m-d') }}" required>
+                    <button class="btn btn-sm btn-outline-danger fw-bold" data-confirmar="Recusar a versão final e pedir novos ajustes ao autor?"><i class="fa-solid fa-rotate-left"></i> Recusar e pedir ajustes</button>
+                </div>
+            </form>
+        </div>
     @endif
     @if($trabalho->decisao_justificativa) <p class="small text-muted texto-quebra">{{ $trabalho->decisao_justificativa }}</p> @endif
 
     @if($trabalho->versao_final_pendente || $trabalho->status === 'aguardando_correcao')
         <p class="small mb-1"><x-badge tipo="trabalho" valor="versao_final_pendente" /> O trabalho segue o fluxo; o autor envia a versão corrigida no final.</p>
+        @if($trabalho->versao_final_recusada_em)
+            <p class="small text-danger mb-1"><i class="fa-solid fa-rotate-left me-1"></i> Recusada em {{ $trabalho->versao_final_recusada_em->format('d/m/Y H:i') }}: <span class="texto-quebra">{{ $trabalho->versao_final_recusa_motivo }}</span></p>
+        @endif
         <p class="small mb-2">Prazo da versão final: <strong>{{ $trabalho->prazo_correcao?->format('d/m/Y') }}</strong></p>
         <form action="{{ route('gestao.trabalhos.prorrogar', $trabalho) }}" method="POST" class="d-flex gap-2">
             @csrf

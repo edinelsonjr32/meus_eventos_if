@@ -311,8 +311,8 @@ class TrabalhoWorkflow
 
         DB::transaction(function () use ($trabalho, $autor, $arquivo) {
             $this->anexarArquivo($trabalho, $autor, $arquivo, 'corrigido');
-            $trabalho->update(['versao_final_pendente' => false, 'versao_final_enviada_em' => now()]);
-            $this->registrar($trabalho, $autor, $trabalho->status, $trabalho->status, 'Versão final corrigida enviada pelo autor');
+            $trabalho->update(['versao_final_pendente' => false, 'versao_final_enviada_em' => now(), 'versao_final_aceita_em' => null]);
+            $this->registrar($trabalho, $autor, $trabalho->status, $trabalho->status, $trabalho->versao_final_recusas > 0 ? 'Versão final reenviada pelo autor após ajustes pedidos pela gestão' : 'Versão final corrigida enviada pelo autor');
         });
 
         foreach ($trabalho->evento->usuariosDaGestaoDeTrabalhos() as $gestor) {
@@ -320,6 +320,55 @@ class TrabalhoWorkflow
         }
 
         Notificacoes::trabalho($trabalho->fresh(), 'Versão final recebida', 'Recebemos a versão final corrigida do seu trabalho. Obrigado! A gestão foi avisada.', 'ok');
+
+        return $trabalho->fresh();
+    }
+
+    /** A gestão confere a versão final enviada e a aceita: encerra a pendência. */
+    public function aceitarVersaoFinal(Trabalho $trabalho, User $gestor): Trabalho
+    {
+        if (!$trabalho->versaoFinalAguardaConferencia()) {
+            throw new \DomainException('Não há versão final aguardando conferência neste trabalho.');
+        }
+
+        $trabalho->update(['versao_final_aceita_em' => now(), 'versao_final_recusa_motivo' => null]);
+        $this->registrar($trabalho, $gestor, $trabalho->status, $trabalho->status, 'Versão final aceita pela gestão');
+        Notificacoes::trabalho($trabalho->fresh(), 'Versão final aceita', 'A gestão conferiu e aceitou a versão final do seu trabalho. Nada mais a fazer nesta etapa.', 'ok');
+
+        return $trabalho->fresh();
+    }
+
+    /**
+     * A gestão recusa a versão final e pede ajustes: o trabalho volta a "versão final pendente" com novo prazo, e o autor
+     * reenvia quantas vezes for preciso, até a gestão aceitar.
+     */
+    public function recusarVersaoFinal(Trabalho $trabalho, User $gestor, string $motivo, \Carbon\Carbon $novoPrazo): Trabalho
+    {
+        if (!$trabalho->versaoFinalAguardaConferencia()) {
+            throw new \DomainException('Não há versão final aguardando conferência neste trabalho.');
+        }
+        $motivo = trim($motivo);
+        if ($motivo === '') {
+            throw new \DomainException('Informe o que precisa ser ajustado.');
+        }
+        if ($novoPrazo->isPast()) {
+            throw new \DomainException('O novo prazo deve estar no futuro.');
+        }
+
+        DB::transaction(function () use ($trabalho, $gestor, $motivo, $novoPrazo) {
+            $trabalho->update([
+                'versao_final_pendente' => true, 'versao_final_enviada_em' => null, 'versao_final_aceita_em' => null,
+                'versao_final_recusada_em' => now(), 'versao_final_recusa_motivo' => $motivo,
+                'versao_final_recusas' => (int) $trabalho->versao_final_recusas + 1, 'prazo_correcao' => $novoPrazo,
+            ]);
+            $this->registrar($trabalho, $gestor, $trabalho->status, $trabalho->status, 'Versão final recusada, ajustes pedidos (novo prazo ' . $novoPrazo->format('d/m/Y') . '): ' . $motivo);
+        });
+
+        Notificacoes::trabalho(
+            $trabalho->fresh(), 'Versão final recusada: ajustes necessários',
+            'A gestão conferiu a versão final do seu trabalho e pediu ajustes. Faça as correções e envie novamente até ' . $novoPrazo->format('d/m/Y') . '.',
+            'alerta', $motivo
+        );
 
         return $trabalho->fresh();
     }

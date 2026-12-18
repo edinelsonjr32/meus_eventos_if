@@ -499,3 +499,47 @@ it('Meus Trabalhos não lista eventos sem chamada ativa', function () {
     $this->actingAs($this->autor)->get(route('trabalhos.index'))->assertOk()
         ->assertDontSee('Evento sem chamada')->assertDontSee('Chamada desativada')->assertSee($this->evento->titulo);
 });
+
+// ---------- Conferência da versão final: a gestão aceita ou recusa pedindo ajustes ----------
+it('a gestão recusa a versão final pedindo ajustes e o autor reenvia até ser aceita', function () {
+    $t = trabalhoAvaliado();
+    $pdf = fn (string $nome) => UploadedFile::fake()->createWithContent($nome, "%PDF-1.4\n%%EOF");
+
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.decisao', $t), [
+        'decisao' => 'aprovado_com_ressalvas', 'justificativa' => 'Reforçar a metodologia.', 'prazo_correcao' => now()->addDays(7)->format('Y-m-d'),
+    ]);
+
+    // sem versão enviada, não há o que conferir
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.versao-final.aceitar', $t))->assertSessionHas('error');
+
+    $this->actingAs($this->autor)->post(route('trabalhos.versao-final', $t), ['arquivo' => $pdf('v2.pdf')])->assertSessionHas('success');
+    expect($t->fresh()->versaoFinalAguardaConferencia())->toBeTrue();
+    $this->actingAs($this->gestor)->get(route('gestao.trabalhos.show', $t))->assertSee('Versão final aguardando conferência');
+
+    // quem não é da gestão não confere; motivo e prazo são obrigatórios
+    $this->actingAs($this->autor)->post(route('gestao.trabalhos.versao-final.recusar', $t), ['motivo' => 'x', 'prazo_correcao' => now()->addDays(3)->format('Y-m-d')])->assertForbidden();
+    expect($t->fresh()->versao_final_recusas)->toBe(0);
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.versao-final.recusar', $t), ['prazo_correcao' => now()->addDays(3)->format('Y-m-d')])->assertSessionHasErrors('motivo');
+
+    // 1ª recusa: volta a pendente, com motivo e novo prazo
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.versao-final.recusar', $t), ['motivo' => 'Faltou a seção de referências.', 'prazo_correcao' => now()->addDays(3)->format('Y-m-d')])->assertSessionHas('success');
+    $t->refresh();
+    expect($t->versao_final_pendente)->toBeTrue()->and($t->versao_final_enviada_em)->toBeNull()
+        ->and($t->versao_final_recusas)->toBe(1)->and($t->versao_final_recusa_motivo)->toBe('Faltou a seção de referências.')
+        ->and($t->versaoFinalAguardaConferencia())->toBeFalse();
+    $this->actingAs($this->autor)->get(route('trabalhos.show', $t))->assertSee('A gestão pediu novos ajustes')->assertSee('Faltou a seção de referências.');
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.versao-final.aceitar', $t))->assertSessionHas('error');
+
+    // o autor reenvia e a gestão recusa de novo (2ª vez)
+    $this->actingAs($this->autor)->post(route('trabalhos.versao-final', $t), ['arquivo' => $pdf('v3.pdf')])->assertSessionHas('success');
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.versao-final.recusar', $t), ['motivo' => 'Ainda falta a conclusão.', 'prazo_correcao' => now()->addDays(2)->format('Y-m-d')])->assertSessionHas('success');
+    expect($t->fresh()->versao_final_recusas)->toBe(2);
+
+    // por fim, o autor reenvia e a gestão aceita
+    $this->actingAs($this->autor)->post(route('trabalhos.versao-final', $t), ['arquivo' => $pdf('v4.pdf')])->assertSessionHas('success');
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.versao-final.aceitar', $t))->assertSessionHas('success', 'Versão final aceita.');
+    $t->refresh();
+    expect($t->versao_final_aceita_em)->not->toBeNull()->and($t->versao_final_pendente)->toBeFalse()->and($t->versaoFinalAguardaConferencia())->toBeFalse();
+    $this->actingAs($this->gestor)->post(route('gestao.trabalhos.versao-final.recusar', $t), ['motivo' => 'tarde demais', 'prazo_correcao' => now()->addDays(2)->format('Y-m-d')])->assertSessionHas('error');
+    expect($t->historico()->where('justificativa', 'like', 'Versão final recusada%')->count())->toBe(2);
+});

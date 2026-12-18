@@ -526,6 +526,37 @@ class TrabalhoGestaoController extends Controller
         return back()->with('success', 'Prazo de correção prorrogado.');
     }
 
+    public function aceitarVersaoFinal(Request $request, Trabalho $trabalho)
+    {
+        $this->authorize('gerirTrabalhos', $trabalho->evento);
+
+        try {
+            $this->workflow->aceitarVersaoFinal($trabalho, $request->user());
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Versão final aceita.');
+    }
+
+    public function recusarVersaoFinal(Request $request, Trabalho $trabalho)
+    {
+        $this->authorize('gerirTrabalhos', $trabalho->evento);
+
+        $dados = $request->validate([
+            'motivo' => ['required', 'string', 'max:2000'],
+            'prazo_correcao' => ['required', 'date', 'after:today'],
+        ], ['motivo.required' => 'Explique o que o autor precisa ajustar.', 'prazo_correcao.after' => 'O novo prazo deve estar no futuro.']);
+
+        try {
+            $this->workflow->recusarVersaoFinal($trabalho, $request->user(), $dados['motivo'], Carbon::parse($dados['prazo_correcao'])->endOfDay());
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Versão final recusada: o autor foi avisado para ajustar e reenviar.');
+    }
+
     public function reavaliar(Request $request, Trabalho $trabalho)
     {
         $this->authorize('gerirTrabalhos', $trabalho->evento);
