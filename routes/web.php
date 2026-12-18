@@ -268,6 +268,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/evento/{evento}/premiacao/certificados', [$pr, 'imprimir'])->name('premiacao.imprimir');
         Route::get('/premiacao/certificado/{certificado}', [$pr, 'certificado'])->name('premiacao.certificado');
         Route::get('/evento/{evento}/exportar-notas', [$c, 'exportarNotas'])->name('exportar-notas');
+        $pi = \App\Http\Controllers\Gestao\ProjetosIntegradoresController::class;
+        Route::get('/evento/{evento}/projetos-integradores', [$pi, 'index'])->name('projetos-integradores.index');
+        Route::get('/evento/{evento}/projetos-integradores/exportar', [$pi, 'exportar'])->name('projetos-integradores.exportar');
         $ap = \App\Http\Controllers\Gestao\ApresentacaoAvaliacaoGestaoController::class;
         $ag = \App\Http\Controllers\Gestao\AgendaApresentacaoController::class;
         Route::get('/evento/{evento}/agenda-virtual', [$ag, 'index'])->name('agenda.index');
