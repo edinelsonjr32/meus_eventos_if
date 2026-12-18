@@ -284,6 +284,9 @@ class AtividadeController extends Controller
     public function update(Request $request, Atividade $atividade)
     {
         $this->authorize('gerenciar', $atividade->evento);
+        if ($travada = $this->travada($atividade)) {
+            return $travada;
+        }
         $this->normalizarCurriculos($request);
         $request->merge(['carga_horaria' => \App\Support\Horas::normalizar($request->input('carga_horaria'))]);
 
@@ -372,6 +375,39 @@ class AtividadeController extends Controller
     }
 
     /** Libera (ou recolhe) a atividade para o Gestor de Frequência. */
+    /** Resposta de bloqueio quando a atividade está concluída (null se pode mexer). */
+    private function travada(Atividade $atividade): ?\Illuminate\Http\RedirectResponse
+    {
+        return $atividade->concluida() ? back()->with('error', "\"{$atividade->titulo}\" está concluída: reabra a atividade para ajustar.") : null;
+    }
+
+    /** Conclui a atividade: encerra a frequência, emite os certificados da equipe e trava a edição. */
+    public function concluir(Request $request, Atividade $atividade, \App\Services\ConclusaoDaAtividade $conclusao)
+    {
+        $this->authorize('gerenciar', $atividade->evento);
+
+        try {
+            $r = $conclusao->concluir($atividade, $request->user(), $request->boolean('lancar_equipe'), $request->boolean('forcar'));
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $partes = ["{$r['presentes']} participante(s) com presença", "{$r['equipe_emitidos']} certificado(s) da equipe emitido(s)"];
+        if ($r['equipe_sem_presenca'] || $r['equipe_com_impedimento']) {
+            $partes[] = ($r['equipe_sem_presenca'] + $r['equipe_com_impedimento']) . ' da equipe sem presença lançada';
+        }
+
+        return back()->with('success', "\"{$atividade->titulo}\" concluída: " . implode('; ', $partes) . '. A frequência foi encerrada.');
+    }
+
+    public function reabrir(Atividade $atividade, \App\Services\ConclusaoDaAtividade $conclusao)
+    {
+        $this->authorize('gerenciar', $atividade->evento);
+        $conclusao->reabrir($atividade);
+
+        return back()->with('success', "\"{$atividade->titulo}\" reaberta: já pode ser editada. A frequência continua encerrada; reabra-a se precisar.");
+    }
+
     public function liberarFrequencia(Request $request, Atividade $atividade)
     {
         $this->authorize('gerenciar', $atividade->evento);
@@ -382,6 +418,76 @@ class AtividadeController extends Controller
         return back()->with('success', $liberar
             ? "Frequência de \"{$atividade->titulo}\" liberada para o responsável pela frequência."
             : "Frequência de \"{$atividade->titulo}\" recolhida: não aparece mais para o responsável pela frequência.");
+    }
+
+    /** Ação em massa nas atividades marcadas da lista do evento. */
+    public function lote(Request $request, Evento $evento, \App\Services\ConclusaoDaAtividade $conclusao, \App\Services\EquipeDaAtividade $equipe)
+    {
+        $this->authorize('gerenciar', $evento);
+        $dados = $request->validate([
+            'acao' => ['required', Rule::in(['liberar_frequencia', 'recolher_frequencia', 'encerrar_frequencia', 'reabrir_frequencia', 'emitir_equipe', 'concluir', 'reabrir'])],
+            'atividades' => ['required', 'array', 'min:1', 'max:300'],
+            'atividades.*' => ['integer'],
+        ]);
+
+        $atividades = $evento->atividades()->whereIn('id', $dados['atividades'])->get();
+        $feitas = 0;
+        $puladas = [];
+        foreach ($atividades as $a) {
+            // concluída só aceita "reabrir" (e liberar/recolher a frequência, que não altera a atividade)
+            $soReabre = $a->concluida() && !in_array($dados['acao'], ['reabrir', 'liberar_frequencia', 'recolher_frequencia'], true);
+            if ($soReabre) {
+                $puladas[] = "{$a->titulo} (concluída)";
+
+                continue;
+            }
+            switch ($dados['acao']) {
+                case 'liberar_frequencia':
+                    $a->update(['frequencia_liberada_em' => $a->frequencia_liberada_em ?? now()]);
+                    break;
+                case 'recolher_frequencia':
+                    $a->update(['frequencia_liberada_em' => null]);
+                    break;
+                case 'encerrar_frequencia':
+                    $a->update(['frequencia_encerrada_em' => $a->frequencia_encerrada_em ?? now()]);
+                    break;
+                case 'reabrir_frequencia':
+                    $a->update(['frequencia_encerrada_em' => null, 'frequencia_fecha_em' => $a->frequencia_fecha_em?->isPast() ? null : $a->frequencia_fecha_em]);
+                    break;
+                case 'emitir_equipe':
+                    if (!$a->emiteCertificado()) {
+                        $puladas[] = "{$a->titulo} (não emite certificado)";
+
+                        continue 2;
+                    }
+                    foreach ($equipe->membros($a)->filter(fn ($m) => $m->registro && !$m->registro->certificadoEmitido()) as $m) {
+                        $equipe->emitir($m->registro);
+                    }
+                    break;
+                case 'concluir':
+                    try {
+                        $conclusao->concluir($a, $request->user());
+                    } catch (\DomainException $e) {
+                        $puladas[] = "{$a->titulo} ({$e->getMessage()})";
+
+                        continue 2;
+                    }
+                    break;
+                case 'reabrir':
+                    if (!$a->concluida()) {
+                        $puladas[] = "{$a->titulo} (não estava concluída)";
+
+                        continue 2;
+                    }
+                    $conclusao->reabrir($a);
+                    break;
+            }
+            $feitas++;
+        }
+
+        $resposta = back()->with($feitas ? 'success' : 'warning', "Ação aplicada em {$feitas} atividade(s)." . ($puladas ? ' Puladas: ' . count($puladas) . '.' : ''));
+
+        return $puladas ? $resposta->with('erros_lote', $puladas) : $resposta;
     }
 
     public function liberarFrequencias(Request $request, Evento $evento)
@@ -409,6 +515,9 @@ class AtividadeController extends Controller
     public function reabrirFrequencia(Atividade $atividade)
     {
         $this->authorize('gerenciar', $atividade->evento);
+        if ($travada = $this->travada($atividade)) {
+            return $travada;
+        }
 
         $atividade->update(['frequencia_encerrada_em' => null, 'frequencia_fecha_em' => $atividade->frequencia_fecha_em?->isPast() ? null : $atividade->frequencia_fecha_em]);
 
@@ -509,6 +618,9 @@ class AtividadeController extends Controller
     public function storeManual(Request $request, Atividade $atividade)
     {
         $this->authorize('gerenciar', $atividade->evento);
+        if ($travada = $this->travada($atividade)) {
+            return $travada;
+        }
 
         // 1. Validações
         $request->validate([
@@ -595,6 +707,9 @@ class AtividadeController extends Controller
     {
         $freq = Frequencia::with('atividade.evento')->findOrFail($id);
         $this->authorize('gerenciar', $freq->atividade->evento);
+        if ($travada = $this->travada($freq->atividade)) {
+            return $travada;
+        }
         $freq->delete();
         return back()->with('success', 'Presença removida.');
     }
@@ -603,6 +718,9 @@ class AtividadeController extends Controller
     public function destroyInscrito(Atividade $atividade, Participante $participante)
     {
         $this->authorize('gerenciar', $atividade->evento);
+        if ($travada = $this->travada($atividade)) {
+            return $travada;
+        }
 
         if ($atividade->frequencias()->where('participante_id', $participante->id)->exists()) {
             return back()->with('error', 'Este participante já registrou presença: remova a presença primeiro.');
@@ -619,6 +737,9 @@ class AtividadeController extends Controller
     public function destroy(Atividade $atividade)
     {
         $this->authorize('gerenciar', $atividade->evento);
+        if ($travada = $this->travada($atividade)) {
+            return $travada;
+        }
 
         // Validação de segurança
         if ($atividade->frequencias()->count() > 0) {
@@ -685,6 +806,9 @@ class AtividadeController extends Controller
     public function storeCheckin(Atividade $atividade, Participante $participante)
     {
         $this->authorize('gerenciar', $atividade->evento);
+        if ($travada = $this->travada($atividade)) {
+            return $travada;
+        }
 
         \App\Models\Frequencia::firstOrCreate(
             ['participante_id' => $participante->id, 'atividade_id' => $atividade->id],

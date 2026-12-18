@@ -1,4 +1,7 @@
 <x-app-layout>
+    @if(session('erros_lote'))
+        <div class="alert alert-warning small"><strong>Não aplicado em:</strong><ul class="mb-0 ps-3">@foreach(session('erros_lote') as $erro)<li>{{ $erro }}</li>@endforeach</ul></div>
+    @endif
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-5 gap-3">
         <div>
             <div class="d-flex align-items-center gap-2 text-secondary mb-1">
@@ -219,23 +222,130 @@
         </div>
 
         <div class="col-lg-8">
-            <div class="glass-card p-0 overflow-hidden">
-                <div class="p-4 border-bottom bg-light d-flex justify-content-between align-items-center">
-                    <h5 class="fw-bold m-0">Programação Oficial</h5>
-                    <div class="d-flex flex-wrap align-items-center justify-content-end gap-2">
+            @php
+                $ajudantes = $evento->atividades->isEmpty() ? collect() : \App\Models\PropostaApoio::query()->where('funcao', 'ajudante')
+                    ->join('propostas', 'propostas.id', '=', 'proposta_apoios.proposta_id')
+                    ->whereIn('propostas.atividade_id', $evento->atividades->pluck('id'))
+                    ->orderBy('proposta_apoios.id')->get(['proposta_apoios.nome', 'propostas.atividade_id'])->groupBy('atividade_id');
+                $inscritosPorAtividade = $evento->atividades->isEmpty() ? collect() : \Illuminate\Support\Facades\DB::table('atividade_inscricoes')->whereIn('atividade_id', $evento->atividades->pluck('id'))->selectRaw('atividade_id, count(*) as n')->groupBy('atividade_id')->pluck('n', 'atividade_id');
+                $presencasPorAtividade = $evento->atividades->isEmpty() ? collect() : \Illuminate\Support\Facades\DB::table('frequencias')->whereIn('atividade_id', $evento->atividades->pluck('id'))->selectRaw('atividade_id, count(*) as n')->groupBy('atividade_id')->pluck('n', 'atividade_id');
+                $situacoesRotulo = ['futura' => 'Ainda não começou', 'em_andamento' => 'Em andamento', 'realizada' => 'Realizada (falta concluir)', 'concluida' => 'Concluída'];
+                // dados de busca e filtro de cada atividade (a tela filtra no navegador, sem recarregar)
+                $itens = $evento->atividades->mapWithKeys(function ($a) use ($inscritosPorAtividade, $presencasPorAtividade) {
+                    $insc = (int) ($inscritosPorAtividade[$a->id] ?? 0);
+
+                    return [$a->id => [
+                        'busca' => mb_strtolower(trim($a->titulo . ' ' . $a->responsavel . ' ' . $a->local . ' ' . $a->tipoRotulo())),
+                        'tipo' => $a->tipo, 'situacao' => $a->situacao(),
+                        'liberada' => (bool) $a->frequencia_liberada_em, 'aberta' => $a->frequenciaAberta(), 'certif' => $a->emiteCertificado(),
+                        'dia' => $a->data_inicio?->format('Y-m-d'), 'ts' => $a->data_inicio?->timestamp ?? 0, 'titulo' => mb_strtolower($a->titulo),
+                        'lotacao' => $a->vagas ? round($insc / $a->vagas * 100) : 0, 'presencas' => (int) ($presencasPorAtividade[$a->id] ?? 0),
+                    ]];
+                });
+                $tiposPresentes = $evento->atividades->pluck('tipo')->unique()->mapWithKeys(fn ($t) => [$t => (\App\Models\Atividade::TIPOS[$t] ?? ucfirst(str_replace('_', ' ', (string) $t)))])->sort();
+                $diasPresentes = $evento->atividades->filter(fn ($a) => $a->data_inicio)->map(fn ($a) => $a->data_inicio->format('Y-m-d'))->unique()->sort()->values();
+            @endphp
+
+            <div class="glass-card p-0 overflow-hidden" x-data="listaAtividades(@js($itens), @js($evento->atividades->count()))" x-init="init()">
+                <div class="p-4 border-bottom bg-light">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <h5 class="fw-bold m-0">Programação Oficial <span class="badge bg-secondary align-middle" x-text="visiveis.length + (visiveis.length === total ? '' : ' de ' + total) + ' atividade(s)'">{{ $evento->atividades->count() }} Atividades</span></h5>
                         @if($evento->atividades->isNotEmpty())
-                            <form method="POST" action="{{ route('admin.eventos.atividades.liberar-frequencia', $evento->id) }}" onsubmit="return confirm('Liberar a frequência de TODAS as atividades para o Gestor de Frequência?')">
-                                @csrf <input type="hidden" name="liberar" value="1">
-                                <button class="btn btn-sm btn-outline-success fw-bold"><i class="fa-solid fa-lock-open"></i> Liberar todas</button>
-                            </form>
-                            <form method="POST" action="{{ route('admin.eventos.atividades.liberar-frequencia', $evento->id) }}" onsubmit="return confirm('Recolher a frequência de todas as atividades?')">
-                                @csrf <input type="hidden" name="liberar" value="0">
-                                <button class="btn btn-sm btn-light border fw-bold"><i class="fa-solid fa-lock"></i> Recolher todas</button>
-                            </form>
-                            <button type="button" class="btn btn-sm btn-outline-danger fw-bold" data-bs-toggle="modal" data-bs-target="#modalQrcodes"><i class="fa-solid fa-file-pdf"></i> PDF dos QR Codes</button>
+                            <div class="d-flex flex-wrap align-items-center justify-content-end gap-2">
+                                <form method="POST" action="{{ route('admin.eventos.atividades.liberar-frequencia', $evento->id) }}" onsubmit="return confirm('Liberar a frequência de TODAS as atividades para o Gestor de Frequência?')">
+                                    @csrf <input type="hidden" name="liberar" value="1">
+                                    <button class="btn btn-sm btn-outline-success fw-bold"><i class="fa-solid fa-lock-open"></i> Liberar todas</button>
+                                </form>
+                                <form method="POST" action="{{ route('admin.eventos.atividades.liberar-frequencia', $evento->id) }}" onsubmit="return confirm('Recolher a frequência de todas as atividades?')">
+                                    @csrf <input type="hidden" name="liberar" value="0">
+                                    <button class="btn btn-sm btn-light border fw-bold"><i class="fa-solid fa-lock"></i> Recolher todas</button>
+                                </form>
+                                <button type="button" class="btn btn-sm btn-outline-danger fw-bold" data-bs-toggle="modal" data-bs-target="#modalQrcodes"><i class="fa-solid fa-file-pdf"></i> PDF dos QR Codes</button>
+                                <a href="{{ route('gestao.frequencia.index') }}" class="btn btn-sm btn-outline-dark fw-bold"><i class="fa-solid fa-qrcode"></i> Gestão de QR Code</a>
+                            </div>
                         @endif
-                        <span class="badge bg-secondary">{{ $evento->atividades->count() }} Atividades</span>
                     </div>
+
+                    @if($evento->atividades->isNotEmpty())
+                        {{-- Busca dinâmica e filtros: filtram na hora, sem recarregar --}}
+                        <div class="row g-2 align-items-end">
+                            <div class="col-12 col-md-5">
+                                <input type="search" class="form-control form-control-sm" placeholder="Buscar por título, responsável ou local…" x-model.debounce.150ms="q" aria-label="Buscar atividade">
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <select class="form-select form-select-sm" x-model="fSituacao" aria-label="Situação">
+                                    <option value="">Todas as situações</option>
+                                    @foreach($situacoesRotulo as $v => $r)<option value="{{ $v }}">{{ $r }}</option>@endforeach
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <select class="form-select form-select-sm" x-model="fTipo" aria-label="Tipo">
+                                    <option value="">Todos os tipos</option>
+                                    @foreach($tiposPresentes as $v => $r)<option value="{{ $v }}">{{ $r }}</option>@endforeach
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <select class="form-select form-select-sm" x-model="fDia" aria-label="Dia">
+                                    <option value="">Todos os dias</option>
+                                    @foreach($diasPresentes as $d)<option value="{{ $d }}">{{ \Illuminate\Support\Carbon::parse($d)->format('d/m (D)') }}</option>@endforeach
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <select class="form-select form-select-sm" x-model="fFreq" aria-label="Frequência">
+                                    <option value="">Frequência: todas</option>
+                                    <option value="liberada">Liberada ao gestor</option>
+                                    <option value="nao_liberada">Não liberada</option>
+                                    <option value="aberta">QR aberto</option>
+                                    <option value="encerrada">QR encerrado</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <select class="form-select form-select-sm" x-model="fCertif" aria-label="Certificado">
+                                    <option value="">Certificado: todos</option>
+                                    <option value="sim">Emite certificado</option>
+                                    <option value="nao">Não emite</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <select class="form-select form-select-sm" x-model="ordem" aria-label="Ordenar">
+                                    <option value="data">Ordenar: data</option>
+                                    <option value="titulo">Ordenar: título</option>
+                                    <option value="lotacao">Ordenar: lotação</option>
+                                    <option value="presencas">Ordenar: presenças</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-3 d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-secondary w-100" @click="limpar()" x-show="filtrando()"><i class="fa-solid fa-eraser me-1"></i> Limpar filtros</button>
+                            </div>
+                        </div>
+
+                        {{-- Ações em massa nas atividades marcadas --}}
+                        <form method="POST" action="{{ route('admin.eventos.atividades.lote', $evento->id) }}" class="d-flex flex-wrap align-items-center gap-2 mt-3 pt-3 border-top" id="formLoteAtividades">
+                            @csrf
+                            <template x-for="id in sel" :key="id"><input type="hidden" name="atividades[]" :value="id"></template>
+                            <div class="form-check m-0">
+                                <input class="form-check-input" type="checkbox" id="marcarTodasAtv" :checked="todasVisiveisMarcadas()" @change="marcarVisiveis($event.target.checked)">
+                                <label class="form-check-label small fw-bold" for="marcarTodasAtv">Marcar as exibidas</label>
+                            </div>
+                            <span class="small text-muted"><strong x-text="sel.length">0</strong> marcada(s)</span>
+                            <select name="acao" class="form-select form-select-sm w-auto" required :disabled="sel.length === 0" x-model="acao">
+                                <option value="">Ação nas marcadas…</option>
+                                <optgroup label="Frequência">
+                                    <option value="liberar_frequencia">Liberar ao gestor de frequência</option>
+                                    <option value="recolher_frequencia">Recolher do gestor de frequência</option>
+                                    <option value="encerrar_frequencia">Encerrar o QR Code</option>
+                                    <option value="reabrir_frequencia">Reabrir o QR Code</option>
+                                </optgroup>
+                                <optgroup label="Conclusão e certificados">
+                                    <option value="emitir_equipe">Emitir certificados da equipe (quem tem presença)</option>
+                                    <option value="concluir">Concluir atividade</option>
+                                    <option value="reabrir">Reabrir para ajustes</option>
+                                </optgroup>
+                            </select>
+                            <button class="btn btn-sm btn-success fw-bold" :disabled="sel.length === 0 || acao === ''" onclick="return confirm('Aplicar a ação às atividades marcadas?')"><i class="fa-solid fa-bolt me-1"></i> Aplicar</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" :disabled="sel.length === 0" @click="window.location = '{{ route('admin.eventos.atividades.qrcodes', $evento->id) }}?' + sel.map(id => 'atividades[]=' + id).join('&')"><i class="fa-solid fa-file-pdf me-1"></i> PDF dos QR das marcadas</button>
+                        </form>
+                    @endif
                 </div>
 
                 @if($evento->atividades->isEmpty())
@@ -247,39 +357,41 @@
                         <small>Use o formulário ao lado para começar.</small>
                     </div>
                 @else
-                    <div class="list-group list-group-flush">
-                        @php
-                            $ajudantes = \App\Models\PropostaApoio::query()->where('funcao', 'ajudante')
-                                ->join('propostas', 'propostas.id', '=', 'proposta_apoios.proposta_id')
-                                ->whereIn('propostas.atividade_id', $evento->atividades->pluck('id'))
-                                ->orderBy('proposta_apoios.id')->get(['proposta_apoios.nome', 'propostas.atividade_id'])->groupBy('atividade_id');
-                        @endphp
+                    <div class="list-group list-group-flush d-flex flex-column">
+                        <div class="p-5 text-center text-muted" x-show="visiveis.length === 0" x-cloak>Nenhuma atividade com esses filtros.</div>
                         @foreach($evento->atividades as $atividade)
                             @php
-                                // Cálculo de lotação e Link QR Code
-                                $totalInscritos = $atividade->inscritos()->count();
+                                $totalInscritos = (int) ($inscritosPorAtividade[$atividade->id] ?? 0);
                                 $vagasTotais = $atividade->vagas;
                                 $lotacao = $vagasTotais ? ($totalInscritos / $vagasTotais) * 100 : 0;
-
                                 $corBarra = 'bg-success';
                                 if($lotacao > 80) $corBarra = 'bg-warning';
                                 if($lotacao >= 100) $corBarra = 'bg-danger';
-
-                                // URL para registro de presença
                                 $linkPresenca = route('frequencia.form', $atividade->token_frequencia);
+                                $presencas = (int) ($presencasPorAtividade[$atividade->id] ?? 0);
                             @endphp
 
-                        <div class="list-group-item p-4 hover-bg-light transition position-relative">
+                        <div class="list-group-item p-4 hover-bg-light transition position-relative" x-show="mostra({{ $atividade->id }})" :style="'order:' + posicao({{ $atividade->id }})" :class="{ 'bg-success bg-opacity-10': sel.includes({{ $atividade->id }}) }">
                             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                                <div class="form-check m-0 align-self-start pt-1">
+                                    <input class="form-check-input" type="checkbox" value="{{ $atividade->id }}" x-model.number="sel" aria-label="Marcar {{ $atividade->titulo }}">
+                                </div>
 
                                 <div class="flex-grow-1">
-                                    <div class="d-flex align-items-center gap-2 mb-1">
+                                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
                                         <span class="badge rounded-pill bg-success bg-opacity-10 text-success border border-success border-opacity-25 text-uppercase" style="font-size: 0.65rem;">
                                             {{ $atividade->tipoRotulo() }}
                                         </span>
                                         <span class="text-secondary small font-monospace">
                                             <i class="fa-regular fa-clock me-1"></i> {{ \App\Support\Horas::curto($atividade->carga_horaria) }}
                                         </span>
+                                        @if($atividade->concluida())
+                                            <span class="badge rounded-pill bg-dark" title="Concluída em {{ $atividade->concluida_em->format('d/m/Y H:i') }}"><i class="fa-solid fa-flag-checkered me-1"></i> Concluída</span>
+                                        @elseif($atividade->situacao() === 'realizada')
+                                            <span class="badge rounded-pill bg-warning text-dark" title="A atividade já passou: confira a presença e conclua"><i class="fa-solid fa-hourglass-end me-1"></i> A concluir</span>
+                                        @elseif($atividade->situacao() === 'em_andamento')
+                                            <span class="badge rounded-pill bg-primary"><i class="fa-solid fa-play me-1"></i> Em andamento</span>
+                                        @endif
                                         @if($atividade->frequencia_liberada_em)
                                             <span class="badge rounded-pill bg-success" title="Aparece para o Gestor de Frequência"><i class="fa-solid fa-lock-open me-1"></i> Frequência liberada</span>
                                         @endif
@@ -296,7 +408,7 @@
                                     @if($atividade->responsavel || $atividade->local)<div class="small text-secondary mb-2 d-flex flex-wrap gap-3">@if($atividade->responsavel)<span><i class="fa-solid fa-user-tie me-1"></i> {{ $atividade->responsavel }}</span>@endif @if($atividade->local)<span><i class="fa-solid fa-location-dot me-1"></i> {{ $atividade->local }}</span>@endif</div>@endif
                                     @if($ajudantes->has($atividade->id))<div class="small text-secondary mb-2"><i class="fa-solid fa-hands-helping me-1"></i> Ajudantes: {{ $ajudantes[$atividade->id]->pluck('nome')->implode(', ') }} · <a href="{{ route('admin.atividades.edit', $atividade->id) }}#equipe-proposta">conferir atribuição</a></div>@endif
 
-                                    <div class="d-flex align-items-center gap-3 text-secondary small">
+                                    <div class="d-flex align-items-center gap-3 text-secondary small flex-wrap">
                                         <span>
                                             <i class="fa-regular fa-calendar-check me-1"></i>
                                             {{ $atividade->quando() }}
@@ -311,34 +423,47 @@
                                                 {{ $totalInscritos }}/{{ $vagasTotais ?? '∞' }}
                                             </span>
                                         </div>
+                                        <span title="Presenças registradas"><i class="fa-solid fa-clipboard-user me-1"></i> {{ $presencas }} presença(s)</span>
                                     </div>
                                 </div>
 
-                                <div class="d-flex gap-2 align-items-center">
-
-                                    <form method="POST" action="{{ route('admin.atividades.frequencia.liberar', $atividade->id) }}">
-                                        @csrf <input type="hidden" name="liberar" value="{{ $atividade->frequencia_liberada_em ? 0 : 1 }}">
-                                        <button class="btn btn-sm fw-bold {{ $atividade->frequencia_liberada_em ? 'btn-light border' : 'btn-outline-success' }}" title="{{ $atividade->frequencia_liberada_em ? 'Recolher do Gestor de Frequência' : 'Liberar para o Gestor de Frequência' }}">
-                                            <i class="fa-solid {{ $atividade->frequencia_liberada_em ? 'fa-lock' : 'fa-lock-open' }}"></i> <span class="d-none d-lg-inline">{{ $atividade->frequencia_liberada_em ? 'Recolher' : 'Liberar' }}</span>
+                                <div class="d-flex gap-2 align-items-center flex-wrap">
+                                    @if($atividade->concluida())
+                                        <form method="POST" action="{{ route('admin.atividades.reabrir', $atividade->id) }}" onsubmit="return confirm('Reabrir \'{{ addslashes($atividade->titulo) }}\' para ajustes? A edição é liberada; a frequência continua encerrada.')">
+                                            @csrf
+                                            <button class="btn btn-sm btn-outline-dark fw-bold" title="Destravar a edição"><i class="fa-solid fa-rotate-left"></i> <span class="d-none d-lg-inline">Reabrir</span></button>
+                                        </form>
+                                    @else
+                                        <button type="button" class="btn btn-sm btn-dark fw-bold" data-bs-toggle="modal" data-bs-target="#modalConcluir"
+                                                data-url="{{ route('admin.atividades.concluir', $atividade->id) }}" data-titulo="{{ $atividade->titulo }}" title="Concluir: encerra a frequência e emite os certificados da equipe">
+                                            <i class="fa-solid fa-flag-checkered"></i> <span class="d-none d-lg-inline">Concluir</span>
                                         </button>
-                                    </form>
+                                        <form method="POST" action="{{ route('admin.atividades.frequencia.liberar', $atividade->id) }}">
+                                            @csrf <input type="hidden" name="liberar" value="{{ $atividade->frequencia_liberada_em ? 0 : 1 }}">
+                                            <button class="btn btn-sm fw-bold {{ $atividade->frequencia_liberada_em ? 'btn-light border' : 'btn-outline-success' }}" title="{{ $atividade->frequencia_liberada_em ? 'Recolher do Gestor de Frequência' : 'Liberar para o Gestor de Frequência' }}">
+                                                <i class="fa-solid {{ $atividade->frequencia_liberada_em ? 'fa-lock' : 'fa-lock-open' }}"></i> <span class="d-none d-lg-inline">{{ $atividade->frequencia_liberada_em ? 'Recolher' : 'Liberar' }}</span>
+                                            </button>
+                                        </form>
+                                    @endif
 
                                     <a href="{{ route('admin.atividades.participantes', $atividade->id) }}" class="btn btn-outline-primary btn-sm fw-bold d-flex align-items-center gap-2" title="Gerenciar Presença">
                                         <i class="fa-solid fa-clipboard-user"></i> <span class="d-none d-lg-inline">Lista</span>
                                     </a>
 
-                                    <a href="{{ route('admin.atividades.edit', $atividade->id) }}" class="btn btn-outline-primary btn-sm" title="Editar atividade"><i class="fa-solid fa-pen"></i></a>
+                                    <a href="{{ route('admin.atividades.edit', $atividade->id) }}" class="btn btn-outline-primary btn-sm" title="{{ $atividade->concluida() ? 'Concluída: abra para ver (reabra para editar)' : 'Editar atividade' }}"><i class="fa-solid fa-pen"></i></a>
 
                                     <button type="button" class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#modalQr-{{ $atividade->id }}" title="Exibir QR Code">
                                         <i class="fa-solid fa-qrcode"></i>
                                     </button>
 
-                                    <form action="{{ route('admin.atividades.destroy', $atividade->id) }}" method="POST" onsubmit="return confirm('Tem certeza? Isso apagará o histórico de presença desta atividade.');">
-                                        @csrf @method('DELETE')
-                                        <button class="btn btn-outline-danger btn-sm border-0" title="Excluir Atividade">
-                                            <i class="fa-solid fa-trash"></i>
-                                        </button>
-                                    </form>
+                                    @unless($atividade->concluida())
+                                        <form action="{{ route('admin.atividades.destroy', $atividade->id) }}" method="POST" onsubmit="return confirm('Tem certeza? Isso apagará o histórico de presença desta atividade.');">
+                                            @csrf @method('DELETE')
+                                            <button class="btn btn-outline-danger btn-sm border-0" title="Excluir Atividade">
+                                                <i class="fa-solid fa-trash"></i>
+                                            </button>
+                                        </form>
+                                    @endunless
                                 </div>
                             </div>
                         </div>
@@ -388,6 +513,81 @@
                     </div>
                 @endif
             </div>
+
+            {{-- Janela única para concluir uma atividade --}}
+            <div class="modal fade" id="modalConcluir" tabindex="-1" aria-labelledby="modalConcluirTitulo" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <form method="POST" action="" class="modal-content rounded-4 border-0 shadow-lg" id="formConcluir">
+                        @csrf
+                        <div class="modal-header border-0 pb-0">
+                            <h5 class="modal-title fw-bold" id="modalConcluirTitulo"><i class="fa-solid fa-flag-checkered me-1"></i> Concluir atividade</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <p class="fw-bold mb-2" id="concluirNome"></p>
+                            <ul class="small text-secondary">
+                                <li>Encerra a frequência (o QR Code deixa de registrar presença).</li>
+                                <li>Emite o certificado de ministrantes e ajudantes que já têm presença lançada.</li>
+                                <li>Os certificados dos participantes valem pela presença registrada.</li>
+                                <li>Trava a edição e as presenças até você <strong>reabrir</strong>.</li>
+                            </ul>
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" name="lancar_equipe" value="1" id="cLancar">
+                                <label class="form-check-label small" for="cLancar">Lançar a presença da equipe que ainda não tem (ministrantes e ajudantes cadastrados)</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="forcar" value="1" id="cForcar">
+                                <label class="form-check-label small" for="cForcar">Concluir mesmo com presenças aguardando aprovação</label>
+                            </div>
+                        </div>
+                        <div class="modal-footer border-0">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                            <button class="btn btn-dark fw-bold"><i class="fa-solid fa-flag-checkered me-1"></i> Concluir</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            <script>
+                document.getElementById('modalConcluir')?.addEventListener('show.bs.modal', (e) => {
+                    const b = e.relatedTarget;
+                    document.getElementById('formConcluir').action = b.dataset.url;
+                    document.getElementById('concluirNome').textContent = b.dataset.titulo;
+                });
+                // Busca, filtros, ordem e marcação em massa da lista de atividades (tudo no navegador)
+                function listaAtividades(itens, total) {
+                    return {
+                        itens, total, q: '', fSituacao: '', fTipo: '', fDia: '', fFreq: '', fCertif: '', ordem: 'data', sel: [], acao: '',
+                        init() {},
+                        norm(t) { return (t || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); },
+                        mostra(id) {
+                            const i = this.itens[id]; if (!i) return true;
+                            const q = this.norm(this.q.trim());
+                            if (q && !this.norm(i.busca).includes(q)) return false;
+                            if (this.fSituacao && i.situacao !== this.fSituacao) return false;
+                            if (this.fTipo && i.tipo !== this.fTipo) return false;
+                            if (this.fDia && i.dia !== this.fDia) return false;
+                            if (this.fFreq === 'liberada' && !i.liberada) return false;
+                            if (this.fFreq === 'nao_liberada' && i.liberada) return false;
+                            if (this.fFreq === 'aberta' && !i.aberta) return false;
+                            if (this.fFreq === 'encerrada' && i.aberta) return false;
+                            if (this.fCertif === 'sim' && !i.certif) return false;
+                            if (this.fCertif === 'nao' && i.certif) return false;
+                            return true;
+                        },
+                        get visiveis() { return Object.keys(this.itens).map(Number).filter(id => this.mostra(id)); },
+                        posicao(id) {
+                            const ids = Object.keys(this.itens).map(Number);
+                            const chave = (i) => this.ordem === 'titulo' ? this.itens[i].titulo : this.ordem === 'lotacao' ? -this.itens[i].lotacao : this.ordem === 'presencas' ? -this.itens[i].presencas : this.itens[i].ts;
+                            ids.sort((a, b) => { const x = chave(a), y = chave(b); return x < y ? -1 : x > y ? 1 : a - b; });
+                            return ids.indexOf(id) + 1;
+                        },
+                        filtrando() { return this.q || this.fSituacao || this.fTipo || this.fDia || this.fFreq || this.fCertif; },
+                        limpar() { this.q = this.fSituacao = this.fTipo = this.fDia = this.fFreq = this.fCertif = ''; },
+                        todasVisiveisMarcadas() { return this.visiveis.length > 0 && this.visiveis.every(id => this.sel.includes(id)); },
+                        marcarVisiveis(marcar) { this.sel = marcar ? Array.from(new Set([...this.sel, ...this.visiveis])) : this.sel.filter(id => !this.visiveis.includes(id)); },
+                    };
+                }
+            </script>
         </div>
     </div>
 

@@ -161,6 +161,9 @@ class FrequenciaGestaoController extends Controller
     public function registrar(Request $request, Atividade $atividade, Participante $participante)
     {
         $this->autorizar($atividade);
+        if ($atividade->concluida()) {
+            return back()->with('error', 'Atividade concluída pela organização: não é possível lançar presença.');
+        }
 
         return $this->voltar($atividade, $this->marcarPresenca($request, $atividade, $participante), $participante);
     }
@@ -169,6 +172,9 @@ class FrequenciaGestaoController extends Controller
     public function novo(Request $request, Atividade $atividade)
     {
         $this->autorizar($atividade);
+        if ($atividade->concluida()) {
+            return back()->with('error', 'Atividade concluída pela organização: não é possível lançar presença.');
+        }
 
         $request->merge(['cpf' => Cpf::formatar((string) $request->cpf) ?: $request->cpf, 'email' => mb_strtolower(trim((string) $request->email))]);
 

@@ -107,6 +107,8 @@ class Atividade extends Model
         'turnos',
         'frequencia_encerrada_em',
         'frequencia_fecha_em',
+        'concluida_em',
+        'concluida_por',
     ];
 
     protected $casts = [
@@ -114,6 +116,7 @@ class Atividade extends Model
         'data_fim' => 'datetime',
         'frequencia_encerrada_em' => 'datetime',
         'frequencia_fecha_em' => 'datetime',
+        'concluida_em' => 'datetime',
         'gera_certificado' => 'boolean',
         'sessao_trabalhos' => 'boolean',
         'qr_rotativo' => 'boolean',
@@ -154,6 +157,25 @@ class Atividade extends Model
     public function frequenciaAberta(): bool
     {
         return $this->frequencia_encerrada_em === null && !($this->frequencia_fecha_em && $this->frequencia_fecha_em->isPast());
+    }
+
+    /** Concluída pelo administrador: a edição fica travada até ser reaberta. */
+    public function concluida(): bool
+    {
+        return $this->concluida_em !== null;
+    }
+
+    /** Em que ponto está a atividade, para filtros e selos: concluida | em_andamento | realizada (já passou, falta concluir) | futura. */
+    public function situacao(): string
+    {
+        if ($this->concluida()) {
+            return 'concluida';
+        }
+        if ($this->data_inicio && $this->data_inicio->isFuture()) {
+            return 'futura';
+        }
+
+        return $this->data_fim && $this->data_fim->isPast() ? 'realizada' : 'em_andamento';
     }
 
     /** Texto do estado da frequência para as telas: 'aberta', 'encerrada' (manual) ou 'encerrada_auto'. */

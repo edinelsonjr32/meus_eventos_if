@@ -11,6 +11,13 @@
 
             @if($errors->any()) <div class="alert alert-danger small"><i class="fa-solid fa-circle-exclamation me-1"></i> {{ $errors->first() }}</div> @endif
 
+            @if($atividade->concluida())
+                <div class="alert alert-dark d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div><i class="fa-solid fa-flag-checkered me-1"></i> <strong>Atividade concluída</strong> em {{ $atividade->concluida_em->format('d/m/Y H:i') }}. A edição e as presenças estão travadas.</div>
+                    <form method="POST" action="{{ route('admin.atividades.reabrir', $atividade->id) }}" onsubmit="return confirm('Reabrir para ajustes?')">@csrf<button class="btn btn-sm btn-light fw-bold"><i class="fa-solid fa-rotate-left me-1"></i> Reabrir para ajustes</button></form>
+                </div>
+            @endif
+
             <form method="POST" action="{{ route('admin.atividades.update', $atividade->id) }}" enctype="multipart/form-data" data-validar class="glass-card bg-white">
                 @csrf @method('PUT')
                 <div class="row g-3">

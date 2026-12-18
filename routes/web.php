@@ -421,6 +421,7 @@ Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.'
     Route::resource('eventos.atividades', AtividadeController::class)->shallow()->only(['store', 'edit', 'update', 'destroy']);
     Route::get('eventos/{evento}/atividades', fn (\App\Models\Evento $evento) => redirect()->route('admin.eventos.show', $evento));
     Route::post('eventos/{evento}/atividades/liberar-frequencia', [AtividadeController::class, 'liberarFrequencias'])->name('eventos.atividades.liberar-frequencia');
+    Route::post('eventos/{evento}/atividades/lote', [AtividadeController::class, 'lote'])->name('eventos.atividades.lote');
     Route::get('eventos/{evento}/atividades/create', fn (\App\Models\Evento $evento) => redirect()->route('admin.eventos.show', $evento));
     Route::get('atividades/{atividade}', fn (\App\Models\Atividade $atividade) => redirect()->route('admin.eventos.show', $atividade->evento_id));
 
@@ -440,6 +441,9 @@ Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.'
         Route::post('/frequencia/liberar', [AtividadeController::class, 'liberarFrequencia'])->name('frequencia.liberar');
         Route::post('/frequencia/fechar', [AtividadeController::class, 'fecharFrequencia'])->name('frequencia.fechar');
         Route::post('/frequencia/reabrir', [AtividadeController::class, 'reabrirFrequencia'])->name('frequencia.reabrir');
+        // Concluir (encerra a frequência, emite os certificados da equipe e trava a edição) e reabrir para ajustes
+        Route::post('/concluir', [AtividadeController::class, 'concluir'])->name('concluir');
+        Route::post('/reabrir', [AtividadeController::class, 'reabrir'])->name('reabrir');
     });
 
     // Check-in Rápido (Converte inscrição em presença)

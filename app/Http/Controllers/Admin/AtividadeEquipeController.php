@@ -18,6 +18,9 @@ class AtividadeEquipeController extends Controller
     public function presenca(Request $request, Atividade $atividade)
     {
         $this->authorize('gerenciar', $atividade->evento);
+        if ($atividade->concluida()) {
+            return $this->voltar($atividade, 'error', 'Atividade concluída: reabra para ajustar a equipe.');
+        }
         $chave = $request->validate(['chave' => ['required', 'string', 'regex:/^(proponente|(apoio|resp|reg):\d+)$/']])['chave'];
 
         try {
@@ -32,6 +35,9 @@ class AtividadeEquipeController extends Controller
     public function certificado(Atividade $atividade, AtividadeEquipe $registro)
     {
         $this->conferir($atividade, $registro);
+        if ($atividade->concluida()) {
+            return $this->voltar($atividade, 'error', 'Atividade concluída: reabra para ajustar a equipe.');
+        }
 
         try {
             $this->equipe->emitir($registro);
@@ -45,6 +51,9 @@ class AtividadeEquipeController extends Controller
     public function destroy(Atividade $atividade, AtividadeEquipe $registro)
     {
         $this->conferir($atividade, $registro);
+        if ($atividade->concluida()) {
+            return $this->voltar($atividade, 'error', 'Atividade concluída: reabra para ajustar a equipe.');
+        }
         $nome = $registro->participante->nome_completo;
         $registro->delete();
 
